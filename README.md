@@ -177,18 +177,18 @@ erDiagram
     Likes {
         int id PK
         int userID FK
-        int postID FK
-        int commentID FK
-        int value  // 1=like, -1=dislike
+        int targetID
+        string targetType
+        int value
     }
 
     %% Relations
-    Users ||--o{ Sessions : "has"
-    Users ||--o{ Posts : "writes"
-    Users ||--o{ Comments : "writes"
-    Posts ||--o{ Comments : "has"
-    Posts ||--o{ PostCategories : "categorized"
-    Categories ||--o{ PostCategories : "used_in"
-    Users ||--o{ Likes : "reacts"
-    Posts ||--o{ Likes : "receives"
-    Comments ||--o{ Likes : "receives"
+    Users ||--o{ Sessions : has
+    Users ||--o{ Posts : writes
+    Users ||--o{ Comments : writes
+    Posts ||--o{ Comments : has
+    Posts ||--o{ PostCategories : categorized
+    Categories ||--o{ PostCategories : used_in
+    Users ||--o{ Likes : reacts
+    Posts ||--o{ Likes : receives
+    Comments ||--o{ Likes : receives
