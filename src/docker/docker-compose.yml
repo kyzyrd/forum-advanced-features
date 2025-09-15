@@ -1,0 +1,10 @@
+version: "3.9"
+services:
+  src:
+    build: ../
+    ports:
+      - "8080:8080"
+    volumes:
+      - sqlite_data:/app/src.db
+volumes:
+  sqlite_data:

@@ -1,0 +1,12 @@
+{{ define "content" }}
+<h2>Create a Post</h2>
+<form method="POST" action="/posts/create">
+  <label>Title</label><br>
+  <input type="text" name="title" required><br><br>
+
+  <label>Body</label><br>
+  <textarea name="body" rows="6" cols="50" required></textarea><br><br>
+
+  <button type="submit">Publish</button>
+</form>
+{{ end }}

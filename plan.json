@@ -73,7 +73,7 @@
         "clear cookie": false
       }
     },
-    "forum": {
+    "src": {
       "posts": {
         "create post": {
           "check auth": false,
@@ -129,7 +129,7 @@
       "security tests": false
     }
   },
-  "project": {
+  "src": {
     "cmd": {
       "server": {
         "main.go": "entrypoint"
@@ -145,7 +145,7 @@
         "middleware.go": "auth middleware",
         "rate_limit.go": "login attempt limiting"
       },
-      "forum": {
+      "src": {
         "posts.go": "post handlers & logic",
         "comments.go": "comment handlers & logic",
         "categories.go": "categories handling",
@@ -185,7 +185,7 @@
     },
     "tests": {
       "auth_test.go": "unit tests for auth",
-      "forum_test.go": "unit tests for forum logic",
+      "src_test.go": "unit tests for src logic",
       "db_test.go": "unit tests for database",
       "security_test.go": "tests for csrf, sanitize, rate limit, session ip/userAgent"
     },

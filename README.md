@@ -1,5 +1,5 @@
 ```text
-project/
+src/
 ├── cmd/
 │   └── server/
 │       └── main.go              # entrypoint
@@ -11,7 +11,7 @@ project/
 │   │   ├── auth.go              # login, register, logout, session management
 │   │   ├── middleware.go        # auth middleware
 │   │   └── rate_limit.go        # login attempt limiting
-│   ├── forum/
+│   ├── src/
 │   │   ├── posts.go             # post handlers & logic
 │   │   ├── comments.go          # comment handlers & logic
 │   │   ├── categories.go        # categories handling
@@ -43,7 +43,7 @@ project/
 │       └── like.go              # Like struct
 ├── tests/
 │   ├── auth_test.go             # unit tests for auth
-│   ├── forum_test.go            # unit tests for forum logic
+│   ├── src_test.go            # unit tests for src logic
 │   ├── db_test.go               # unit tests for database
 │   └── security_test.go         # tests for csrf, sanitize, rate limit, session ip/userAgent
 ├── docker/
