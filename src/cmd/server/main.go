@@ -15,19 +15,16 @@ import (
 //--------------------------------------------------------------------------------------|
 
 func main() {
-	// Open SQLite database (file-based)
 	database, err := sql.Open("sqlite", "./src.db")
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer database.Close()
 
-	// Apply migrations
 	if err := db.Migrate(database); err != nil {
 		log.Fatal(err)
 	}
 
-	// HTTP routes
 	http.HandleFunc("/register", auth.RegisterHandler(database))
 	http.HandleFunc("/login", auth.LoginHandler(database))
 

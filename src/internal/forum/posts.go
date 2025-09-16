@@ -20,7 +20,6 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Authenticate user from session cookie
 		cookie, err := r.Cookie("session_id")
 		if err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -33,7 +32,6 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Parse request
 		var input struct {
 			Title string `json:"title"`
 			Body  string `json:"body"`
@@ -43,10 +41,8 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Sanitize body
 		cleanBody := ui.Sanitize(input.Body)
 
-		// Insert into DB
 		res, err := db.ExecContext(r.Context(),
 			`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
 			session.UserID, input.Title, cleanBody, time.Now(),
@@ -65,7 +61,6 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 			CreatedAt: time.Now(),
 		}
 
-		// Respond JSON
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(post)
 	}

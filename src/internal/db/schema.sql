@@ -27,4 +27,4 @@ CREATE TABLE posts (
 	FOREIGN KEY(user_id) REFERENCES users(id)
 );
 
--- Add posts, comments, categories, likes tables later
+-- TODO Add comments, categories, likes tables

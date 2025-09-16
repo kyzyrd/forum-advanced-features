@@ -16,7 +16,6 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-// setupTestDBWithPosts creates users + posts schema
 func setupTestDBWithPosts(t *testing.T) *sql.DB {
 	database, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -76,14 +75,12 @@ func TestCreatePostSanitized(t *testing.T) {
 	db := setupTestDBWithPosts(t)
 	defer db.Close()
 
-	// Create a user + session manually
 	repo := auth.NewDBRepo(db)
 	user, _ := repo.Register(reqCtx(), "a@example.com", "user1", "pass")
 
 	sessions := auth.NewSessionRepo(db)
 	session, _ := sessions.CreateSession(reqCtx(), user.ID, "127.0.0.1", "test-agent")
 
-	// Authenticated request with malicious body
 	body := `{"title":"test","body":"<b>ok</b><script>alert(1)</script>"}`
 	req := httptest.NewRequest(http.MethodPost, "/posts/create", bytes.NewBufferString(body))
 	req.AddCookie(&http.Cookie{Name: "session_id", Value: session.ID})
@@ -95,13 +92,12 @@ func TestCreatePostSanitized(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK, got %d", rr.Code)
 	}
-	// Expect sanitized body in DB
 	var dbBody string
 	err := db.QueryRow("SELECT body FROM posts WHERE title = ?", "test").Scan(&dbBody)
 	if err != nil {
 		t.Fatalf("failed to query post: %v", err)
 	}
-	if dbBody != "<b>ok</b>" { // script should be removed
+	if dbBody != "<b>ok</b>" {
 		t.Errorf("expected sanitized body, got %q", dbBody)
 	}
 }

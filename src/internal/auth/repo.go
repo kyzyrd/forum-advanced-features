@@ -10,6 +10,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+//--------------------------------------------------------------------------------------|
+
 var (
 	ErrDuplicateEmail    = errors.New("email already exists")
 	ErrDuplicateUsername = errors.New("username already exists")
@@ -70,7 +72,6 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 
 //--------------------------------------------------------------------------------------|
 
-// Login checks email + password
 func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
 	row := r.db.QueryRowContext(ctx,
 		`SELECT id, email, username, password_hash FROM users WHERE email = ?`, email)
@@ -83,7 +84,6 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 		return nil, err
 	}
 
-	// Compare password hash
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
 		return nil, errors.New("invalid credentials")
 	}

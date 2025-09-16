@@ -2,7 +2,6 @@ package models
 
 import "time"
 
-// Post represents a forum post
 type Post struct {
 	ID        int       `json:"id"`
 	UserID    int       `json:"user_id"`

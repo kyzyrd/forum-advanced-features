@@ -24,7 +24,6 @@ func NewSessionRepo(db *sql.DB) *SessionRepo {
 
 //--------------------------------------------------------------------------------------|
 
-// Create a new session
 func (r *SessionRepo) CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error) {
 	id := uuid.New().String()
 	_, err := r.db.ExecContext(ctx,
@@ -47,7 +46,6 @@ func (r *SessionRepo) CreateSession(ctx context.Context, userID int, ip, userAge
 
 //--------------------------------------------------------------------------------------|
 
-// Get session by ID
 func (r *SessionRepo) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	row := r.db.QueryRowContext(ctx,
 		`SELECT id, user_id, ip_address, user_agent, created_at
@@ -62,7 +60,6 @@ func (r *SessionRepo) GetSession(ctx context.Context, id string) (*models.Sessio
 
 //--------------------------------------------------------------------------------------|
 
-// Delete session (logout)
 func (r *SessionRepo) DeleteSession(ctx context.Context, id string) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
 	return err

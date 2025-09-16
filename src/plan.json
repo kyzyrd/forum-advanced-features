@@ -54,9 +54,9 @@
     },
     "auth": {
       "register": {
-        "check email unique": false,
-        "check username unique": false,
-        "hash password": false,
+        "check email unique": true,
+        "check username unique": true,
+        "hash password": true,
         "insert user": false
       },
       "login": {

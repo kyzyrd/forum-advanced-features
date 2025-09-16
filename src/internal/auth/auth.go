@@ -62,7 +62,6 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Create session
 		sessions := NewSessionRepo(db)
 		ip := r.RemoteAddr
 		ua := r.UserAgent()
@@ -72,13 +71,12 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Set secure cookie
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session_id",
 			Value:    session.ID,
 			Path:     "/",
 			HttpOnly: true,
-			Secure:   true, // ⚠️ only works under HTTPS
+			Secure:   true,
 			SameSite: http.SameSiteStrictMode,
 		})
 
