@@ -1,5 +1,5 @@
 run:
-	docker-compose -f docker/docker-compose.yml up --build
+	docker-compose -f src/docker/docker-compose.yml up --build
 
 down:
-	docker-compose -f docker/docker-compose.yml down
+	docker-compose -f src/docker/docker-compose.yml down

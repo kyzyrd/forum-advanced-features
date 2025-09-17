@@ -6,15 +6,12 @@ import (
 	"net/http"
 )
 
-//--------------------------------------------------------------------------------------|
-
 func RegisterHandler(db *sql.DB) http.HandlerFunc {
 	repo := NewDBRepo(db)
 
-	return func(w http.ResponseWriter, r *http.Request) {
+	return WithJSON(func(w http.ResponseWriter, r *http.Request) error {
 		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
+			return HTTPError{Code: http.StatusMethodNotAllowed, Message: "method not allowed"}
 		}
 
 		var input struct {
@@ -23,27 +20,25 @@ func RegisterHandler(db *sql.DB) http.HandlerFunc {
 			Password string `json:"password"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
+			return HTTPError{Code: http.StatusBadRequest, Message: "bad request"}
 		}
 
-		_, err := repo.Register(r.Context(), input.Email, input.Username, input.Password)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
+		if _, err := repo.Register(r.Context(), input.Email, input.Username, input.Password); err != nil {
+			return HTTPError{Code: http.StatusBadRequest, Message: err.Error()}
 		}
 
 		w.WriteHeader(http.StatusCreated)
-	}
+		return nil
+	})
 }
 
-//--------------------------------------------------------------------------------------|
-
 func LoginHandler(db *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+	repo := NewDBRepo(db)
+	sessions := NewSessionRepo(db)
+
+	return WithJSON(func(w http.ResponseWriter, r *http.Request) error {
 		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
+			return HTTPError{Code: http.StatusMethodNotAllowed, Message: "method not allowed"}
 		}
 
 		var input struct {
@@ -51,24 +46,17 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 			Password string `json:"password"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			http.Error(w, "invalid input", http.StatusBadRequest)
-			return
+			return HTTPError{Code: http.StatusBadRequest, Message: "invalid input"}
 		}
 
-		repo := NewDBRepo(db)
 		user, err := repo.Login(r.Context(), input.Email, input.Password)
 		if err != nil {
-			http.Error(w, "invalid credentials", http.StatusUnauthorized)
-			return
+			return HTTPError{Code: http.StatusUnauthorized, Message: "invalid credentials"}
 		}
 
-		sessions := NewSessionRepo(db)
-		ip := r.RemoteAddr
-		ua := r.UserAgent()
-		session, err := sessions.CreateSession(r.Context(), user.ID, ip, ua)
+		session, err := sessions.CreateSession(r.Context(), user.ID, ClientIP(r), r.UserAgent())
 		if err != nil {
-			http.Error(w, "failed to create session", http.StatusInternalServerError)
-			return
+			return HTTPError{Code: http.StatusInternalServerError, Message: "failed to create session"}
 		}
 
 		http.SetCookie(w, &http.Cookie{
@@ -76,12 +64,11 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 			Value:    session.ID,
 			Path:     "/",
 			HttpOnly: true,
-			Secure:   true,
-			SameSite: http.SameSiteStrictMode,
+			Secure:   false, // true в проде с https
+			SameSite: http.SameSiteLaxMode,
 		})
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
+		WriteJSON(w, http.StatusOK, map[string]any{
 			"message": "login successful",
 			"user": map[string]any{
 				"id":       user.ID,
@@ -89,5 +76,6 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 				"username": user.Username,
 			},
 		})
-	}
+		return nil
+	})
 }

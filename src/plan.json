@@ -49,7 +49,7 @@
   ],
   "algorithm": {
     "init": {
-      "create database schema": false,
+      "create database schema": true,
       "docker setup": false
     },
     "auth": {

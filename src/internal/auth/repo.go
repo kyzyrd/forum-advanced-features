@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"src/pkg/models"
 
@@ -29,6 +30,8 @@ type DBRepo struct {
 	db *sql.DB
 }
 
+//--------------------------------------------------------------------------------------|
+
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
@@ -36,31 +39,30 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
-	var exists bool
-	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email = ?)`, email).Scan(&exists); err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, ErrDuplicateEmail
-	}
-
-	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE username = ?)`, username).Scan(&exists); err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, ErrDuplicateUsername
-	}
-
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 
-	res, err := r.db.ExecContext(ctx, `INSERT INTO users (email, username, password_hash) VALUES (?, ?, ?)`, email, username, string(hash))
+	res, err := r.db.ExecContext(ctx,
+		`INSERT INTO users (email, username, password_hash) VALUES (?, ?, ?)`,
+		email, username, string(hash))
+	if err != nil {
+		msg := strings.ToLower(err.Error())
+		switch {
+		case strings.Contains(msg, "email"):
+			return nil, ErrDuplicateEmail
+		case strings.Contains(msg, "username"):
+			return nil, ErrDuplicateUsername
+		default:
+			return nil, err
+		}
+	}
+
+	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}
-	id, _ := res.LastInsertId()
 
 	return &models.User{
 		ID:           int(id),
@@ -79,13 +81,13 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 	var u models.User
 	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.PasswordHash); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("invalid credentials")
+			return nil, ErrInvalidLogin
 		}
 		return nil, err
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
-		return nil, errors.New("invalid credentials")
+		return nil, ErrInvalidLogin
 	}
 
 	return &u, nil

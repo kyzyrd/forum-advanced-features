@@ -1,10 +1,19 @@
 version: "3.9"
 services:
   src:
-    build: ../
+    build: .
     ports:
       - "8080:8080"
     volumes:
       - sqlite_data:/app/src.db
+    environment:
+      - PORT=8080
+      - DB_PATH=/app/src.db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    stop_grace_period: 10s
 volumes:
   sqlite_data:

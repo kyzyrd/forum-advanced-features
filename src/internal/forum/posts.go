@@ -2,13 +2,12 @@ package forum
 
 import (
 	"database/sql"
-	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
 	"src/internal/auth"
 	"src/internal/ui"
-	"src/pkg/models"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -25,6 +24,7 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+
 		sessionRepo := auth.NewSessionRepo(db)
 		session, err := sessionRepo.GetSession(r.Context(), cookie.Value)
 		if err != nil {
@@ -32,20 +32,23 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		var input struct {
-			Title string `json:"title"`
-			Body  string `json:"body"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			http.Error(w, "invalid input", http.StatusBadRequest)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form data", http.StatusBadRequest)
 			return
 		}
 
-		cleanBody := ui.Sanitize(input.Body)
+		title := ui.Sanitize(r.FormValue("title"))
+		body := ui.Sanitize(r.FormValue("body"))
 
+		if title == "" || body == "" {
+			http.Error(w, "title and body are required", http.StatusBadRequest)
+			return
+		}
+
+		now := time.Now()
 		res, err := db.ExecContext(r.Context(),
 			`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
-			session.UserID, input.Title, cleanBody, time.Now(),
+			session.UserID, title, body, now,
 		)
 		if err != nil {
 			http.Error(w, "failed to insert post", http.StatusInternalServerError)
@@ -53,15 +56,6 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		id, _ := res.LastInsertId()
-		post := models.Post{
-			ID:        int(id),
-			UserID:    session.UserID,
-			Title:     input.Title,
-			Body:      cleanBody,
-			CreatedAt: time.Now(),
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(post)
+		http.Redirect(w, r, fmt.Sprintf("/posts/%d", id), http.StatusSeeOther)
 	}
 }
