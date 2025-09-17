@@ -2,34 +2,42 @@ package filter
 
 import (
 	"database/sql"
-	"fmt"
+	"html/template"
 	"net/http"
 	"strings"
 
-	"src/internal/auth"
+	"src/internal/errors"
+	"src/internal/ui"
 	"src/pkg/models"
 )
 
-// GetPostsHandler retrieves posts with filtering by category, date, or likes.
+//--------------------------------------------------------------------------------------|
+
+var postsTmpl = template.Must(template.ParseFiles(
+	"internal/ui/templates/base.html",
+	"internal/ui/templates/posts.html",
+))
+
+//--------------------------------------------------------------------------------------|
+
 func GetPostsHandler(db *sql.DB) http.HandlerFunc {
-	return auth.WithJSON(func(w http.ResponseWriter, r *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			return auth.HTTPError{Code: http.StatusMethodNotAllowed, Message: "method not allowed"}
+			errors.HandleHTTPError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
+			return
 		}
 
 		query := `SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username
-			FROM posts p JOIN users u ON p.user_id = u.id`
+                  FROM posts p JOIN users u ON p.user_id = u.id`
 		var args []interface{}
 		var conditions []string
 
-		// Filter by category
 		if categoryID := r.URL.Query().Get("category_id"); categoryID != "" {
 			query += ` JOIN post_categories pc ON p.id = pc.post_id`
 			conditions = append(conditions, `pc.category_id = ?`)
 			args = append(args, categoryID)
 		}
 
-		// Filter by date range
 		if startDate := r.URL.Query().Get("start_date"); startDate != "" {
 			conditions = append(conditions, `p.created_at >= ?`)
 			args = append(args, startDate)
@@ -39,7 +47,6 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 			args = append(args, endDate)
 		}
 
-		// Filter by likes (e.g., posts with positive likes)
 		if likes := r.URL.Query().Get("likes"); likes == "positive" {
 			query += ` LEFT JOIN likes l ON p.id = l.target_id AND l.target_type = 'post'`
 			conditions = append(conditions, `l.value = 1`)
@@ -49,35 +56,31 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 			query += ` WHERE ` + strings.Join(conditions, " AND ")
 		}
 
-		// Pagination
-		limit := 10
-		if l := r.URL.Query().Get("limit"); l != "" {
-			fmt.Sscanf(l, "%d", &limit)
-		}
-		offset := 0
-		if o := r.URL.Query().Get("offset"); o != "" {
-			fmt.Sscanf(o, "%d", &offset)
-		}
-		query += ` LIMIT ? OFFSET ?`
-		args = append(args, limit, offset)
+		query += ` ORDER BY p.created_at DESC LIMIT 20`
 
 		rows, err := db.QueryContext(r.Context(), query, args...)
 		if err != nil {
-			return auth.HTTPError{Code: http.StatusInternalServerError, Message: "failed to fetch posts"}
+			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось загрузить посты")
+			return
 		}
 		defer rows.Close()
 
-		var posts []models.Post
+		var posts []models.PostWithUser
 		for rows.Next() {
-			var p models.Post
-			var username string
-			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &username); err != nil {
-				return auth.HTTPError{Code: http.StatusInternalServerError, Message: "failed to scan post"}
+			var p models.PostWithUser
+			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username); err != nil {
+				errors.HandleHTTPError(w, http.StatusInternalServerError, "Ошибка при чтении постов")
+				return
 			}
 			posts = append(posts, p)
 		}
+		if err := rows.Err(); err != nil {
+			errors.HandleHTTPError(w, http.StatusInternalServerError, "Ошибка при загрузке постов")
+			return
+		}
 
-		auth.WriteJSON(w, http.StatusOK, posts)
-		return nil
-	})
+		ui.RenderTemplate(w, "posts.html", map[string]interface{}{
+			"Posts": posts,
+		})
+	}
 }

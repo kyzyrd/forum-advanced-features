@@ -28,7 +28,7 @@ func NewSessionRepo(db *sql.DB) *SessionRepo {
 func (r *SessionRepo) CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error) {
 	id := uuid.New().String()
 	now := time.Now()
-	expiresAt := now.Add(24 * time.Hour) // срок жизни сессии: 1 день
+	expiresAt := now.Add(1 * time.Hour) // срок жизни сессии: 1 час
 
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at)

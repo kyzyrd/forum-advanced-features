@@ -1,12 +1,23 @@
 package errors
 
 import (
+	"html/template"
 	"net/http"
-
-	"src/internal/auth"
 )
 
-// HandleHTTPError writes a standardized HTTP error response.
+var errorTmpl = template.Must(template.ParseFiles(
+	"internal/ui/templates/base.html",
+	"internal/ui/templates/error.html",
+))
+
 func HandleHTTPError(w http.ResponseWriter, code int, message string) {
-	auth.WriteJSON(w, code, map[string]string{"error": message})
+	w.WriteHeader(code)
+	data := struct {
+		Code    int
+		Message string
+	}{
+		Code:    code,
+		Message: message,
+	}
+	_ = errorTmpl.ExecuteTemplate(w, "base", data)
 }

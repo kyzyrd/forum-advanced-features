@@ -1,7 +1,7 @@
 package auth
 
 import (
-	"encoding/json"
+	"html/template"
 	"log"
 	"net"
 	"net/http"
@@ -11,12 +11,12 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-type AppHandler func(w http.ResponseWriter, r *http.Request) error
-
 type HTTPError struct {
 	Code    int
 	Message string
 }
+
+type PageHandler func(w http.ResponseWriter, r *http.Request) (string, any, error)
 
 //--------------------------------------------------------------------------------------|
 
@@ -24,48 +24,37 @@ func (e HTTPError) Error() string { return e.Message }
 
 //--------------------------------------------------------------------------------------|
 
-func WithJSON(h AppHandler) http.HandlerFunc {
+func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
-		if err := h(w, r); err != nil {
-			code := http.StatusInternalServerError
-			msg := "internal server error"
+		name, data, err := h(w, r)
+		status := http.StatusOK
 
+		if err != nil {
 			if he, ok := err.(HTTPError); ok {
-				code = he.Code
-				msg = he.Message
+				status = he.Code
+			} else {
+				status = http.StatusInternalServerError
 			}
+			w.WriteHeader(status)
+			_ = tmpl.ExecuteTemplate(w, "base", struct {
+				Error string
+			}{Error: err.Error()})
 
-			WriteJSON(w, code, map[string]string{"error": msg})
-
-			log.Printf("[%s] %s %s -> %d (%v) error: %v",
-				r.Method,
-				r.URL.Path,
-				ClientIP(r),
-				code,
-				time.Since(start),
-				err,
+			log.Printf("[%s] %s -> %d (%v) error: %v",
+				r.Method, r.URL.Path, status, time.Since(start), err,
 			)
 			return
 		}
 
-		log.Printf("[%s] %s %s -> %d (%v)",
-			r.Method,
-			r.URL.Path,
-			ClientIP(r),
-			http.StatusOK,
-			time.Since(start),
+		if name != "" {
+			_ = tmpl.ExecuteTemplate(w, name, data)
+		}
+		log.Printf("[%s] %s -> %d (%v)",
+			r.Method, r.URL.Path, status, time.Since(start),
 		)
 	}
-}
-
-//--------------------------------------------------------------------------------------|
-
-func WriteJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 //--------------------------------------------------------------------------------------|

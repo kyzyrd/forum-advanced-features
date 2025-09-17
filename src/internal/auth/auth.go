@@ -1,81 +1,143 @@
 package auth
 
 import (
-	"database/sql"
-	"encoding/json"
 	"net/http"
+	"src/internal/auth"
+	"src/internal/errors"
+	"src/internal/ui"
+	"time"
 )
 
-func RegisterHandler(db *sql.DB) http.HandlerFunc {
-	repo := NewDBRepo(db)
+//--------------------------------------------------------------------------------------|
 
-	return WithJSON(func(w http.ResponseWriter, r *http.Request) error {
-		if r.Method != http.MethodPost {
-			return HTTPError{Code: http.StatusMethodNotAllowed, Message: "method not allowed"}
-		}
+func RegisterHandler(repo auth.Repository) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			ui.RenderTemplate(w, "register.html", nil)
+			return
 
-		var input struct {
-			Email    string `json:"email"`
-			Username string `json:"username"`
-			Password string `json:"password"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			return HTTPError{Code: http.StatusBadRequest, Message: "bad request"}
-		}
+		case http.MethodPost:
+			email := r.FormValue("email")
+			username := r.FormValue("username")
+			password := r.FormValue("password")
 
-		if _, err := repo.Register(r.Context(), input.Email, input.Username, input.Password); err != nil {
-			return HTTPError{Code: http.StatusBadRequest, Message: err.Error()}
-		}
+			if err := error.ValidateEmail(email); err != nil {
+				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
+				return
+			}
+			if err := error.ValidateUsername(username); err != nil {
+				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
+				return
+			}
+			if err := error.ValidatePassword(password); err != nil {
+				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
+				return
+			}
 
-		w.WriteHeader(http.StatusCreated)
-		return nil
-	})
+			ctx := r.Context()
+			_, err := repo.Register(ctx, email, username, password)
+			if err != nil {
+				switch err {
+				case auth.ErrDuplicateEmail:
+					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Такой email уже используется"})
+				case auth.ErrDuplicateUsername:
+					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Такое имя уже используется"})
+				default:
+					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Ошибка сервера"})
+				}
+				return
+			}
+
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		default:
+			http.Error(w, "Метод не разрешён", http.StatusMethodNotAllowed)
+		}
+	}
 }
 
-func LoginHandler(db *sql.DB) http.HandlerFunc {
-	repo := NewDBRepo(db)
-	sessions := NewSessionRepo(db)
+//--------------------------------------------------------------------------------------|
 
-	return WithJSON(func(w http.ResponseWriter, r *http.Request) error {
+func LoginHandler(repo Repository, sessions *SessionRepo) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			ui.RenderTemplate(w, "login.html", nil)
+			return
+		}
+
 		if r.Method != http.MethodPost {
-			return HTTPError{Code: http.StatusMethodNotAllowed, Message: "method not allowed"}
+			errors.HandleHTTPError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
+			return
 		}
 
-		var input struct {
-			Email    string `json:"email"`
-			Password string `json:"password"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			return HTTPError{Code: http.StatusBadRequest, Message: "invalid input"}
-		}
+		email := r.FormValue("email")
+		password := r.FormValue("password")
 
-		user, err := repo.Login(r.Context(), input.Email, input.Password)
+		ctx := r.Context()
+		user, err := repo.Login(ctx, email, password)
 		if err != nil {
-			return HTTPError{Code: http.StatusUnauthorized, Message: "invalid credentials"}
+			errors.HandleHTTPError(w, http.StatusUnauthorized, "Неверный email или пароль")
+			return
 		}
 
-		session, err := sessions.CreateSession(r.Context(), user.ID, ClientIP(r), r.UserAgent())
+		session, err := sessions.CreateSession(ctx, user.ID, r.RemoteAddr, r.UserAgent())
 		if err != nil {
-			return HTTPError{Code: http.StatusInternalServerError, Message: "failed to create session"}
+			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось создать сессию")
+			return
 		}
 
-		http.SetCookie(w, &http.Cookie{
+		cookie := http.Cookie{
 			Name:     "session_id",
 			Value:    session.ID,
 			Path:     "/",
 			HttpOnly: true,
-			Secure:   false, // true в проде с https
-			SameSite: http.SameSiteLaxMode,
-		})
+		}
+		http.SetCookie(w, &cookie)
 
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"message": "login successful",
-			"user": map[string]any{
-				"id":       user.ID,
-				"email":    user.Email,
-				"username": user.Username,
-			},
-		})
-		return nil
-	})
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func LogoutHandler(sessionRepo *SessionRepo) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie("session_id")
+		if err == nil {
+			_ = sessionRepo.DeleteSession(r.Context(), cookie.Value)
+
+			http.SetCookie(w, &http.Cookie{
+				Name:     "session_id",
+				Value:    "",
+				Path:     "/",
+				Expires:  time.Unix(0, 0),
+				MaxAge:   -1,
+				HttpOnly: true,
+				Secure:   false,
+				SameSite: http.SameSiteStrictMode,
+			})
+		}
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func RequireAuthMiddleware(next http.Handler, sessionRepo *SessionRepo) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie("session_id")
+		if err != nil || cookie.Value == "" {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+
+		session, err := sessionRepo.GetSession(r.Context(), cookie.Value)
+		if err != nil || session.ExpiresAt.Before(time.Now()) {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	}
 }

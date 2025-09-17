@@ -2,66 +2,54 @@ package forum
 
 import (
 	"database/sql"
-	"encoding/json"
 	"net/http"
 
 	"src/internal/auth"
 )
 
-// ToggleLikeHandler handles adding or removing likes/dislikes.
+//--------------------------------------------------------------------------------------|
+
 func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
-	return auth.WithJSON(func(w http.ResponseWriter, r *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			return auth.HTTPError{Code: http.StatusMethodNotAllowed, Message: "method not allowed"}
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
 		}
 
 		cookie, err := r.Cookie("session_id")
 		if err != nil {
-			return auth.HTTPError{Code: http.StatusUnauthorized, Message: "unauthorized"}
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
 		}
 
 		sessionRepo := auth.NewSessionRepo(db)
 		session, err := sessionRepo.GetSession(r.Context(), cookie.Value)
 		if err != nil {
-			return auth.HTTPError{Code: http.StatusUnauthorized, Message: "unauthorized"}
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
 		}
 
-		var input struct {
-			TargetID   int    `json:"target_id"`
-			TargetType string `json:"target_type"`
-			Value      int    `json:"value"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			return auth.HTTPError{Code: http.StatusBadRequest, Message: "invalid input"}
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form data", http.StatusBadRequest)
+			return
 		}
 
-		if input.TargetType != "post" && input.TargetType != "comment" {
-			return auth.HTTPError{Code: http.StatusBadRequest, Message: "invalid target type"}
-		}
-		if input.Value != 1 && input.Value != -1 {
-			return auth.HTTPError{Code: http.StatusBadRequest, Message: "invalid value"}
-		}
+		targetID := r.FormValue("target_id")
+		targetType := r.FormValue("target_type")
+		value := r.FormValue("value") // "1" или "-1"
 
-		// Check if like exists
-		var existingID int
-		err = db.QueryRowContext(r.Context(),
-			`SELECT id FROM likes WHERE user_id = ? AND target_id = ? AND target_type = ?`,
-			session.UserID, input.TargetID, input.TargetType).Scan(&existingID)
-		if err == nil {
-			// Update existing like
-			_, err = db.ExecContext(r.Context(),
-				`UPDATE likes SET value = ? WHERE id = ?`, input.Value, existingID)
-		} else {
-			// Create new like
-			_, err = db.ExecContext(r.Context(),
-				`INSERT INTO likes (user_id, target_id, target_type, value) VALUES (?, ?, ?, ?)`,
-				session.UserID, input.TargetID, input.TargetType, input.Value)
-		}
+		_, err = db.ExecContext(r.Context(),
+			`INSERT INTO likes (user_id, target_id, target_type, value)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(user_id, target_id, target_type)
+             DO UPDATE SET value = excluded.value`,
+			session.UserID, targetID, targetType, value,
+		)
 		if err != nil {
-			return auth.HTTPError{Code: http.StatusInternalServerError, Message: "failed to toggle like"}
+			http.Error(w, "failed to toggle like", http.StatusInternalServerError)
+			return
 		}
 
-		auth.WriteJSON(w, http.StatusOK, map[string]string{"message": "like toggled"})
-		return nil
-	})
+		http.Redirect(w, r, "/posts/"+targetID, http.StatusSeeOther)
+	}
 }

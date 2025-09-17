@@ -2,6 +2,8 @@ package models
 
 import "time"
 
+//--------------------------------------------------------------------------------------|
+
 type Session struct {
 	ID        string    `db:"id" json:"id"`
 	UserID    int       `db:"user_id" json:"user_id"`

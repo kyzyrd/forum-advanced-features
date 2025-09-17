@@ -6,7 +6,8 @@ import (
 	"time"
 )
 
-// RateLimiter tracks login attempts.
+//--------------------------------------------------------------------------------------|
+
 type RateLimiter struct {
 	attempts map[string]int
 	times    map[string]time.Time
@@ -15,7 +16,8 @@ type RateLimiter struct {
 	window   time.Duration
 }
 
-// NewRateLimiter creates a new rate limiter.
+//--------------------------------------------------------------------------------------|
+
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
 		attempts: make(map[string]int),
@@ -25,29 +27,34 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	}
 }
 
-// Allow checks if a login attempt is allowed.
+//--------------------------------------------------------------------------------------|
+
 func (rl *RateLimiter) Allow(ip string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
 	now := time.Now()
-	if t, exists := rl.times[ip]; exists && now.Sub(t) < rl.window {
-		if rl.attempts[ip] >= rl.limit {
-			return false
-		}
-		rl.attempts[ip]++
-	} else {
-		rl.attempts[ip] = 1
-		rl.times[ip] = now
+
+	if t, ok := rl.times[ip]; ok && now.Sub(t) >= rl.window {
+		delete(rl.attempts, ip)
+		delete(rl.times, ip)
 	}
+
+	if rl.attempts[ip] >= rl.limit {
+		return false
+	}
+
+	rl.attempts[ip]++
+	rl.times[ip] = now
 	return true
 }
 
-// RateLimitMiddleware limits login attempts.
-func RateLimitMiddleware(next http.HandlerFunc, rl *RateLimiter) http.HandlerFunc {
+//--------------------------------------------------------------------------------------|
+
+func RateLimitMiddleware(next http.Handler, rl *RateLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !rl.Allow(ClientIP(r)) {
-			WriteJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many login attempts"})
+			http.Error(w, "Слишком много попыток входа. Попробуйте позже.", http.StatusTooManyRequests)
 			return
 		}
 		next.ServeHTTP(w, r)

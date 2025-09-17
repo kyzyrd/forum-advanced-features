@@ -1,37 +1,19 @@
 {{ define "content" }}
-<h2>Forum Posts</h2>
+<h1>Посты</h1>
 
-<!-- Фильтр по категориям -->
-<form method="GET" action="/posts">
-  <label>Filter by category:</label>
-  <select name="category">
-    <option value="">All</option>
-    {{ range .Categories }}
-    <option value="{{ .ID }}" {{ if eq $.SelectedCategory .ID }}selected{{ end }}>{{ .Name }}</option>
-    {{ end }}
-  </select>
-  <button type="submit">Filter</button>
-</form>
-
-<hr>
-
-<!-- Кнопка создания нового поста для залогиненных -->
-{{ if .Session }}
-<p><a href="/posts/create">Create New Post</a></p>
-{{ end }}
-
-<!-- Список постов -->
 {{ if .Posts }}
-<ul>
-  {{ range .Posts }}
-  <li>
-    <a href="/posts/{{ .ID }}">{{ .Title }}</a>
-    <p>By {{ .Username }} at {{ .CreatedAt.Format "2006-01-02 15:04" }}</p>
-    <p>{{ .Snippet }}</p>
-  </li>
-  {{ end }}
-</ul>
+  <ul>
+    {{ range .Posts }}
+      <li>
+        <h2>{{ .Title }}</h2>
+        <p>{{ .Body }}</p>
+        <small>Автор: {{ .Username }} | Дата: {{ .CreatedAt }}</small>
+      </li>
+    {{ end }}
+  </ul>
 {{ else }}
-<p>No posts found.</p>
+  <p>Постов пока нет.</p>
 {{ end }}
+
+<a href="/posts/create">Создать пост</a>
 {{ end }}
