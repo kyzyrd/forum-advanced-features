@@ -5,10 +5,14 @@ import (
 	"net/http"
 )
 
+//--------------------------------------------------------------------------------------|
+
 var errorTmpl = template.Must(template.ParseFiles(
-	"internal/ui/templates/base.html",
-	"internal/ui/templates/error.html",
+	"internal/ui/templates/html/base.html",
+	"internal/ui/templates/html/error.html",
 ))
+
+//--------------------------------------------------------------------------------------|
 
 func HandleHTTPError(w http.ResponseWriter, code int, message string) {
 	w.WriteHeader(code)

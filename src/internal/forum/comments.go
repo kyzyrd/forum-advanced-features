@@ -20,7 +20,6 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// проверяем авторизацию
 		cookie, err := r.Cookie("session_id")
 		if err != nil {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -55,7 +54,6 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// редиректим обратно к посту
 		http.Redirect(w, r, fmt.Sprintf("/posts/%s", postID), http.StatusSeeOther)
 	}
 }

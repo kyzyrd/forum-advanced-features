@@ -46,7 +46,7 @@ func (s *CSRFStore) ValidateCSRF(token string) bool {
 	if !exists || exp.Before(time.Now()) {
 		return false
 	}
-	delete(s.tokens, token) // One-time use
+	delete(s.tokens, token)
 	return true
 }
 

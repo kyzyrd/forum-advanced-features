@@ -2,7 +2,6 @@ package filter
 
 import (
 	"database/sql"
-	"html/template"
 	"net/http"
 	"strings"
 
@@ -10,13 +9,6 @@ import (
 	"src/internal/ui"
 	"src/pkg/models"
 )
-
-//--------------------------------------------------------------------------------------|
-
-var postsTmpl = template.Must(template.ParseFiles(
-	"internal/ui/templates/base.html",
-	"internal/ui/templates/posts.html",
-))
 
 //--------------------------------------------------------------------------------------|
 

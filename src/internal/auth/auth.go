@@ -2,7 +2,6 @@ package auth
 
 import (
 	"net/http"
-	"src/internal/auth"
 	"src/internal/errors"
 	"src/internal/ui"
 	"time"
@@ -10,7 +9,7 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-func RegisterHandler(repo auth.Repository) http.HandlerFunc {
+func RegisterHandler(repo Repository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -22,15 +21,15 @@ func RegisterHandler(repo auth.Repository) http.HandlerFunc {
 			username := r.FormValue("username")
 			password := r.FormValue("password")
 
-			if err := error.ValidateEmail(email); err != nil {
+			if err := errors.ValidateEmail(email); err != nil {
 				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
-			if err := error.ValidateUsername(username); err != nil {
+			if err := errors.ValidateUsername(username); err != nil {
 				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
-			if err := error.ValidatePassword(password); err != nil {
+			if err := errors.ValidatePassword(password); err != nil {
 				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
@@ -39,9 +38,9 @@ func RegisterHandler(repo auth.Repository) http.HandlerFunc {
 			_, err := repo.Register(ctx, email, username, password)
 			if err != nil {
 				switch err {
-				case auth.ErrDuplicateEmail:
+				case ErrDuplicateEmail:
 					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Такой email уже используется"})
-				case auth.ErrDuplicateUsername:
+				case ErrDuplicateUsername:
 					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Такое имя уже используется"})
 				default:
 					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Ошибка сервера"})

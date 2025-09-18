@@ -12,8 +12,8 @@ import (
 //--------------------------------------------------------------------------------------|
 
 var categoriesTmpl = template.Must(template.ParseFiles(
-	"internal/ui/templates/base.html",
-	"internal/ui/templates/categories.html",
+	"internal/ui/templates/html/base.html",
+	"internal/ui/templates/html/categories.html",
 ))
 
 //--------------------------------------------------------------------------------------|

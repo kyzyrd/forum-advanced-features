@@ -10,8 +10,10 @@ src/
 │   ├── auth/
 │   │   ├── auth.go              # login, register, logout, session management
 │   │   ├── middleware.go        # auth middleware
+│   │   ├── session.go           # 
+│   │   ├── repo.go              # 
 │   │   └── rate_limit.go        # login attempt limiting
-│   ├── src/
+│   ├── forum/
 │   │   ├── posts.go             # post handlers & logic
 │   │   ├── comments.go          # comment handlers & logic
 │   │   ├── categories.go        # categories handling
@@ -20,38 +22,17 @@ src/
 │   │   └── filter.go            # filtering posts by category/created/liked
 │   ├── ui/
 │   │   ├── templates/
-│   │   │   ├── layout.html      # base template
-│   │   │   ├── login.html       # login page
-│   │   │   ├── register.html    # registration page
-│   │   │   ├── posts.html       # list of posts
-│   │   │   ├── post_detail.html # post with comments
-│   │   │   └── create_post.html # create new post
+│   │   │   ├── css/
+│   │   │   └── html/
 │   │   ├── csrf.go              # CSRF token generation & validation
+|   |   ├── render.go            # render template
 │   │   └── sanitize.go          # sanitize user inputs
 │   └── errors/
 │       ├── http.go              # http error handling
-│       ├── validation.go        # form validation errors
-│       └── security.go          # security-related error responses
+│       └── validation.go        # form validation errors
 ├── pkg/
 │   └── models/
-│       ├── user.go              # User struct
-│       ├── session.go           # Session struct with ipAddress & userAgent
-│       ├── post.go              # Post struct
-│       ├── comment.go           # Comment struct
-│       ├── category.go          # Category struct
-│       ├── post_category.go     # PostCategory struct
-│       └── like.go              # Like struct
-├── tests/
-│   ├── auth_test.go             # unit tests for auth
-│   ├── src_test.go            # unit tests for src logic
-│   ├── db_test.go               # unit tests for database
-│   └── security_test.go         # tests for csrf, sanitize, rate limit, session ip/userAgent
-├── docker/
-│   ├── Dockerfile               # build Go app image
-│   └── docker-compose.yml       # compose with app + SQLite volume
-├── scripts/
-│   └── run.sh                   # script: build & run containers
-├── Makefile                     # make commands for docker
+│       └── models.go            # Structs
 ├── go.mod                       # module definition
 └── go.sum                       # dependencies
 ```
