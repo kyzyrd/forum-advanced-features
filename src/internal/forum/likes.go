@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"src/internal/auth"
+	"src/internal/errors"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -12,7 +13,7 @@ import (
 func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			errors.HandleHTTPError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
 			return
 		}
 
@@ -30,13 +31,18 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form data", http.StatusBadRequest)
+			errors.HandleHTTPError(w, http.StatusBadRequest, "Некорректные данные формы")
 			return
 		}
 
 		targetID := r.FormValue("target_id")
 		targetType := r.FormValue("target_type")
 		value := r.FormValue("value") // "1" или "-1"
+
+		if targetID == "" || targetType == "" || value == "" {
+			errors.HandleHTTPError(w, http.StatusBadRequest, "Требуются target_id, target_type и value")
+			return
+		}
 
 		_, err = db.ExecContext(r.Context(),
 			`INSERT INTO likes (user_id, target_id, target_type, value)
@@ -46,7 +52,7 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 			session.UserID, targetID, targetType, value,
 		)
 		if err != nil {
-			http.Error(w, "failed to toggle like", http.StatusInternalServerError)
+			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось сохранить лайк/дизлайк")
 			return
 		}
 

@@ -1,0 +1,17 @@
+{{ define "title" }}Категории{{ end }}
+
+{{ define "content" }}
+<h2>Категории</h2>
+
+{{ if .Categories }}
+<ul>
+  {{ range .Categories }}
+    <li><a href="/categories/{{ .ID }}">{{ .Name }}</a></li>
+  {{ end }}
+</ul>
+{{ else }}
+<p>Категорий пока нет.</p>
+{{ end }}
+
+<a href="/categories/create">Создать категорию</a>
+{{ end }}

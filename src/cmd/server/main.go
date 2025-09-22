@@ -45,6 +45,7 @@ func main() {
 	mux.HandleFunc("/logout", auth.LogoutHandler(sessionRepo))
 
 	mux.Handle("/posts", auth.RequireAuthMiddleware(http.HandlerFunc(filter.GetPostsHandler(database)), sessionRepo))
+	mux.Handle("/posts/", auth.RequireAuthMiddleware(http.HandlerFunc(forum.GetPostByIDHandler(database)), sessionRepo))
 	mux.Handle("/posts/create", auth.RequireAuthMiddleware(http.HandlerFunc(forum.CreatePostHandler(database)), sessionRepo))
 	mux.Handle("/comments/create", auth.RequireAuthMiddleware(http.HandlerFunc(forum.CreateCommentHandler(database)), sessionRepo))
 	mux.Handle("/categories", auth.RequireAuthMiddleware(http.HandlerFunc(forum.GetCategoriesHandler(database)), sessionRepo))
@@ -71,5 +72,5 @@ func main() {
 		os.Exit(1)
 	}
 
-	log.Fatal(http.Serve(listener, http.DefaultServeMux))
+	log.Fatal(http.Serve(listener, mux))
 }

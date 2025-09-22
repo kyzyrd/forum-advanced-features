@@ -23,9 +23,12 @@ type Post struct {
 
 //--------------------------------------------------------------------------------------|
 
-type PostWithUser struct {
+type PostWithDetails struct {
 	Post
-	Username string `json:"username"`
+	Username   string     `json:"username"`
+	Categories []Category `json:"categories,omitempty"`
+	Likes      int        `json:"likes"`
+	Dislikes   int        `json:"dislikes"`
 }
 
 //--------------------------------------------------------------------------------------|
@@ -54,9 +57,11 @@ type Comment struct {
 
 //--------------------------------------------------------------------------------------|
 
-type CommentWithUser struct {
+type CommentWithDetails struct {
 	Comment
 	Username string `json:"username"`
+	Likes    int    `json:"likes"`
+	Dislikes int    `json:"dislikes"`
 }
 
 //--------------------------------------------------------------------------------------|

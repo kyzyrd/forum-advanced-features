@@ -1,13 +1,30 @@
 {{ define "content" }}
 <h1>Посты</h1>
 
+{{ if .Category }}
+  <h2>Посты в категории: {{ .Category.Name }}</h2>
+{{ else }}
+  <h2>Все посты</h2>
+{{ end }}
+
 {{ if .Posts }}
   <ul>
     {{ range .Posts }}
       <li>
-        <h2>{{ .Title }}</h2>
+        <h3>{{ .Title }}</h3>
         <p>{{ .Body }}</p>
-        <small>Автор: {{ .Username }} | Дата: {{ .CreatedAt }}</small>
+        <p>
+          Автор: {{ .Username }} | Дата: {{ .CreatedAt.Format "2006-01-02 15:04" }}
+        </p>
+        {{ if .Categories }}
+          <p>Категории: 
+            {{ range .Categories }}
+              <a href="/categories/{{ .ID }}">{{ .Name }}</a>
+            {{ end }}
+          </p>
+        {{ end }}
+        <p>👍 {{ .Likes }} | 👎 {{ .Dislikes }}</p>
+        <a href="/posts/{{ .ID }}">Читать далее</a>
       </li>
     {{ end }}
   </ul>

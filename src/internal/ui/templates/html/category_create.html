@@ -1,0 +1,10 @@
+{{ define "title" }}Создать категорию{{ end }}
+
+{{ define "content" }}
+<h2>Создать категорию</h2>
+<form method="POST" action="/categories/create">
+    <label for="name">Название:</label><br>
+    <input type="text" id="name" name="name" required><br><br>
+    <button type="submit">Создать</button>
+</form>
+{{ end }}
