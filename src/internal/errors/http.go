@@ -7,6 +7,7 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
+// errorTmpl is a parsed template for rendering error pages.
 var errorTmpl = template.Must(template.ParseFiles(
 	"internal/ui/templates/html/base.html",
 	"internal/ui/templates/html/error.html",
@@ -14,7 +15,9 @@ var errorTmpl = template.Must(template.ParseFiles(
 
 //--------------------------------------------------------------------------------------|
 
+// HandleHTTPError renders an error page with the given HTTP status code and message.
 func HandleHTTPError(w http.ResponseWriter, code int, message string) {
+	// Set the content type and status code
 	w.WriteHeader(code)
 	data := struct {
 		Code    int
@@ -23,5 +26,6 @@ func HandleHTTPError(w http.ResponseWriter, code int, message string) {
 		Code:    code,
 		Message: message,
 	}
+	// Ignoring the error as there's not much we can do if template execution fails here.
 	_ = errorTmpl.ExecuteTemplate(w, "base", data)
 }

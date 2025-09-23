@@ -11,6 +11,7 @@ import (
 
 func RegisterHandler(repo Repository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
 			ui.RenderTemplate(w, "register.html", nil)
@@ -21,6 +22,7 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			username := r.FormValue("username")
 			password := r.FormValue("password")
 
+			// Validate input
 			if err := errors.ValidateEmail(email); err != nil {
 				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
@@ -34,6 +36,7 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 				return
 			}
 
+			// Register the user
 			ctx := r.Context()
 			_, err := repo.Register(ctx, email, username, password)
 			if err != nil {
@@ -47,9 +50,10 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 				}
 				return
 			}
-
+			// Redirect to login page after successful registration
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 
+		// Handle unsupported methods
 		default:
 			http.Error(w, "Метод не разрешён", http.StatusMethodNotAllowed)
 		}
@@ -60,16 +64,17 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 
 func LoginHandler(repo Repository, sessions *SessionRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Handle GET and POST methods
 		if r.Method == http.MethodGet {
 			ui.RenderTemplate(w, "login.html", nil)
 			return
 		}
-
 		if r.Method != http.MethodPost {
 			errors.HandleHTTPError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
 			return
 		}
 
+		// Process login form submission
 		email := r.FormValue("email")
 		password := r.FormValue("password")
 
@@ -80,12 +85,14 @@ func LoginHandler(repo Repository, sessions *SessionRepo) http.HandlerFunc {
 			return
 		}
 
+		// Create a new session for the user
 		session, err := sessions.CreateSession(ctx, user.ID, r.RemoteAddr, r.UserAgent())
 		if err != nil {
 			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось создать сессию")
 			return
 		}
 
+		// Set session cookie
 		cookie := http.Cookie{
 			Name:     "session_id",
 			Value:    session.ID,
@@ -94,6 +101,7 @@ func LoginHandler(repo Repository, sessions *SessionRepo) http.HandlerFunc {
 		}
 		http.SetCookie(w, &cookie)
 
+		// Redirect to the posts page after successful login
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	}
 }
@@ -102,10 +110,11 @@ func LoginHandler(repo Repository, sessions *SessionRepo) http.HandlerFunc {
 
 func LogoutHandler(sessionRepo *SessionRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Retrieve session cookie
 		cookie, err := r.Cookie("session_id")
 		if err == nil {
 			_ = sessionRepo.DeleteSession(r.Context(), cookie.Value)
-
+			// Clear the session cookie
 			http.SetCookie(w, &http.Cookie{
 				Name:     "session_id",
 				Value:    "",
@@ -117,6 +126,7 @@ func LogoutHandler(sessionRepo *SessionRepo) http.HandlerFunc {
 				SameSite: http.SameSiteStrictMode,
 			})
 		}
+		// Redirect to login page after logout
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	}
 }
@@ -125,18 +135,21 @@ func LogoutHandler(sessionRepo *SessionRepo) http.HandlerFunc {
 
 func RequireAuthMiddleware(next http.Handler, sessionRepo *SessionRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Check for session cookie
 		cookie, err := r.Cookie("session_id")
 		if err != nil || cookie.Value == "" {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
+		// Validate session
 		session, err := sessionRepo.GetSession(r.Context(), cookie.Value)
 		if err != nil || session.ExpiresAt.Before(time.Now()) {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
+		// Proceed to the next handler if authenticated
 		next.ServeHTTP(w, r)
 	}
 }

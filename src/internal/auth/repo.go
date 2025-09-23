@@ -13,6 +13,7 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
+// Predefined errors for common authentication issues.
 var (
 	ErrDuplicateEmail    = errors.New("email already exists")
 	ErrDuplicateUsername = errors.New("username already exists")
@@ -21,6 +22,7 @@ var (
 
 //--------------------------------------------------------------------------------------|
 
+// Repository defines the interface for user authentication operations.
 type Repository interface {
 	Register(ctx context.Context, email, username, password string) (*models.User, error)
 	Login(ctx context.Context, email, password string) (*models.User, error)
@@ -32,21 +34,27 @@ type DBRepo struct {
 
 //--------------------------------------------------------------------------------------|
 
+// NewDBRepo creates a new DBRepo with the given database connection.
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
 //--------------------------------------------------------------------------------------|
 
+// Register registers a new user with the provided email, username, and password.
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
+	// Hash the password using bcrypt
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 
+	// Insert the new user into the database
 	res, err := r.db.ExecContext(ctx,
 		`INSERT INTO users (email, username, password_hash) VALUES (?, ?, ?)`,
 		email, username, string(hash))
+
+	// Handle potential duplicate email or username errors
 	if err != nil {
 		msg := strings.ToLower(err.Error())
 		switch {
@@ -59,11 +67,13 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		}
 	}
 
+	// Retrieve the ID of the newly inserted user
 	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}
 
+	// Return the created user
 	return &models.User{
 		ID:           int(id),
 		Email:        email,
@@ -74,10 +84,13 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 
 //--------------------------------------------------------------------------------------|
 
+// Login authenticates a user with the provided email and password.
 func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
+	// Query the user by email
 	row := r.db.QueryRowContext(ctx,
 		`SELECT id, email, username, password_hash FROM users WHERE email = ?`, email)
 
+	// Scan the result into a User struct
 	var u models.User
 	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.PasswordHash); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -86,9 +99,11 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 		return nil, err
 	}
 
+	// Compare the provided password with the stored hash
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
 		return nil, ErrInvalidLogin
 	}
 
+	// Return the authenticated user
 	return &u, nil
 }

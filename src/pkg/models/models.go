@@ -4,6 +4,7 @@ import "time"
 
 //--------------------------------------------------------------------------------------|
 
+// User represents a user in the system.
 type User struct {
 	ID           int    `db:"id" json:"id"`
 	Email        string `db:"email" json:"email"`
@@ -13,6 +14,7 @@ type User struct {
 
 //--------------------------------------------------------------------------------------|
 
+// Post represents a forum post.
 type Post struct {
 	ID        int       `db:"id" json:"id"`
 	UserID    int       `db:"user_id" json:"user_id"`
@@ -23,6 +25,7 @@ type Post struct {
 
 //--------------------------------------------------------------------------------------|
 
+// PostWithDetails extends Post with additional details like username, categories, likes, and dislikes.
 type PostWithDetails struct {
 	Post
 	Username   string     `json:"username"`
@@ -33,6 +36,7 @@ type PostWithDetails struct {
 
 //--------------------------------------------------------------------------------------|
 
+// PostCategory represents the association between a post and a category.
 type PostCategory struct {
 	PostID     int `db:"post_id" json:"post_id"`
 	CategoryID int `db:"category_id" json:"category_id"`
@@ -40,6 +44,7 @@ type PostCategory struct {
 
 //--------------------------------------------------------------------------------------|
 
+// Category represents a category for posts.
 type Category struct {
 	ID   int    `db:"id" json:"id"`
 	Name string `db:"name" json:"name"`
@@ -47,6 +52,7 @@ type Category struct {
 
 //--------------------------------------------------------------------------------------|
 
+// Comment represents a comment on a post.
 type Comment struct {
 	ID        int       `db:"id" json:"id"`
 	UserID    int       `db:"user_id" json:"user_id"`
@@ -57,6 +63,7 @@ type Comment struct {
 
 //--------------------------------------------------------------------------------------|
 
+// CommentWithDetails extends Comment with additional details like username, likes, and dislikes.
 type CommentWithDetails struct {
 	Comment
 	Username string `json:"username"`
@@ -66,6 +73,7 @@ type CommentWithDetails struct {
 
 //--------------------------------------------------------------------------------------|
 
+// Like represents a like or dislike on a post or comment.
 type Like struct {
 	ID         int    `db:"id" json:"id"`
 	UserID     int    `db:"user_id" json:"user_id"`
@@ -76,6 +84,7 @@ type Like struct {
 
 //--------------------------------------------------------------------------------------|
 
+// Session represents a user session.
 type Session struct {
 	ID        string    `db:"id" json:"id"`
 	UserID    int       `db:"user_id" json:"user_id"`
