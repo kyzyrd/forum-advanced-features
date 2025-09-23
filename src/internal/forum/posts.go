@@ -56,6 +56,7 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 
 		// Insert new post into the database
 		now := time.Now()
+		// Execute the insert query
 		res, err := db.ExecContext(r.Context(),
 			`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
 			session.UserID, title, body, now,
@@ -98,6 +99,7 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 		// Collect posts
 		var posts []models.PostWithDetails
 		for rows.Next() {
+			// Scan post details
 			var p models.PostWithDetails
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes); err != nil {
 				errors.HandleHTTPError(w, http.StatusInternalServerError, "Ошибка при чтении постов")
@@ -113,6 +115,7 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 			// Handle potential database errors
 			if err == nil {
 				for catRows.Next() {
+					// Scan category details
 					var c models.Category
 					if err := catRows.Scan(&c.ID, &c.Name); err == nil {
 						p.Categories = append(p.Categories, c)
@@ -174,6 +177,7 @@ func GetPostByIDHandler(db *sql.DB) http.HandlerFunc {
 		// Handle potential database errors
 		if err == nil {
 			for catRows.Next() {
+				// Scan category details
 				var c models.Category
 				if err := catRows.Scan(&c.ID, &c.Name); err == nil {
 					post.Categories = append(post.Categories, c)
@@ -198,6 +202,7 @@ func GetPostByIDHandler(db *sql.DB) http.HandlerFunc {
 		// Handle potential database errors
 		if err == nil {
 			for commentRows.Next() {
+				// Scan comment details
 				var c models.CommentWithDetails
 				if err := commentRows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Content,
 					&c.CreatedAt, &c.Username, &c.Likes, &c.Dislikes); err == nil {

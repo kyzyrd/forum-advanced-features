@@ -40,17 +40,21 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 			conditions = append(conditions, `pc.category_id = ?`)
 			args = append(args, categoryID)
 		}
+		// Date range filtering
 		if startDate := r.URL.Query().Get("start_date"); startDate != "" {
 			conditions = append(conditions, `p.created_at >= ?`)
 			args = append(args, startDate)
 		}
+		// End date filtering
 		if endDate := r.URL.Query().Get("end_date"); endDate != "" {
 			conditions = append(conditions, `p.created_at <= ?`)
 			args = append(args, endDate)
 		}
+		// Likes filtering
 		if likes := r.URL.Query().Get("likes"); likes == "positive" {
 			conditions = append(conditions, `l.value = 1`)
 		}
+		// Dislikes filtering
 		if len(conditions) > 0 {
 			query += ` WHERE ` + strings.Join(conditions, " AND ")
 		}
@@ -60,6 +64,7 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 
 		// Execute the query
 		rows, err := db.QueryContext(r.Context(), query, args...)
+		// Handle query execution errors
 		if err != nil {
 			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось загрузить посты")
 			return
@@ -69,6 +74,7 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 		// Parse the results
 		var posts []models.PostWithDetails
 		for rows.Next() {
+			// Scan post data
 			var p models.PostWithDetails
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt,
 				&p.Username, &p.Likes, &p.Dislikes); err != nil {
@@ -86,6 +92,7 @@ func GetPostsHandler(db *sql.DB) http.HandlerFunc {
 			// since categories are not critical for displaying the post.
 			if err == nil {
 				for catRows.Next() {
+					// Scan category data
 					var c models.Category
 					if err := catRows.Scan(&c.ID, &c.Name); err == nil {
 						p.Categories = append(p.Categories, c)

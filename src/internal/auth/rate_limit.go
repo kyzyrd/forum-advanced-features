@@ -10,11 +10,11 @@ import (
 
 // RateLimiter struct to track attempts and timestamps per IP address.
 type RateLimiter struct {
-	attempts map[string]int
-	times    map[string]time.Time
-	mu       sync.Mutex
-	limit    int
-	window   time.Duration
+	attempts map[string]int       // IP address to attempt count
+	times    map[string]time.Time // IP address to last attempt time
+	mu       sync.Mutex           // Mutex for concurrent access
+	limit    int                  // Max attempts allowed
+	window   time.Duration        // Time window for rate limiting
 }
 
 //--------------------------------------------------------------------------------------|
@@ -22,10 +22,10 @@ type RateLimiter struct {
 // NewRateLimiter creates a new RateLimiter with the specified limit and time window.
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
-		attempts: make(map[string]int),
-		times:    make(map[string]time.Time),
-		limit:    limit,
-		window:   window,
+		attempts: make(map[string]int),       // IP address to attempt count
+		times:    make(map[string]time.Time), // IP address to last attempt time
+		limit:    limit,                      // Max attempts allowed
+		window:   window,                     // Time window for rate limiting
 	}
 }
 
@@ -37,6 +37,7 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
+	// Get the current time
 	now := time.Now()
 
 	// Reset attempts if the time window has passed
@@ -61,10 +62,12 @@ func (rl *RateLimiter) Allow(ip string) bool {
 // RateLimitMiddleware is an HTTP middleware that applies rate limiting based on client IP.
 func RateLimitMiddleware(next http.Handler, rl *RateLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Check if the request is allowed
 		if !rl.Allow(ClientIP(r)) {
 			http.Error(w, "Слишком много попыток входа. Попробуйте позже.", http.StatusTooManyRequests)
 			return
 		}
+		// Proceed to the next handler
 		next.ServeHTTP(w, r)
 	}
 }

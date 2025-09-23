@@ -19,6 +19,7 @@ var errorTmpl = template.Must(template.ParseFiles(
 func HandleHTTPError(w http.ResponseWriter, code int, message string) {
 	// Set the content type and status code
 	w.WriteHeader(code)
+	// Prepare the data for the template
 	data := struct {
 		Code    int
 		Message string

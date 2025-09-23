@@ -16,7 +16,6 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 		case http.MethodGet:
 			ui.RenderTemplate(w, "register.html", nil)
 			return
-
 		case http.MethodPost:
 			email := r.FormValue("email")
 			username := r.FormValue("username")

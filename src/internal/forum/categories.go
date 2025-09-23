@@ -76,6 +76,7 @@ func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 		// Read categories into a slice
 		var categories []models.Category
 		for rows.Next() {
+			// Scan category details
 			var c models.Category
 			if err := rows.Scan(&c.ID, &c.Name); err != nil {
 				errors.HandleHTTPError(w, http.StatusInternalServerError, "Ошибка при чтении категорий")
@@ -96,8 +97,10 @@ func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 // GetPostsByCategoryHandler retrieves and displays posts for a specific category.
 func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Extract category ID from URL
 		categoryID := r.URL.Path[len("/categories/"):]
 
+		// Query posts belonging to the specified category
 		rows, err := db.QueryContext(r.Context(), `
 			SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
 			       COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
@@ -110,6 +113,8 @@ func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 			GROUP BY p.id
 			ORDER BY p.created_at DESC
 		`, categoryID)
+
+		// Handle potential database errors
 		if err != nil {
 			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось загрузить посты категории")
 			return
@@ -136,6 +141,7 @@ func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 			// Handle potential database errors
 			if err == nil {
 				for catRows.Next() {
+					// Scan category details
 					var c models.Category
 					if err := catRows.Scan(&c.ID, &c.Name); err == nil {
 						p.Categories = append(p.Categories, c)

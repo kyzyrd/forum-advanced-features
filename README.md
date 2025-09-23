@@ -44,31 +44,32 @@ erDiagram
         int id PK
         string email
         string username
-        string passwordHash
+        string password_hash
     }
 
     Sessions {
         string id PK
-        int userID FK
-        datetime expiresAt
-        string ipAddress
-        string userAgent
+        int user_id FK
+        string ip_address
+        string user_agent
+        datetime created_at
+        datetime expires_at
     }
 
     Posts {
         int id PK
-        int userID FK
+        int user_id FK
         string title
-        string content
-        datetime createdAt
+        string body
+        datetime created_at
     }
 
     Comments {
         int id PK
-        int userID FK
-        int postID FK
+        int user_id FK
+        int post_id FK
         string content
-        datetime createdAt
+        datetime created_at
     }
 
     Categories {
@@ -77,15 +78,15 @@ erDiagram
     }
 
     PostCategories {
-        int postID FK
-        int categoryID FK
+        int post_id FK
+        int category_id FK
     }
 
     Likes {
         int id PK
-        int userID FK
-        int targetID
-        string targetType
+        int user_id FK
+        int target_id
+        string target_type
         int value
     }
 
@@ -93,9 +94,12 @@ erDiagram
     Users ||--o{ Sessions : has
     Users ||--o{ Posts : writes
     Users ||--o{ Comments : writes
+    Users ||--o{ Likes : reacts
+
     Posts ||--o{ Comments : has
     Posts ||--o{ PostCategories : categorized
-    Categories ||--o{ PostCategories : used_in
-    Users ||--o{ Likes : reacts
     Posts ||--o{ Likes : receives
+
     Comments ||--o{ Likes : receives
+
+    Categories ||--o{ PostCategories : used_in

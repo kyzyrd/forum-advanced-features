@@ -10,9 +10,10 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
+// CSRFStore manages CSRF tokens and their expiration times.
 type CSRFStore struct {
-	tokens map[string]time.Time
-	mu     sync.Mutex
+	tokens map[string]time.Time // map of token to expiration time
+	mu     sync.Mutex           // mutex to protect access to the tokens map
 }
 
 //--------------------------------------------------------------------------------------|
@@ -20,7 +21,7 @@ type CSRFStore struct {
 // NewCSRFStore initializes and returns a new CSRFStore.
 func NewCSRFStore() *CSRFStore {
 	return &CSRFStore{
-		tokens: make(map[string]time.Time),
+		tokens: make(map[string]time.Time), // initialize the map
 	}
 }
 

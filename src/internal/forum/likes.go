@@ -10,6 +10,7 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
+// ToggleLikeHandler handles liking or disliking a post or comment.
 func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only allow POST method for toggling likes/dislikes
