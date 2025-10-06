@@ -9,7 +9,7 @@ type User struct {
 	ID           int    `db:"id" json:"id"`             // Primary key
 	Email        string `db:"email" json:"email"`       // Unique
 	Username     string `db:"username" json:"username"` // Unique
-	PasswordHash string `db:"password_hash" json:"-"`
+	PasswordHash string `db:"password_hash" json:"-"`   // Unique
 }
 
 //--------------------------------------------------------------------------------------|
