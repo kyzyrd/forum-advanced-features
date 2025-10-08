@@ -2,25 +2,27 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
-	"src/internal/errors"
-	"src/internal/web"
 	"time"
+
+	"src/internal/errormsg"
+	"src/internal/models"
+	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
-// Interfaces
+// SessionService defines session lifecycle operations.
 //--------------------------------------------------------------------------------------|
 
-// SessionService defines session lifecycle operations (DB or hybrid cache).
 type SessionService interface {
-	CreateSession(ctx context.Context, userID int64, ip, userAgent string) (Session, error)
-	GetSession(ctx context.Context, id string) (Session, error)
+	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
+	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
 }
 
 //--------------------------------------------------------------------------------------|
-// Handlers
+// RegisterHandler handles user registration.
 //--------------------------------------------------------------------------------------|
 
 func RegisterHandler(repo Repository) http.HandlerFunc {
@@ -35,16 +37,15 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			username := r.FormValue("username")
 			password := r.FormValue("password")
 
-			// Validation
-			if err := errors.ValidateEmail(email); err != nil {
+			if err := errormsg.ValidateEmail(email); err != nil {
 				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
-			if err := errors.ValidateUsername(username); err != nil {
+			if err := errormsg.ValidateUsername(username); err != nil {
 				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
-			if err := errors.ValidatePassword(password); err != nil {
+			if err := errormsg.ValidatePassword(password); err != nil {
 				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
@@ -53,12 +54,12 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			_, err := repo.Register(ctx, email, username, password)
 			if err != nil {
 				switch {
-				case errors.Is(err, ErrDuplicateEmail):
-					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Email уже используется"})
-				case errors.Is(err, ErrDuplicateUsername):
-					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Имя пользователя уже занято"})
+				case errors.Is(err, errormsg.ErrDuplicateEmail):
+					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Email already used"})
+				case errors.Is(err, errormsg.ErrDuplicateUsername):
+					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Username already taken"})
 				default:
-					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Ошибка сервера"})
+					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Server error"})
 				}
 				return
 			}
@@ -66,11 +67,13 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 
 		default:
-			http.Error(w, "Метод не разрешён", http.StatusMethodNotAllowed)
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// LoginHandler handles user login.
 //--------------------------------------------------------------------------------------|
 
 func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
@@ -87,13 +90,13 @@ func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 			ctx := r.Context()
 			user, err := repo.Login(ctx, email, password)
 			if err != nil {
-				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Неверный email или пароль"})
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Invalid email or password"})
 				return
 			}
 
 			session, err := sessions.CreateSession(ctx, user.ID, r.RemoteAddr, r.UserAgent())
 			if err != nil {
-				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Ошибка создания сессии"})
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Session creation failed"})
 				return
 			}
 
@@ -110,11 +113,13 @@ func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)
 
 		default:
-			http.Error(w, "Метод не разрешён", http.StatusMethodNotAllowed)
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// LogoutHandler handles user logout.
 //--------------------------------------------------------------------------------------|
 
 func LogoutHandler(sessions SessionService) http.HandlerFunc {
@@ -138,6 +143,8 @@ func LogoutHandler(sessions SessionService) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
+// RequireAuthMiddleware ensures user is authenticated.
+//--------------------------------------------------------------------------------------|
 
 func RequireAuthMiddleware(next http.Handler, sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +160,7 @@ func RequireAuthMiddleware(next http.Handler, sessions SessionService) http.Hand
 			return
 		}
 
-		next.ServeHTTP(w, r)
+		ctx := context.WithValue(r.Context(), "user_id", session.UserID)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	}
 }

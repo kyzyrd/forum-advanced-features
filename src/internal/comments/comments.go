@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"src/internal/auth"
-	"src/internal/errors"
+	"src/internal/errormsg"
 	"src/internal/web"
 )
 
@@ -18,7 +18,7 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only allow POST method for comment creation
 		if r.Method != http.MethodPost {
-			errors.HandleHTTPError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
+			errormsg.RespondError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
 			return
 		}
 
@@ -39,7 +39,7 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 
 		// Parse form data
 		if err := r.ParseForm(); err != nil {
-			errors.HandleHTTPError(w, http.StatusBadRequest, "Некорректные данные формы")
+			errormsg.RespondError(w, http.StatusBadRequest, "Некорректные данные формы")
 			return
 		}
 
@@ -47,7 +47,7 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 		postID := r.FormValue("post_id")
 		content := web.Sanitize(r.FormValue("content"))
 		if postID == "" || content == "" {
-			errors.HandleHTTPError(w, http.StatusBadRequest, "Требуются post_id и текст комментария")
+			errormsg.RespondError(w, http.StatusBadRequest, "Требуются post_id и текст комментария")
 			return
 		}
 
@@ -56,9 +56,9 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 			`INSERT INTO comments (user_id, post_id, content, created_at) VALUES (?, ?, ?, ?)`,
 			session.UserID, postID, content, time.Now(),
 		)
-		// Handle potential database errors
+		// Handle potential database errormsg
 		if err != nil {
-			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось сохранить комментарий")
+			errormsg.RespondError(w, http.StatusInternalServerError, "Не удалось сохранить комментарий")
 			return
 		}
 

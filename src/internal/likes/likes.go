@@ -15,7 +15,7 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only allow POST method for toggling likes/dislikes
 		if r.Method != http.MethodPost {
-			errors.HandleHTTPError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
+			errors.RespondError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
 			return
 		}
 
@@ -36,7 +36,7 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 
 		// Parse form data
 		if err := r.ParseForm(); err != nil {
-			errors.HandleHTTPError(w, http.StatusBadRequest, "Некорректные данные формы")
+			errors.RespondError(w, http.StatusBadRequest, "Некорректные данные формы")
 			return
 		}
 
@@ -47,7 +47,7 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 
 		// Validate input
 		if targetID == "" || targetType == "" || value == "" {
-			errors.HandleHTTPError(w, http.StatusBadRequest, "Требуются target_id, target_type и value")
+			errors.RespondError(w, http.StatusBadRequest, "Требуются target_id, target_type и value")
 			return
 		}
 
@@ -61,7 +61,7 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 		)
 		// Handle potential database errors
 		if err != nil {
-			errors.HandleHTTPError(w, http.StatusInternalServerError, "Не удалось сохранить лайк/дизлайк")
+			errors.RespondError(w, http.StatusInternalServerError, "Не удалось сохранить лайк/дизлайк")
 			return
 		}
 

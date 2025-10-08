@@ -20,30 +20,38 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
+// Initialize the database connection and start the HTTP server
 func main() {
+	// Connect to SQLite database
 	database, err := sql.Open("sqlite3", "./src.db")
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer database.Close()
 
+	// Verify the database connection
 	if err := database.Ping(); err != nil {
 		log.Fatal(err)
 	}
 
+	// Run database migrations
 	if err := db.Migrate(database); err != nil {
 		log.Fatal(err)
 	}
 
+	// Initialize repositories
 	repo := auth.NewDBRepo(database)
-	sessionRepo := auth.NewSessionRepo(database)
+	sessionRepo := auth.NewDBSessionStorage(database)
 
+	// Set up HTTP routes and handlers
 	mux := http.NewServeMux()
 
+	// Authentication routes
 	mux.HandleFunc("/register", auth.RegisterHandler(repo))
 	mux.HandleFunc("/login", auth.LoginHandler(repo, sessionRepo))
 	mux.HandleFunc("/logout", auth.LogoutHandler(sessionRepo))
 
+	// Protected routes
 	mux.Handle("/posts", auth.RequireAuthMiddleware(http.HandlerFunc(posts.GetPostsHandler(database)), sessionRepo))
 	mux.Handle("/posts/", auth.RequireAuthMiddleware(http.HandlerFunc(posts.GetPostByIDHandler(database)), sessionRepo))
 	mux.Handle("/posts/create", auth.RequireAuthMiddleware(http.HandlerFunc(posts.CreatePostHandler(database)), sessionRepo))
@@ -52,9 +60,11 @@ func main() {
 	mux.Handle("/categories/create", auth.RequireAuthMiddleware(http.HandlerFunc(categories.CreateCategoryHandler(database)), sessionRepo))
 	mux.Handle("/likes", auth.RequireAuthMiddleware(http.HandlerFunc(likes.ToggleLikeHandler(database)), sessionRepo))
 
+	// Serve static files
 	fs := http.FileServer(http.Dir("./static"))
 	mux.Handle("/static/", http.StripPrefix("/static/", fs))
 
+	// Start the HTTP server
 	startServer(mux)
 }
 
