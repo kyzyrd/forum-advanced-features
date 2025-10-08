@@ -36,15 +36,49 @@ src/
 
 ```mermaid
 erDiagram
-
-    Users {
+    USERS {
         int id PK
-        string email
         string username
+        string email
         string password_hash
+        datetime created_at
     }
 
-    Sessions {
+    POSTS {
+        int id PK
+        int user_id FK
+        string title
+        string body
+        datetime created_at
+    }
+
+    COMMENTS {
+        int id PK
+        int post_id FK
+        int user_id FK
+        string content
+        datetime created_at
+    }
+
+    LIKES {
+        int id PK
+        int user_id FK
+        int target_id
+        string target_type  // "post" or "comment"
+        int value           // 1 = like, -1 = dislike
+    }
+
+    TAGS {
+        int id PK
+        string name
+    }
+
+    POST_TAGS {
+        int post_id FK
+        int tag_id FK
+    }
+
+    SESSIONS {
         string id PK
         int user_id FK
         string ip_address
@@ -53,50 +87,17 @@ erDiagram
         datetime expires_at
     }
 
-    Posts {
-        int id PK
-        int user_id FK
-        string title
-        string body
-        datetime created_at
-    }
+    %% -------------------- Relationships -------------------- %%
 
-    Comments {
-        int id PK
-        int user_id FK
-        int post_id FK
-        string content
-        datetime created_at
-    }
+    USERS ||--o{ POSTS : "creates"
+    USERS ||--o{ COMMENTS : "writes"
+    USERS ||--o{ LIKES : "gives"
+    USERS ||--o{ SESSIONS : "has"
 
-    Categories {
-        int id PK
-        string name
-    }
+    POSTS ||--o{ COMMENTS : "has"
+    POSTS ||--o{ LIKES : "receives"
+    POSTS ||--o{ POST_TAGS : "tagged with"
+    TAGS ||--o{ POST_TAGS : "linked to"
 
-    PostCategories {
-        int post_id FK
-        int category_id FK
-    }
+    COMMENTS ||--o{ LIKES : "receives"
 
-    Likes {
-        int id PK
-        int user_id FK
-        int target_id
-        string target_type
-        int value
-    }
-
-    %% Relations
-    Users ||--o{ Sessions : has
-    Users ||--o{ Posts : writes
-    Users ||--o{ Comments : writes
-    Users ||--o{ Likes : reacts
-
-    Posts ||--o{ Comments : has
-    Posts ||--o{ PostCategories : categorized
-    Posts ||--o{ Likes : receives
-
-    Comments ||--o{ Likes : receives
-
-    Categories ||--o{ PostCategories : used_in

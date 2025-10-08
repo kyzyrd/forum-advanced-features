@@ -2,9 +2,12 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"strings"
+	"time"
 
 	"src/internal/models"
 
@@ -19,6 +22,31 @@ var (
 	ErrDuplicateUsername = errors.New("username already exists")
 	ErrInvalidLogin      = errors.New("invalid email or password")
 )
+
+//--------------------------------------------------------------------------------------|
+// Models
+//--------------------------------------------------------------------------------------|
+
+type User struct {
+	ID       int64
+	Email    string
+	Username string
+	Password string
+}
+
+type Session struct {
+	ID        string
+	UserID    int64
+	ExpiresAt time.Time
+}
+
+//--------------------------------------------------------------------------------------|
+
+func NewSessionID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
 
 //--------------------------------------------------------------------------------------|
 
