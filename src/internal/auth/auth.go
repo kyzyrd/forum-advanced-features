@@ -3,7 +3,7 @@ package auth
 import (
 	"net/http"
 	"src/internal/errors"
-	"src/internal/ui"
+	"src/internal/web"
 	"time"
 )
 
@@ -14,7 +14,7 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
-			ui.RenderTemplate(w, "register.html", nil)
+			web.RenderTemplate(w, "register.html", nil)
 			return
 		case http.MethodPost:
 			email := r.FormValue("email")
@@ -23,15 +23,15 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 
 			// Validate input
 			if err := errors.ValidateEmail(email); err != nil {
-				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
 			if err := errors.ValidateUsername(username); err != nil {
-				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
 			if err := errors.ValidatePassword(password); err != nil {
-				ui.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
 			}
 
@@ -41,11 +41,11 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			if err != nil {
 				switch err {
 				case ErrDuplicateEmail:
-					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Такой email уже используется"})
+					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Такой email уже используется"})
 				case ErrDuplicateUsername:
-					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Такое имя уже используется"})
+					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Такое имя уже используется"})
 				default:
-					ui.RenderTemplate(w, "register.html", map[string]any{"Error": "Ошибка сервера"})
+					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Ошибка сервера"})
 				}
 				return
 			}
@@ -65,7 +65,7 @@ func LoginHandler(repo Repository, sessions *SessionRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Handle GET and POST methods
 		if r.Method == http.MethodGet {
-			ui.RenderTemplate(w, "login.html", nil)
+			web.RenderTemplate(w, "login.html", nil)
 			return
 		}
 		if r.Method != http.MethodPost {

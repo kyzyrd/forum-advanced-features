@@ -9,8 +9,8 @@ import (
 
 // errorTmpl is a parsed template for rendering error pages.
 var errorTmpl = template.Must(template.ParseFiles(
-	"internal/ui/templates/html/base.html",
-	"internal/ui/templates/html/error.html",
+	"internal/web/templates/base.html",
+	"internal/web/templates/error.html",
 ))
 
 //--------------------------------------------------------------------------------------|

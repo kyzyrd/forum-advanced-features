@@ -1,4 +1,4 @@
-package forum
+package likes
 
 import (
 	"database/sql"
@@ -40,7 +40,7 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Validate required fields
+		// Validate reqwebred fields
 		targetID := r.FormValue("target_id")
 		targetType := r.FormValue("target_type")
 		value := r.FormValue("value") // "1" или "-1"

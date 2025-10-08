@@ -1,19 +1,19 @@
-package forum
+package categories
 
 import (
 	"database/sql"
 	"html/template"
 	"net/http"
 	"src/internal/errors"
-	"src/internal/ui"
-	"src/pkg/models"
+	"src/internal/models"
+	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 
 // Pre-parse templates to avoid parsing them on each request
 var categoriesTmpl = template.Must(template.ParseFiles(
-	"internal/ui/templates/html/base.html",
+	"internal/web/templates/base.html",
 ))
 
 //--------------------------------------------------------------------------------------|
@@ -23,7 +23,7 @@ func CreateCategoryHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only allow GET and POST methods
 		if r.Method == http.MethodGet {
-			ui.RenderTemplate(w, "category_create.html", nil)
+			web.RenderTemplate(w, "category_create.html", nil)
 			return
 		}
 
@@ -34,7 +34,7 @@ func CreateCategoryHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		// Parse form data
-		name := ui.Sanitize(r.FormValue("name"))
+		name := web.Sanitize(r.FormValue("name"))
 		if name == "" {
 			errors.HandleHTTPError(w, http.StatusBadRequest, "Название обязательно")
 			return
@@ -86,7 +86,7 @@ func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		// Render the categories template with the retrieved categories
-		ui.RenderTemplate(w, "categories.html", map[string]interface{}{
+		web.RenderTemplate(w, "categories.html", map[string]interface{}{
 			"Categories": categories,
 		})
 	}
@@ -155,7 +155,7 @@ func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		// Render the posts template with the retrieved posts
-		ui.RenderTemplate(w, "posts.html", map[string]any{
+		web.RenderTemplate(w, "posts.html", map[string]any{
 			"Posts": posts,
 		})
 	}

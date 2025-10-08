@@ -1,4 +1,4 @@
-package forum
+package comments
 
 import (
 	"database/sql"
@@ -8,7 +8,7 @@ import (
 
 	"src/internal/auth"
 	"src/internal/errors"
-	"src/internal/ui"
+	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -43,9 +43,9 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Validate required fields
+		// Validate reqwebred fields
 		postID := r.FormValue("post_id")
-		content := ui.Sanitize(r.FormValue("content"))
+		content := web.Sanitize(r.FormValue("content"))
 		if postID == "" || content == "" {
 			errors.HandleHTTPError(w, http.StatusBadRequest, "Требуются post_id и текст комментария")
 			return

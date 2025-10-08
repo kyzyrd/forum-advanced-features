@@ -1,7 +1,8 @@
-package auth
+package security
 
 import (
 	"net/http"
+	"src/internal/middleware"
 	"sync"
 	"time"
 )
@@ -63,7 +64,7 @@ func (rl *RateLimiter) Allow(ip string) bool {
 func RateLimitMiddleware(next http.Handler, rl *RateLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Check if the request is allowed
-		if !rl.Allow(ClientIP(r)) {
+		if !rl.Allow(middleware.ClientIP(r)) {
 			http.Error(w, "Слишком много попыток входа. Попробуйте позже.", http.StatusTooManyRequests)
 			return
 		}

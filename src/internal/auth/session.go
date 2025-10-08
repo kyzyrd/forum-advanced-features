@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"src/pkg/models"
+	"src/internal/models"
 
 	"github.com/google/uuid"
 )
@@ -29,7 +29,7 @@ func NewSessionRepo(db *sql.DB) *SessionRepo {
 
 // CreateSession creates a new session for the given user ID, IP address, and user agent.
 func (r *SessionRepo) CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error) {
-	// Generate a new UUID for the session ID
+	// Generate a new UuiD for the session ID
 	id := uuid.New().String()
 	now := time.Now()
 	expiresAt := now.Add(1 * time.Hour) // срок жизни сессии: 1 час

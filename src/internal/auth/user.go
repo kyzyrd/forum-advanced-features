@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"src/pkg/models"
+	"src/internal/models"
 
 	"golang.org/x/crypto/bcrypt"
 )

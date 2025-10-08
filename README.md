@@ -11,26 +11,23 @@ src/
 │   │   ├── auth.go              # login, register, logout, session management
 │   │   ├── middleware.go        # auth middleware
 │   │   ├── session.go           # 
-│   │   ├── repo.go              # 
+│   │   ├── user.go              # 
 │   │   └── rate_limit.go        # login attempt limiting
 │   ├── forum/
 │   │   ├── posts.go             # post handlers & logic
 │   │   ├── comments.go          # comment handlers & logic
 │   │   ├── categories.go        # categories handling
 │   │   └── likes.go             # likes/dislikes handling
-│   ├── filter/
-│   │   └── filter.go            # filtering posts by category/created/liked
-│   ├── ui/
+│   ├── web/
 │   │   ├── templates/
-│   │   │   ├── css/
-│   │   │   └── html/
+|   |   |── css/
 │   │   ├── csrf.go              # CSRF token generation & validation
 |   |   ├── render.go            # render template
 │   │   └── sanitize.go          # sanitize user inputs
 │   └── errors/
 │       ├── http.go              # http error handling
 │       └── validation.go        # form validation errors
-├── pkg/
+├── internal/
 │   └── models/
 │       └── models.go            # Structs
 ├── go.mod                       # module definition

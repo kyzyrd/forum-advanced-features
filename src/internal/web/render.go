@@ -1,15 +1,15 @@
-package ui
+package web
 
 import (
-	"html/template"
 	"net/http"
 	"path/filepath"
+	"text/template"
 )
 
 //--------------------------------------------------------------------------------------|
 
 // Preload templates
-var templates = template.Must(template.ParseGlob(filepath.Join("internal/ui/templates/html", "*.html")))
+var templates = template.Must(template.ParseGlob(filepath.Join("internal/web/templates/", "*.html")))
 
 //--------------------------------------------------------------------------------------|
 

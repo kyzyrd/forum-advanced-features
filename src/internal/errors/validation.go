@@ -27,7 +27,7 @@ func ValidateEmail(email string) error {
 
 //--------------------------------------------------------------------------------------|
 
-// ValidateUsername checks if the username meets length requirements.
+// ValidateUsername checks if the username meets length reqwebrements.
 func ValidateUsername(username string) error {
 	if len(username) < 3 || len(username) > 10 {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-10 characters"}
@@ -37,7 +37,7 @@ func ValidateUsername(username string) error {
 
 //--------------------------------------------------------------------------------------|
 
-// ValidatePassword checks if the password meets length requirements.
+// ValidatePassword checks if the password meets length reqwebrements.
 func ValidatePassword(password string) error {
 	if len(password) < 8 {
 		return HTTPError{Code: http.StatusBadRequest, Message: "password must be at least 8 characters"}

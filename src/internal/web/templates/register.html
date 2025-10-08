@@ -4,15 +4,15 @@
 <h2>Регистрация</h2>
 <form method="POST" action="/register">
     <label>Email:<br>
-        <input type="email" name="email" required>
+        <input type="email" name="email" reqwebred>
     </label><br>
 
     <label>Имя пользователя:<br>
-        <input type="text" name="username" required>
+        <input type="text" name="username" reqwebred>
     </label><br>
 
     <label>Пароль:<br>
-        <input type="password" name="password" required>
+        <input type="password" name="password" reqwebred>
     </label><br>
 
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
