@@ -3,7 +3,7 @@ package models
 import "time"
 
 //--------------------------------------------------------------------------------------|
-// Base interface for all models
+// Model interface for all models
 //--------------------------------------------------------------------------------------|
 
 type Model interface {
@@ -11,94 +11,112 @@ type Model interface {
 }
 
 //--------------------------------------------------------------------------------------|
-// User — represents a registered user.
+// User represents a registered user.
 //--------------------------------------------------------------------------------------|
 
 type User struct {
-	ID           int       `db:"id" json:"id"`                 // Primary key
-	Username     string    `db:"username" json:"username"`     // Unique username
-	Email        string    `db:"email" json:"email"`           // Unique email
-	PasswordHash string    `db:"password_hash" json:"-"`       // Hashed password
-	CreatedAt    time.Time `db:"created_at" json:"created_at"` // Account creation time
+	ID           int       `db:"id" json:"id"`
+	Username     string    `db:"username" json:"username"`
+	Email        string    `db:"email" json:"email"`
+	PasswordHash string    `db:"password_hash" json:"-"`
+	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 }
 
 func (User) Table() string { return "users" }
 
 //--------------------------------------------------------------------------------------|
-// Post — represents a post created by a user.
+// Post represents a post created by a user.
 //--------------------------------------------------------------------------------------|
 
 type Post struct {
-	ID        int       `db:"id" json:"id"`                 // Primary key
-	UserID    int       `db:"user_id" json:"user_id"`       // Foreign key to User
-	Title     string    `db:"title" json:"title"`           // Post title
-	Body      string    `db:"body" json:"body"`             // Post content
-	CreatedAt time.Time `db:"created_at" json:"created_at"` // Creation timestamp
+	ID        int       `db:"id" json:"id"`
+	UserID    int       `db:"user_id" json:"user_id"`
+	Title     string    `db:"title" json:"title"`
+	Body      string    `db:"body" json:"body"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
 func (Post) Table() string { return "posts" }
 
 //--------------------------------------------------------------------------------------|
-// Comment — represents a comment under a post.
+// PostWithDetails represents a post with additional details.
+//--------------------------------------------------------------------------------------|
+
+type PostWithDetails struct {
+	ID         int        `db:"id" json:"id"`
+	UserID     int        `db:"user_id" json:"user_id"`
+	Title      string     `db:"title" json:"title"`
+	Body       string     `db:"body" json:"body"`
+	CreatedAt  time.Time  `db:"created_at" json:"created_at"`
+	Username   string     `db:"username" json:"username"`
+	Likes      int        `db:"likes" json:"likes"`
+	Dislikes   int        `db:"dislikes" json:"dislikes"`
+	Categories []Category `json:"categories"`
+}
+
+func (PostWithDetails) Table() string { return "posts" }
+
+//--------------------------------------------------------------------------------------|
+// Comment represents a comment under a post.
 //--------------------------------------------------------------------------------------|
 
 type Comment struct {
-	ID        int       `db:"id" json:"id"`                 // Primary key
-	PostID    int       `db:"post_id" json:"post_id"`       // Foreign key to Post
-	UserID    int       `db:"user_id" json:"user_id"`       // Foreign key to User
-	Content   string    `db:"content" json:"content"`       // Comment text
-	CreatedAt time.Time `db:"created_at" json:"created_at"` // Creation timestamp
+	ID        int       `db:"id" json:"id"`
+	PostID    int       `db:"post_id" json:"post_id"`
+	UserID    int       `db:"user_id" json:"user_id"`
+	Content   string    `db:"content" json:"content"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
 func (Comment) Table() string { return "comments" }
 
 //--------------------------------------------------------------------------------------|
-// Like — represents a like or dislike on a post or comment.
+// Like represents a like or dislike on a post or comment.
 //--------------------------------------------------------------------------------------|
 
 type Like struct {
-	ID         int    `db:"id" json:"id"`                   // Primary key
-	UserID     int    `db:"user_id" json:"user_id"`         // Foreign key to User
-	TargetID   int    `db:"target_id" json:"target_id"`     // ID of post or comment
-	TargetType string `db:"target_type" json:"target_type"` // "post" or "comment"
-	Value      int    `db:"value" json:"value"`             // 1 for like, -1 for dislike
+	ID         int    `db:"id" json:"id"`
+	UserID     int    `db:"user_id" json:"user_id"`
+	TargetID   int    `db:"target_id" json:"target_id"`
+	TargetType string `db:"target_type" json:"target_type"`
+	Value      int    `db:"value" json:"value"`
 }
 
 func (Like) Table() string { return "likes" }
 
 //--------------------------------------------------------------------------------------|
-// Tag — represents a tag assigned to posts (many-to-many).
+// Category represents a category assigned to posts.
 //--------------------------------------------------------------------------------------|
 
-type Tag struct {
-	ID   int    `db:"id" json:"id"`     // Primary key
-	Name string `db:"name" json:"name"` // Unique tag name
+type Category struct {
+	ID   int    `db:"id" json:"id"`
+	Name string `db:"name" json:"name"`
 }
 
-func (Tag) Table() string { return "tags" }
+func (Category) Table() string { return "categories" }
 
 //--------------------------------------------------------------------------------------|
-// PostTag — represents a link between a Post and a Tag.
+// PostCategory represents a link between a Post and a Category.
 //--------------------------------------------------------------------------------------|
 
-type PostTag struct {
-	PostID int `db:"post_id" json:"post_id"` // Foreign key to Post
-	TagID  int `db:"tag_id" json:"tag_id"`   // Foreign key to Tag
+type PostCategory struct {
+	PostID     int `db:"post_id" json:"post_id"`
+	CategoryID int `db:"category_id" json:"category_id"`
 }
 
-func (PostTag) Table() string { return "post_tags" }
+func (PostCategory) Table() string { return "post_categories" }
 
 //--------------------------------------------------------------------------------------|
-// Session — represents a user session (authentication).
+// Session represents a user session (authentication).
 //--------------------------------------------------------------------------------------|
 
 type Session struct {
-	ID        string    `db:"id" json:"id"`                 // Primary key (UUID or token)
-	UserID    int       `db:"user_id" json:"user_id"`       // Foreign key to User
-	IPAddress string    `db:"ip_address" json:"ip_address"` // IP address
-	UserAgent string    `db:"user_agent" json:"user_agent"` // User agent string
-	CreatedAt time.Time `db:"created_at" json:"created_at"` // Session creation
-	ExpiresAt time.Time `db:"expires_at" json:"expires_at"` // Session expiration
+	ID        string    `db:"id" json:"id"`
+	UserID    int       `db:"user_id" json:"user_id"`
+	IPAddress string    `db:"ip_address" json:"ip_address"`
+	UserAgent string    `db:"user_agent" json:"user_agent"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
 }
 
 func (Session) Table() string { return "sessions" }

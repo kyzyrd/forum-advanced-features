@@ -5,17 +5,18 @@ import (
 	"net/http"
 
 	"src/internal/auth"
-	"src/internal/errors"
+	"src/internal/errormsg"
 )
 
 //--------------------------------------------------------------------------------------|
-
 // ToggleLikeHandler handles liking or disliking a post or comment.
+//--------------------------------------------------------------------------------------|
+
 func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only allow POST method for toggling likes/dislikes
 		if r.Method != http.MethodPost {
-			errors.RespondError(w, http.StatusMethodNotAllowed, "Метод не разрешён")
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
 			return
 		}
 
@@ -27,8 +28,8 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		// Validate session
-		sessionRepo := auth.NewSessionRepo(db)
-		session, err := sessionRepo.GetSession(r.Context(), cookie.Value)
+		storage := auth.NewDBSessionStorage(db)
+		session, err := storage.GetSession(r.Context(), cookie.Value)
 		if err != nil {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -36,18 +37,18 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 
 		// Parse form data
 		if err := r.ParseForm(); err != nil {
-			errors.RespondError(w, http.StatusBadRequest, "Некорректные данные формы")
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Некорректные данные формы"})
 			return
 		}
 
-		// Validate reqwebred fields
+		// Validate required fields
 		targetID := r.FormValue("target_id")
 		targetType := r.FormValue("target_type")
 		value := r.FormValue("value") // "1" или "-1"
 
 		// Validate input
 		if targetID == "" || targetType == "" || value == "" {
-			errors.RespondError(w, http.StatusBadRequest, "Требуются target_id, target_type и value")
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Требуются target_id, target_type и value"})
 			return
 		}
 
@@ -61,7 +62,7 @@ func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
 		)
 		// Handle potential database errors
 		if err != nil {
-			errors.RespondError(w, http.StatusInternalServerError, "Не удалось сохранить лайк/дизлайк")
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Не удалось сохранить лайк/дизлайк"})
 			return
 		}
 

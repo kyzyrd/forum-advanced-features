@@ -27,6 +27,7 @@ type SessionService interface {
 
 func RegisterHandler(repo Repository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
 			web.RenderTemplate(w, "register.html", nil)
@@ -37,6 +38,7 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			username := r.FormValue("username")
 			password := r.FormValue("password")
 
+			// Input validation
 			if err := errormsg.ValidateEmail(email); err != nil {
 				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 				return
@@ -50,6 +52,7 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 				return
 			}
 
+			// Register user
 			ctx := r.Context()
 			_, err := repo.Register(ctx, email, username, password)
 			if err != nil {
@@ -64,6 +67,7 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 				return
 			}
 
+			// Redirect to login
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 
 		default:
@@ -78,6 +82,7 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 
 func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
 			web.RenderTemplate(w, "login.html", nil)
@@ -94,12 +99,14 @@ func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 				return
 			}
 
+			// Create session
 			session, err := sessions.CreateSession(ctx, user.ID, r.RemoteAddr, r.UserAgent())
 			if err != nil {
 				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Session creation failed"})
 				return
 			}
 
+			// Set session cookie
 			http.SetCookie(w, &http.Cookie{
 				Name:     "session_id",
 				Value:    session.ID,
@@ -110,6 +117,7 @@ func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 				Expires:  session.ExpiresAt,
 			})
 
+			// Redirect to posts page
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)
 
 		default:
@@ -124,7 +132,10 @@ func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 
 func LogoutHandler(sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Invalidate session
 		cookie, err := r.Cookie("session_id")
+
+		// Delete session and clear cookie
 		if err == nil && cookie.Value != "" {
 			_ = sessions.DeleteSession(r.Context(), cookie.Value)
 			http.SetCookie(w, &http.Cookie{
@@ -138,6 +149,7 @@ func LogoutHandler(sessions SessionService) http.HandlerFunc {
 				SameSite: http.SameSiteStrictMode,
 			})
 		}
+		// Redirect to login
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	}
 }
@@ -148,18 +160,21 @@ func LogoutHandler(sessions SessionService) http.HandlerFunc {
 
 func RequireAuthMiddleware(next http.Handler, sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Check session cookie
 		cookie, err := r.Cookie("session_id")
 		if err != nil || cookie.Value == "" {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
+		// Validate session
 		session, err := sessions.GetSession(r.Context(), cookie.Value)
 		if err != nil || session.ExpiresAt.Before(time.Now()) {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
+		// Add user ID to context
 		ctx := context.WithValue(r.Context(), "user_id", session.UserID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	}

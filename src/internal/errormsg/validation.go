@@ -36,7 +36,7 @@ var (
 
 const (
 	MinUsernameLen = 3
-	MaxUsernameLen = 16
+	MaxUsernameLen = 10
 	MinPasswordLen = 8
 )
 
@@ -62,8 +62,8 @@ func ValidateUsername(username string) error {
 	if username == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username is required"}
 	}
-	if len(username) < MinUsernameLen || len(username) > MaxUsernameLen {
-		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-16 characters"}
+	if len([]rune(username)) < MinUsernameLen || len([]rune(username)) > MaxUsernameLen {
+		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-10 characters"}
 	}
 	return nil
 }
@@ -73,7 +73,7 @@ func ValidatePassword(password string) error {
 	if password == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "password is required"}
 	}
-	if len(password) < MinPasswordLen {
+	if len([]rune(password)) < MinPasswordLen {
 		return HTTPError{Code: http.StatusBadRequest, Message: "password must be 8+ characters"}
 	}
 	return nil

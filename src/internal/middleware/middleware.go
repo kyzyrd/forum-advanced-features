@@ -10,25 +10,31 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-
 // HTTPError represents an HTTP error with a status code and message.
+//--------------------------------------------------------------------------------------|
+
 type HTTPError struct {
 	Code    int
 	Message string
 }
 
+//--------------------------------------------------------------------------------------|
 // PageHandler is a function type that handles HTTP requests and returns the name of the template to render,
 // the data to pass to the template, and an error if any occurred.
+//--------------------------------------------------------------------------------------|
+
 type PageHandler func(w http.ResponseWriter, r *http.Request) (string, any, error)
 
 //--------------------------------------------------------------------------------------|
-
 // Error implements the error interface for HTTPError.
+//--------------------------------------------------------------------------------------|
+
 func (e HTTPError) Error() string { return e.Message }
 
 //--------------------------------------------------------------------------------------|
-
 // WithHTML is middleware that wraps a PageHandler to handle HTML responses, including error handling and logging.
+//--------------------------------------------------------------------------------------|
+
 func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Log the start time for request processing
@@ -71,14 +77,16 @@ func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
-
 // ClientIP extracts the client's IP address from the request, considering possible proxies.
+//--------------------------------------------------------------------------------------|
+
 func ClientIP(r *http.Request) string {
 	// Check X-Forwarded-For header for the original client IP
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 		parts := strings.Split(xff, ",")
 		return strings.TrimSpace(parts[0])
 	}
+
 	// Fallback to RemoteAddr if no proxy
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	// If there's an error, return the whole RemoteAddr

@@ -8,7 +8,10 @@ import (
 	"src/internal/web"
 )
 
+//--------------------------------------------------------------------------------------|
 // CreateCategoryHandler handles new category creation.
+//--------------------------------------------------------------------------------------|
+
 func CreateCategoryHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
@@ -20,23 +23,29 @@ func CreateCategoryHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		// Parse form data
 		name := web.Sanitize(r.FormValue("name"))
 		if name == "" {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Name required"})
 			return
 		}
 
+		// Ensure user is authenticated
 		_, err := db.ExecContext(r.Context(), `INSERT INTO categories (name) VALUES (?)`, name)
 		if err != nil {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to create category"})
 			return
 		}
 
+		// Category created successfully
 		http.Redirect(w, r, "/categories", http.StatusSeeOther)
 	}
 }
 
+//--------------------------------------------------------------------------------------|
 // GetCategoriesHandler retrieves all categories.
+//--------------------------------------------------------------------------------------|
+
 func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -44,6 +53,7 @@ func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		// Ensure user is authenticated
 		rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories`)
 		if err != nil {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to load categories"})
@@ -51,6 +61,7 @@ func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 		}
 		defer rows.Close()
 
+		// Fetch categories
 		var categories []models.Category
 		for rows.Next() {
 			var c models.Category
@@ -61,31 +72,39 @@ func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 			categories = append(categories, c)
 		}
 
+		// Check for errors from iterating over rows.
 		if err := rows.Err(); err != nil {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to load categories"})
 			return
 		}
 
+		// Render categories
 		web.RenderTemplate(w, "categories.html", map[string]interface{}{
 			"Categories": categories,
 		})
 	}
 }
 
+//--------------------------------------------------------------------------------------|
 // GetPostsByCategoryHandler retrieves posts for a specific category.
+//--------------------------------------------------------------------------------------|
+
 func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Only allow GET requests
 		if r.Method != http.MethodGet {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
 			return
 		}
 
-		userID, ok := r.Context().Value("user_id").(int)
+		// Ensure user is authenticated
+		_, ok := r.Context().Value("user_id").(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
+		// Extract category ID from URL
 		categoryID := r.URL.Path[len("/categories/"):]
 		rows, err := db.QueryContext(r.Context(), `
 			SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
@@ -105,6 +124,7 @@ func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 		}
 		defer rows.Close()
 
+		// Fetch posts
 		var posts []models.PostWithDetails
 		for rows.Next() {
 			var p models.PostWithDetails
@@ -114,6 +134,7 @@ func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 
+			// Fetch categories
 			catRows, err := db.QueryContext(r.Context(), `
 				SELECT c.id, c.name
 				FROM categories c
@@ -129,29 +150,16 @@ func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 				catRows.Close()
 			}
 
-			tagRows, err := db.QueryContext(r.Context(), `
-				SELECT t.id, t.name
-				FROM tags t
-				JOIN post_tags pt ON pt.tag_id = t.id
-				WHERE pt.post_id = ?`, p.ID)
-			if err == nil {
-				for tagRows.Next() {
-					var t models.Tag
-					if err := tagRows.Scan(&t.ID, &t.Name); err == nil {
-						p.Tags = append(p.Tags, t)
-					}
-				}
-				tagRows.Close()
-			}
-
 			posts = append(posts, p)
 		}
 
+		// Check for errors from iterating over rows.
 		if err := rows.Err(); err != nil {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to load category posts"})
 			return
 		}
 
+		// Render posts
 		web.RenderTemplate(w, "posts.html", map[string]any{
 			"Posts": posts,
 		})

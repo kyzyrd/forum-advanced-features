@@ -73,7 +73,7 @@ erDiagram
         string name
     }
 
-    POST_TAGS {
+    post_categories {
         int post_id FK
         int tag_id FK
     }
@@ -96,8 +96,8 @@ erDiagram
 
     POSTS ||--o{ COMMENTS : "has"
     POSTS ||--o{ LIKES : "receives"
-    POSTS ||--o{ POST_TAGS : "tagged with"
-    TAGS ||--o{ POST_TAGS : "linked to"
+    POSTS ||--o{ post_categories : "tagged with"
+    TAGS ||--o{ post_categories : "linked to"
 
     COMMENTS ||--o{ LIKES : "receives"
 
