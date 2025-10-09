@@ -1,29 +1,28 @@
 package security
 
 import (
-	"fmt"
 	"log"
 	"net/http"
-	"src/internal/errormsg"
-	"src/internal/middleware"
 	"sync"
 	"time"
+
+	"src/internal/errormsg"
 )
 
 //--------------------------------------------------------------------------------------|
-// RateLimiter manages rate limiting for client IPs.
+// RateLimiter tracks request counts for IPs.
 //--------------------------------------------------------------------------------------|
 
 type RateLimiter struct {
 	attempts map[string]int
 	times    map[string]time.Time
-	mu       sync.Mutex
 	limit    int
 	window   time.Duration
+	mutex    sync.Mutex
 }
 
 //--------------------------------------------------------------------------------------|
-// NewRateLimiter creates a new RateLimiter with specified limit and window.
+// NewRateLimiter creates a new RateLimiter.
 //--------------------------------------------------------------------------------------|
 
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
@@ -36,30 +35,27 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 }
 
 //--------------------------------------------------------------------------------------|
-// Allow checks if a request from the given IP is allowed under rate limits.
+// Allow checks if a request is allowed for the given IP.
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Allow(ip string) bool {
-	// Lock for thread-safe access
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
+	rl.mutex.Lock()
+	defer rl.mutex.Unlock()
 
-	// Reset count if window has passed
-	now := time.Now()
-	if t, ok := rl.times[ip]; ok && now.Sub(t) >= rl.window {
-		delete(rl.attempts, ip)
-		delete(rl.times, ip)
+	lastAttempt, exists := rl.times[ip]
+	if !exists || time.Since(lastAttempt) > rl.window {
+		rl.attempts[ip] = 1
+		rl.times[ip] = time.Now()
+		return true
 	}
 
-	// Check if limit is exceeded
-	if rl.attempts[ip] >= rl.limit {
+	rl.attempts[ip]++
+	if rl.attempts[ip] > rl.limit {
 		log.Printf("Rate limit exceeded for IP %s: %d attempts in %v", ip, rl.attempts[ip], rl.window)
 		return false
 	}
 
-	// Record the attempt
-	rl.attempts[ip]++
-	rl.times[ip] = now
+	rl.times[ip] = time.Now()
 	return true
 }
 
@@ -67,24 +63,20 @@ func (rl *RateLimiter) Allow(ip string) bool {
 // Cleanup removes expired rate limit entries.
 //--------------------------------------------------------------------------------------|
 
-func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
-	// Periodically clean up old entries
+func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-
-	// Run cleanup loop
 	for {
 		select {
 		case <-ticker.C:
-			rl.mu.Lock()
-			now := time.Now()
+			rl.mutex.Lock()
 			for ip, t := range rl.times {
-				if now.Sub(t) >= rl.window {
+				if time.Since(t) > rl.window {
 					delete(rl.attempts, ip)
 					delete(rl.times, ip)
 				}
 			}
-			rl.mu.Unlock()
+			rl.mutex.Unlock()
 		case <-stop:
 			return
 		}
@@ -92,16 +84,16 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 }
 
 //--------------------------------------------------------------------------------------|
-// RateLimitMiddleware applies rate limiting based on client IP.
+// RateLimitMiddleware applies rate limiting to HTTP requests.
 //--------------------------------------------------------------------------------------|
 
 func RateLimitMiddleware(next http.Handler, rl *RateLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Check if the request is allowed
-		if !rl.Allow(middleware.ClientIP(r)) {
+		ip := r.RemoteAddr
+		if !rl.Allow(ip) {
 			errormsg.RespondError(w, errormsg.HTTPError{
 				Code:    http.StatusTooManyRequests,
-				Message: fmt.Sprintf("Too many requests. Try again after %v.", rl.window),
+				Message: "Rate limit exceeded. Please try again later.",
 			})
 			return
 		}

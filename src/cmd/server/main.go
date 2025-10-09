@@ -33,7 +33,7 @@ const (
 	defaultStaticDir         = "internal/web/static"
 	sessionTTL               = 24 * time.Hour
 	cacheCleanupInterval     = time.Hour
-	rateLimitAttempts        = 5
+	rateLimitAttempts        = 10
 	rateLimitWindow          = 15 * time.Minute
 	rateLimitCleanupInterval = time.Hour
 )
