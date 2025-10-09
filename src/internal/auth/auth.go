@@ -3,18 +3,22 @@ package auth
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"time"
 
 	"src/internal/errormsg"
+	"src/internal/middleware"
 	"src/internal/models"
+	"src/internal/security"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
-// SessionService defines session lifecycle operations.
+// Interfaces and Types
 //--------------------------------------------------------------------------------------|
 
+// Repository defines methods for user authentication and registration.
 type SessionService interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
@@ -22,33 +26,49 @@ type SessionService interface {
 }
 
 //--------------------------------------------------------------------------------------|
+// Handlers and Middleware
+//--------------------------------------------------------------------------------------|
+
+//--------------------------------------------------------------------------------------|
 // RegisterHandler handles user registration.
 //--------------------------------------------------------------------------------------|
 
-func RegisterHandler(repo Repository) http.HandlerFunc {
+func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
-			web.RenderTemplate(w, "register.html", nil)
+			token, err := csrfStore.GenerateCSRF()
+			if err != nil {
+				log.Printf("Failed to generate CSRF token: %v", err)
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": "Failed to generate CSRF token"})
+				return
+			}
+			web.RenderTemplate(w, "register.html", map[string]any{"CSRFToken": token})
 			return
-
 		case http.MethodPost:
+			if err := r.ParseForm(); err != nil {
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": "Invalid form data"})
+				return
+			}
+
+			// Validate CSRF token
+			token := r.FormValue("csrf_token")
+			if token == "" {
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": "CSRF token missing"})
+				return
+			}
+			if !csrfStore.ValidateCSRF(token) {
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": "Invalid or expired CSRF token"})
+				return
+			}
+
+			// Sanitize and validate inputs
 			email := web.Sanitize(r.FormValue("email"))
 			username := web.Sanitize(r.FormValue("username"))
-			password := web.Sanitize(r.FormValue("password"))
+			password := r.FormValue("password")
 
-			// Input validation
-			if err := errormsg.ValidateEmail(email); err != nil {
-				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
-				return
-			}
-			if err := errormsg.ValidateUsername(username); err != nil {
-				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
-				return
-			}
-			if err := errormsg.ValidatePassword(password); err != nil {
-				web.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
+			if email == "" || username == "" || password == "" {
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": "Email, username, and password required"})
 				return
 			}
 
@@ -56,22 +76,24 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			ctx := r.Context()
 			_, err := repo.Register(ctx, email, username, password)
 			if err != nil {
+				var errorMsg string
 				switch {
 				case errors.Is(err, errormsg.ErrDuplicateEmail):
-					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Email already used"})
+					errorMsg = "Email already used"
 				case errors.Is(err, errormsg.ErrDuplicateUsername):
-					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Username already taken"})
+					errorMsg = "Username already taken"
 				default:
-					web.RenderTemplate(w, "register.html", map[string]any{"Error": "Server error"})
+					log.Printf("Registration failed for email %s: %v", email, err)
+					errorMsg = "Registration failed"
 				}
+				web.RenderTemplate(w, "register.html", map[string]any{"Error": errorMsg})
 				return
 			}
 
-			// Redirect to login
+			// Redirect to login page after successful registration
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
-
 		default:
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
 		}
 	}
 }
@@ -80,28 +102,64 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 // LoginHandler handles user login.
 //--------------------------------------------------------------------------------------|
 
-func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
+func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
-			web.RenderTemplate(w, "login.html", nil)
+			token, err := csrfStore.GenerateCSRF()
+			if err != nil {
+				log.Printf("Failed to generate CSRF token: %v", err)
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Failed to generate CSRF token"})
+				return
+			}
+			web.RenderTemplate(w, "login.html", map[string]any{"CSRFToken": token})
 			return
-
 		case http.MethodPost:
-			email := r.FormValue("email")
+			if err := r.ParseForm(); err != nil {
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Invalid form data"})
+				return
+			}
+
+			// Validate CSRF token
+			token := r.FormValue("csrf_token")
+			if token == "" {
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": "CSRF token missing"})
+				return
+			}
+			if !csrfStore.ValidateCSRF(token) {
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Invalid or expired CSRF token"})
+				return
+			}
+
+			// Sanitize and validate inputs
+			email := web.Sanitize(r.FormValue("email"))
 			password := r.FormValue("password")
 
+			// Validate inputs
+			if email == "" || password == "" {
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Email and password required"})
+				return
+			}
+
+			// Authenticate user
 			ctx := r.Context()
 			user, err := repo.Login(ctx, email, password)
 			if err != nil {
-				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Invalid email or password"})
+				var errorMsg string
+				if errors.Is(err, errormsg.ErrInvalidLogin) {
+					errorMsg = "Invalid email or password"
+				} else {
+					log.Printf("Login failed for email %s: %v", email, err)
+					errorMsg = "Login failed"
+				}
+				web.RenderTemplate(w, "login.html", map[string]any{"Error": errorMsg})
 				return
 			}
 
 			// Create session
-			session, err := sessions.CreateSession(ctx, user.ID, r.RemoteAddr, r.UserAgent())
+			session, err := sessions.CreateSession(ctx, user.ID, middleware.ClientIP(r), r.UserAgent())
 			if err != nil {
+				log.Printf("Session creation failed for user %d: %v", user.ID, err)
 				web.RenderTemplate(w, "login.html", map[string]any{"Error": "Session creation failed"})
 				return
 			}
@@ -112,16 +170,15 @@ func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 				Value:    session.ID,
 				Path:     "/",
 				HttpOnly: true,
-				Secure:   true,
-				SameSite: http.SameSiteLaxMode,
+				Secure:   r.TLS != nil,
+				SameSite: http.SameSiteStrictMode,
 				Expires:  session.ExpiresAt,
 			})
 
-			// Redirect to posts page
+			// Redirect to posts page after successful login
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)
-
 		default:
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
 		}
 	}
 }
@@ -132,12 +189,11 @@ func LoginHandler(repo Repository, sessions SessionService) http.HandlerFunc {
 
 func LogoutHandler(sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Invalidate session
 		cookie, err := r.Cookie("session_id")
-
-		// Delete session and clear cookie
 		if err == nil && cookie.Value != "" {
-			_ = sessions.DeleteSession(r.Context(), cookie.Value)
+			if err := sessions.DeleteSession(r.Context(), cookie.Value); err != nil {
+				log.Printf("Failed to delete session %s: %v", cookie.Value, err)
+			}
 			http.SetCookie(w, &http.Cookie{
 				Name:     "session_id",
 				Value:    "",
@@ -145,11 +201,10 @@ func LogoutHandler(sessions SessionService) http.HandlerFunc {
 				Expires:  time.Unix(0, 0),
 				MaxAge:   -1,
 				HttpOnly: true,
-				Secure:   true,
+				Secure:   r.TLS != nil,
 				SameSite: http.SameSiteStrictMode,
 			})
 		}
-		// Redirect to login
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	}
 }
@@ -160,7 +215,6 @@ func LogoutHandler(sessions SessionService) http.HandlerFunc {
 
 func RequireAuthMiddleware(next http.Handler, sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Check session cookie
 		cookie, err := r.Cookie("session_id")
 		if err != nil || cookie.Value == "" {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -170,6 +224,19 @@ func RequireAuthMiddleware(next http.Handler, sessions SessionService) http.Hand
 		// Validate session
 		session, err := sessions.GetSession(r.Context(), cookie.Value)
 		if err != nil || session.ExpiresAt.Before(time.Now()) {
+			if err != nil {
+				log.Printf("Failed to get session %s: %v", cookie.Value, err)
+			}
+			http.SetCookie(w, &http.Cookie{
+				Name:     "session_id",
+				Value:    "",
+				Path:     "/",
+				Expires:  time.Unix(0, 0),
+				MaxAge:   -1,
+				HttpOnly: true,
+				Secure:   r.TLS != nil,
+				SameSite: http.SameSiteStrictMode,
+			})
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}

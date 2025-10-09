@@ -1,36 +1,62 @@
-{{ define "content" }}
-<h1>Посты</h1>
-
-{{ if .Category }}
-  <h2>Посты в категории: {{ .Category.Name }}</h2>
-{{ else }}
-  <h2>Все посты</h2>
-{{ end }}
-
-{{ if .Posts }}
-  <ul>
-    {{ range .Posts }}
-      <li>
-        <h3>{{ .Title }}</h3>
-        <p>{{ .Body }}</p>
-        <p>
-          Автор: {{ .Username }} | Дата: {{ .CreatedAt.Format "2006-01-02 15:04" }}
-        </p>
-        {{ if .Categories }}
-          <p>Категории: 
-            {{ range .Categories }}
-              <a href="/categories/{{ .ID }}">{{ .Name }}</a>
-            {{ end }}
-          </p>
-        {{ end }}
-        <p>👍 {{ .Likes }} | 👎 {{ .Dislikes }}</p>
-        <a href="/posts/{{ .ID }}">Читать далее</a>
-      </li>
-    {{ end }}
-  </ul>
-{{ else }}
-  <p>Постов пока нет.</p>
-{{ end }}
-
-<a href="/posts/create">Создать пост</a>
-{{ end }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.Post.Title}}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <h1>{{.Post.Title}}</h1>
+    <p>By {{.Post.Username}} on {{.Post.CreatedAt.Format "2006-01-02 15:04"}}</p>
+    <p>{{.Post.Body}}</p>
+    <p>Categories: {{range .Post.Categories}}{{.Name}}, {{else}}None{{end}}</p>
+    <p>Likes: {{.Post.Likes}} | Dislikes: {{.Post.Dislikes}}</p>
+    <form method="POST" action="/likes">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="target_id" value="{{.Post.ID}}">
+        <input type="hidden" name="target_type" value="post">
+        <input type="hidden" name="value" value="1">
+        <button type="submit">Like</button>
+    </form>
+    <form method="POST" action="/likes">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="target_id" value="{{.Post.ID}}">
+        <input type="hidden" name="target_type" value="post">
+        <input type="hidden" name="value" value="-1">
+        <button type="submit">Dislike</button>
+    </form>
+    <h2>Comments</h2>
+    <form method="POST" action="/comments/create">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="post_id" value="{{.Post.ID}}">
+        <label for="content">Add Comment:</label>
+        <textarea name="content" id="content" required></textarea>
+        <button type="submit">Comment</button>
+    </form>
+    {{range .Comments}}
+        <div class="comment">
+            <p><strong>{{.Username}}</strong> on {{.CreatedAt.Format "2006-01-02 15:04"}}:</p>
+            <p>{{.Content}}</p>
+            <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
+            <form method="POST" action="/likes">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="target_id" value="{{.ID}}">
+                <input type="hidden" name="target_type" value="comment">
+                <input type="hidden" name="value" value="1">
+                <button type="submit">Like</button>
+            </form>
+            <form method="POST" action="/likes">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="target_id" value="{{.ID}}">
+                <input type="hidden" name="target_type" value="comment">
+                <input type="hidden" name="value" value="-1">
+                <button type="submit">Dislike</button>
+            </form>
+        </div>
+    {{else}}
+        <p>No comments yet.</p>
+    {{end}}
+    <p><a href="/posts">Back to Posts</a> | <a href="/categories">Categories</a> | <a href="/logout">Logout</a></p>
+</body>
+</html>

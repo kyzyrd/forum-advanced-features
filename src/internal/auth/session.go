@@ -2,7 +2,10 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
+	"fmt"
 	"sync"
 	"time"
 
@@ -10,72 +13,64 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// SessionStorage defines session storage operations.
+// Session management with caching and persistent storage
 //--------------------------------------------------------------------------------------|
 
+// SessionStorage defines session storage operations.
 type SessionStorage interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
 }
 
-//--------------------------------------------------------------------------------------|
 // DBSessionStorage implements SessionStorage with sql.DB.
-//--------------------------------------------------------------------------------------|
-
 type DBSessionStorage struct {
 	db *sql.DB
 }
 
-//--------------------------------------------------------------------------------------|
 // NewDBSessionStorage creates a new DBSessionStorage.
-//--------------------------------------------------------------------------------------|
-
 func NewDBSessionStorage(db *sql.DB) *DBSessionStorage {
 	return &DBSessionStorage{db: db}
 }
 
-//--------------------------------------------------------------------------------------|
-// NewSessionID generates a new session ID.
-//--------------------------------------------------------------------------------------|
-
-func NewSessionID() string {
-	return RandString(32)
-}
-
-// RandString generates a new session ID. TODO: Replace with crypto/rand for better security.
-func RandString(n int) string {
-	// Simple random string generator
-	const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	b := make([]byte, n)
-	for i := range b {
-		b[i] = letters[time.Now().UnixNano()%int64(len(letters))]
+// NewSessionID generates a cryptographically secure session ID.
+func NewSessionID() (string, error) {
+	b := make([]byte, 32)
+	_, err := rand.Read(b)
+	if err != nil {
+		return "", fmt.Errorf("failed to generate session ID: %w", err)
 	}
-	return string(b)
+	return base64.URLEncoding.EncodeToString(b), nil
 }
 
+// SessionTTL is the default session duration.
+const SessionTTL = 24 * time.Hour
+
 //--------------------------------------------------------------------------------------|
-// DBSessionStorage methods
+// CreateSession creates a new session.
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
-	// Insert session into database
-	id := NewSessionID()
-	expiresAt := time.Now().Add(24 * time.Hour)
+	id, err := NewSessionID()
+	if err != nil {
+		return nil, err
+	}
+	expiresAt := time.Now().Add(SessionTTL)
 
-	// Execute insert query
-	_, err := s.db.ExecContext(ctx,
+	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
 		id, userID, ip, ua, time.Now(), expiresAt)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
-	// Return the created session
 	return &models.Session{
 		ID:        id,
 		UserID:    userID,
+		IPAddress: ip,
+		UserAgent: ua,
+		CreatedAt: time.Now(),
 		ExpiresAt: expiresAt,
 	}, nil
 }
@@ -85,17 +80,14 @@ func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
-	// Query session from database
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at FROM sessions WHERE id = ?`,
 		id,
 	).Scan(&session.ID, &session.UserID, &session.IPAddress, &session.UserAgent, &session.CreatedAt, &session.ExpiresAt)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to get session: %w", err)
 	}
-
-	// Return the retrieved session
 	return &session, nil
 }
 
@@ -104,9 +96,11 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
-	// Execute delete query
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
-	return err
+	if err != nil {
+		return fmt.Errorf("failed to delete session: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -114,9 +108,75 @@ func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 //--------------------------------------------------------------------------------------|
 
 type SessionManager struct {
-	cache   sync.Map
+	cache   *lruCache
 	storage SessionStorage
 	ttl     time.Duration
+}
+
+//--------------------------------------------------------------------------------------|
+// lruCache is a simple LRU cache for sessions.
+//--------------------------------------------------------------------------------------|
+
+type lruCache struct {
+	cache   map[string]models.Session
+	keys    []string
+	maxSize int
+	mutex   sync.Mutex
+}
+
+//--------------------------------------------------------------------------------------|
+// NewLRUCache creates a new LRU cache with specified size.
+//--------------------------------------------------------------------------------------|
+
+func NewLRUCache(maxSize int) *lruCache {
+	return &lruCache{
+		cache:   make(map[string]models.Session),
+		keys:    make([]string, 0, maxSize),
+		maxSize: maxSize,
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+// Store adds a session to the cache, evicting the oldest if full.
+//--------------------------------------------------------------------------------------|
+
+func (c *lruCache) Store(key string, value models.Session) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	if len(c.cache) >= c.maxSize {
+		delete(c.cache, c.keys[0])
+		c.keys = c.keys[1:]
+	}
+	c.cache[key] = value
+	c.keys = append(c.keys, key)
+}
+
+//--------------------------------------------------------------------------------------|
+// Load retrieves a session from the cache.
+//--------------------------------------------------------------------------------------|
+
+func (c *lruCache) Load(key string) (models.Session, bool) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	s, ok := c.cache[key]
+	return s, ok
+}
+
+//--------------------------------------------------------------------------------------|
+// Delete removes a session from the cache.
+//--------------------------------------------------------------------------------------|
+
+func (c *lruCache) Delete(key string) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	delete(c.cache, key)
+	for i, k := range c.keys {
+		if k == key {
+			c.keys = append(c.keys[:i], c.keys[i+1:]...)
+			break
+		}
+	}
 }
 
 //--------------------------------------------------------------------------------------|
@@ -125,7 +185,7 @@ type SessionManager struct {
 
 func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManager {
 	return &SessionManager{
-		cache:   sync.Map{},
+		cache:   NewLRUCache(1000), // Configurable size
 		storage: storage,
 		ttl:     ttl,
 	}
@@ -136,7 +196,6 @@ func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManage
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
-	// Create session in storage
 	s, err := sm.storage.CreateSession(ctx, userID, ip, ua)
 	if err != nil {
 		return nil, err
@@ -150,24 +209,18 @@ func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, ua 
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Session, error) {
-	// Check cache first
-	if val, ok := sm.cache.Load(id); ok {
-		if s, ok := val.(models.Session); ok && s.ExpiresAt.After(time.Now()) {
-			return &s, nil
-		}
+	if s, ok := sm.cache.Load(id); ok && s.ExpiresAt.After(time.Now()) {
+		return &s, nil
 	}
 
-	// Fallback to storage
 	s, err := sm.storage.GetSession(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
-	// Cache the session if it's still valid
 	if s.ExpiresAt.After(time.Now()) {
 		sm.cache.Store(id, *s)
 	}
-
 	return s, nil
 }
 
@@ -176,9 +229,7 @@ func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Se
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
-	// Remove from cache and storage
 	sm.cache.Delete(id)
-	// Delete from storage
 	return sm.storage.DeleteSession(ctx, id)
 }
 
@@ -187,21 +238,21 @@ func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) Cleanup(interval time.Duration, stop <-chan struct{}) {
-	// Use a ticker to trigger cleanup at regular intervals
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	// Run cleanup loop
 	for {
 		select {
 		case <-ticker.C:
 			now := time.Now()
-			sm.cache.Range(func(key, value interface{}) bool {
-				if s, ok := value.(models.Session); ok && s.ExpiresAt.Before(now) {
-					sm.cache.Delete(key)
+			sm.cache.mutex.Lock()
+			for i, key := range sm.cache.keys {
+				if s, ok := sm.cache.cache[key]; ok && s.ExpiresAt.Before(now) {
+					delete(sm.cache.cache, key)
+					sm.cache.keys = append(sm.cache.keys[:i], sm.cache.keys[i+1:]...)
 				}
-				return true
-			})
+			}
+			sm.cache.mutex.Unlock()
 		case <-stop:
 			return
 		}

@@ -6,11 +6,10 @@ import (
 	"regexp"
 )
 
-// --------------------------------------------------------------------------------------|
-// Error handling and validation utilities
-// --------------------------------------------------------------------------------------|
-
+//--------------------------------------------------------------------------------------|
 // HTTPError represents an error with an HTTP status code.
+//--------------------------------------------------------------------------------------|
+
 type HTTPError struct {
 	Code    int
 	Message string
@@ -40,11 +39,14 @@ const (
 	MinPasswordLen = 8
 )
 
-var emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-
 //--------------------------------------------------------------------------------------|
 // Validation functions
 //--------------------------------------------------------------------------------------|
+
+var (
+	emailRegex    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+)
 
 // ValidateEmail checks email format.
 func ValidateEmail(email string) error {
@@ -57,13 +59,16 @@ func ValidateEmail(email string) error {
 	return nil
 }
 
-// ValidateUsername checks username length.
+// ValidateUsername checks username length and format.
 func ValidateUsername(username string) error {
 	if username == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username is required"}
 	}
 	if len([]rune(username)) < MinUsernameLen || len([]rune(username)) > MaxUsernameLen {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-10 characters"}
+	}
+	if !usernameRegex.MatchString(username) {
+		return HTTPError{Code: http.StatusBadRequest, Message: "username must be alphanumeric"}
 	}
 	return nil
 }
@@ -78,10 +83,6 @@ func ValidatePassword(password string) error {
 	}
 	return nil
 }
-
-//--------------------------------------------------------------------------------------|
-// HTTP error handling
-//--------------------------------------------------------------------------------------|
 
 // RespondError writes error to response.
 func RespondError(w http.ResponseWriter, err error) {

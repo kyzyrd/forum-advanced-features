@@ -1,10 +1,22 @@
-{{ define "title" }}Создать категорию{{ end }}
-
-{{ define "content" }}
-<h2>Создать категорию</h2>
-<form method="POST" action="/categories/create">
-    <label for="name">Название:</label><br>
-    <input type="text" id="name" name="name" reqwebred><br><br>
-    <button type="submit">Создать</button>
-</form>
-{{ end }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Category</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <h1>Create Category</h1>
+    {{if .Error}}
+        <p class="error">{{.Error}}</p>
+    {{end}}
+    <form method="POST" action="/categories/create">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label for="name">Category Name:</label>
+        <input type="text" name="name" id="name" required>
+        <button type="submit">Create Category</button>
+    </form>
+    <p><a href="/categories">Back to Categories</a></p>
+</body>
+</html>

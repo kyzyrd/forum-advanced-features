@@ -2,71 +2,109 @@ package likes
 
 import (
 	"database/sql"
+	"fmt"
+	"log"
 	"net/http"
+	"strconv"
 
 	"src/internal/auth"
 	"src/internal/errormsg"
+	"src/internal/security"
+	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 // ToggleLikeHandler handles liking or disliking a post or comment.
 //--------------------------------------------------------------------------------------|
 
-func ToggleLikeHandler(db *sql.DB) http.HandlerFunc {
+func ToggleLikeHandler(db *sql.DB, sessions auth.SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Only allow POST method for toggling likes/dislikes
+		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
 			return
 		}
 
 		// Ensure user is authenticated
-		cookie, err := r.Cookie("session_id")
-		if err != nil {
+		userID, ok := r.Context().Value("user_id").(int)
+		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
-		// Validate session
-		storage := auth.NewDBSessionStorage(db)
-		session, err := storage.GetSession(r.Context(), cookie.Value)
-		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
-		// Parse form data
+		// Parse and validate form data
 		if err := r.ParseForm(); err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Некорректные данные формы"})
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"})
 			return
 		}
 
-		// Validate required fields
-		targetID := r.FormValue("target_id")
-		targetType := r.FormValue("target_type")
-		value := r.FormValue("value") // "1" или "-1"
+		// Validate CSRF token
+		token := r.FormValue("csrf_token")
+		if token == "" {
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusForbidden, Message: "CSRF token missing"})
+			return
+		}
+		if !csrfStore.ValidateCSRF(token) {
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or expired CSRF token"})
+			return
+		}
 
-		// Validate input
+		// Sanitize and validate inputs
+		targetID := web.Sanitize(r.FormValue("target_id"))
+		targetType := web.Sanitize(r.FormValue("target_type"))
+		value := web.Sanitize(r.FormValue("value"))
+
 		if targetID == "" || targetType == "" || value == "" {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Требуются target_id, target_type и value"})
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "target_id, target_type, and value are required"})
 			return
 		}
 
-		// Insert or update like/dislike in the database
+		// Convert targetID and value to integers
+		targetIDInt, err := strconv.Atoi(targetID)
+		if err != nil {
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid target_id: must be an integer"})
+			return
+		}
+
+		// Validate targetType and value
+		if targetType != "post" && targetType != "comment" {
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid target_type: must be 'post' or 'comment'"})
+			return
+		}
+
+		// value must be either 1 (like) or -1 (dislike)
+		valueInt, err := strconv.Atoi(value)
+		if err != nil || (valueInt != 1 && valueInt != -1) {
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid value: must be 1 or -1"})
+			return
+		}
+
+		// Insert or update the like/dislike in the database
 		_, err = db.ExecContext(r.Context(),
 			`INSERT INTO likes (user_id, target_id, target_type, value)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT(user_id, target_id, target_type)
-             DO UPDATE SET value = excluded.value`,
-			session.UserID, targetID, targetType, value,
-		)
-		// Handle potential database errors
+			 VALUES (?, ?, ?, ?)
+			 ON CONFLICT(user_id, target_id, target_type)
+			 DO UPDATE SET value = excluded.value`,
+			userID, targetIDInt, targetType, valueInt)
 		if err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Не удалось сохранить лайк/дизлайк"})
+			log.Printf("Failed to save like/dislike for user %d, target %s (%s): %v", userID, targetID, targetType, err)
+			errormsg.RespondError(w, fmt.Errorf("failed to save like/dislike: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database operation failed"}))
 			return
 		}
 
-		// Redirect back to the target page after successful like/dislike toggle
-		http.Redirect(w, r, "/posts/"+targetID, http.StatusSeeOther)
+		// Redirect back to the post or comment page
+		redirectURL := "/posts/" + targetID
+		if targetType == "comment" {
+			var postID int
+			err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, targetIDInt).Scan(&postID)
+			if err != nil {
+				log.Printf("Failed to fetch post_id for comment %d: %v", targetIDInt, err)
+				redirectURL = "/posts"
+			} else {
+				redirectURL = fmt.Sprintf("/posts/%d", postID)
+			}
+		}
+
+		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 	}
 }

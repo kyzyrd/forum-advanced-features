@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Posts</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <h1>My Blog</h1>
+        <nav>
+            <a href="/posts">Posts</a>
+            <a href="/posts/create">Create Post</a>
+            <a href="/categories">Categories</a>
+            <a href="/logout">Logout</a>
+        </nav>
+    </header>
+    <main>
+        <h2>Posts</h2>
+        {{range .Posts}}
+            <div class="post">
+                <h2><a href="/posts/{{.ID}}">{{.Title}}</a></h2>
+                <p>By {{.Username}} on {{.CreatedAt.Format "2006-01-02 15:04"}}</p>
+                <p>{{.Body}}</p>
+                <p>Categories: {{range .Categories}}{{.Name}}, {{else}}None{{end}}</p>
+                <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
+                <form method="POST" action="/likes">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="target_id" value="{{.ID}}">
+                    <input type="hidden" name="target_type" value="post">
+                    <input type="hidden" name="value" value="1">
+                    <button type="submit">Like</button>
+                </form>
+                <form method="POST" action="/likes">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="target_id" value="{{.ID}}">
+                    <input type="hidden" name="target_type" value="post">
+                    <input type="hidden" name="value" value="-1">
+                    <button type="submit">Dislike</button>
+                </form>
+            </div>
+        {{else}}
+            <p>No posts found.</p>
+        {{end}}
+    </main>
+</body>
+</html>

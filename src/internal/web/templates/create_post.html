@@ -1,20 +1,43 @@
-{{ define "content" }}
-<h2>Create a Post</h2>
-
-<form method="POST" action="/posts/create">
-  <label for="title">Title</label><br>
-  <input type="text" id="title" name="title" reqwebred><br><br>
-
-  <label for="body">Body</label><br>
-  <textarea id="body" name="body" rows="6" cols="50" reqwebred></textarea><br><br>
-
-  <label for="categories">Categories</label><br>
-  <select id="categories" name="category_ids" multiple>
-    {{ range .Categories }}
-    <option value="{{ .ID }}">{{ .Name }}</option>
-    {{ end }}
-  </select><br><br>
-
-  <button type="submit">Publish</button>
-</form>
-{{ end }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Post</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <h1>My Blog</h1>
+        <nav>
+            <a href="/posts">Posts</a>
+            <a href="/posts/create">Create Post</a>
+            <a href="/categories">Categories</a>
+            <a href="/logout">Logout</a>
+        </nav>
+    </header>
+    <main>
+        <h2>Create Post</h2>
+        {{if .Error}}
+            <p class="error">{{.Error}}</p>
+        {{end}}
+        <form method="POST" action="/posts/create">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <label for="title">Title:</label>
+            <input type="text" name="title" id="title" required>
+            <label for="body">Body:</label>
+            <textarea name="body" id="body" required></textarea>
+            <label for="category_ids">Categories (select multiple):</label>
+            <select name="category_ids" id="category_ids" multiple>
+                {{range .Categories}}
+                    <option value="{{.ID}}">{{.Name}}</option>
+                {{else}}
+                    <option disabled>No categories available</option>
+                {{end}}
+            </select>
+            <button type="submit">Create Post</button>
+        </form>
+        <p><a href="/posts">Back to Posts</a></p>
+    </main>
+</body>
+</html>

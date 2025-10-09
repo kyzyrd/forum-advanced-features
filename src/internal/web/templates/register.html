@@ -1,21 +1,26 @@
-{{define "title"}}Регистрация{{end}}
-
-{{define "content"}}
-<h2>Регистрация</h2>
-<form method="POST" action="/register">
-    <label>Email:<br>
-        <input type="email" name="email" reqwebred>
-    </label><br>
-
-    <label>Имя пользователя:<br>
-        <input type="text" name="username" reqwebred>
-    </label><br>
-
-    <label>Пароль:<br>
-        <input type="password" name="password" reqwebred>
-    </label><br>
-
-    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <button type="submit">Зарегистрироваться</button>
-</form>
-{{end}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <h1>Register</h1>
+    {{if .Error}}
+        <p class="error">{{.Error}}</p>
+    {{end}}
+    <form method="POST" action="/register">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label for="email">Email:</label>
+        <input type="email" name="email" id="email" required>
+        <label for="username">Username:</label>
+        <input type="text" name="username" id="username" required>
+        <label for="password">Password:</label>
+        <input type="password" name="password" id="password" required>
+        <button type="submit">Register</button>
+    </form>
+    <p><a href="/login">Already have an account? Login</a></p>
+</body>
+</html>

@@ -1,54 +1,59 @@
 package security
 
 import (
+	"fmt"
+	"log"
 	"net/http"
+	"src/internal/errormsg"
 	"src/internal/middleware"
 	"sync"
 	"time"
 )
 
 //--------------------------------------------------------------------------------------|
+// RateLimiter manages rate limiting for client IPs.
+//--------------------------------------------------------------------------------------|
 
-// RateLimiter struct to track attempts and timestamps per IP address.
 type RateLimiter struct {
-	attempts map[string]int       // IP address to attempt count
-	times    map[string]time.Time // IP address to last attempt time
-	mu       sync.Mutex           // Mutex for concurrent access
-	limit    int                  // Max attempts allowed
-	window   time.Duration        // Time window for rate limiting
+	attempts map[string]int
+	times    map[string]time.Time
+	mu       sync.Mutex
+	limit    int
+	window   time.Duration
 }
 
 //--------------------------------------------------------------------------------------|
+// NewRateLimiter creates a new RateLimiter with specified limit and window.
+//--------------------------------------------------------------------------------------|
 
-// NewRateLimiter creates a new RateLimiter with the specified limit and time window.
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
-		attempts: make(map[string]int),       // IP address to attempt count
-		times:    make(map[string]time.Time), // IP address to last attempt time
-		limit:    limit,                      // Max attempts allowed
-		window:   window,                     // Time window for rate limiting
+		attempts: make(map[string]int),
+		times:    make(map[string]time.Time),
+		limit:    limit,
+		window:   window,
 	}
 }
 
 //--------------------------------------------------------------------------------------|
+// Allow checks if a request from the given IP is allowed under rate limits.
+//--------------------------------------------------------------------------------------|
 
-// Allow checks if a request from the given IP is allowed based on the rate limit.
 func (rl *RateLimiter) Allow(ip string) bool {
 	// Lock for thread-safe access
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	// Get the current time
+	// Reset count if window has passed
 	now := time.Now()
-
-	// Reset attempts if the time window has passed
 	if t, ok := rl.times[ip]; ok && now.Sub(t) >= rl.window {
 		delete(rl.attempts, ip)
 		delete(rl.times, ip)
 	}
 
-	// Check if the limit has been reached
+	// Check if limit is exceeded
 	if rl.attempts[ip] >= rl.limit {
+		log.Printf("Rate limit exceeded for IP %s: %d attempts in %v", ip, rl.attempts[ip], rl.window)
 		return false
 	}
 
@@ -59,16 +64,47 @@ func (rl *RateLimiter) Allow(ip string) bool {
 }
 
 //--------------------------------------------------------------------------------------|
+// Cleanup removes expired rate limit entries.
+//--------------------------------------------------------------------------------------|
 
-// RateLimitMiddleware is an HTTP middleware that applies rate limiting based on client IP.
+func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
+	// Periodically clean up old entries
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	// Run cleanup loop
+	for {
+		select {
+		case <-ticker.C:
+			rl.mu.Lock()
+			now := time.Now()
+			for ip, t := range rl.times {
+				if now.Sub(t) >= rl.window {
+					delete(rl.attempts, ip)
+					delete(rl.times, ip)
+				}
+			}
+			rl.mu.Unlock()
+		case <-stop:
+			return
+		}
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+// RateLimitMiddleware applies rate limiting based on client IP.
+//--------------------------------------------------------------------------------------|
+
 func RateLimitMiddleware(next http.Handler, rl *RateLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Check if the request is allowed
 		if !rl.Allow(middleware.ClientIP(r)) {
-			http.Error(w, "Слишком много попыток входа. Попробуйте позже.", http.StatusTooManyRequests)
+			errormsg.RespondError(w, errormsg.HTTPError{
+				Code:    http.StatusTooManyRequests,
+				Message: fmt.Sprintf("Too many requests. Try again after %v.", rl.window),
+			})
 			return
 		}
-		// Proceed to the next handler
 		next.ServeHTTP(w, r)
 	}
 }

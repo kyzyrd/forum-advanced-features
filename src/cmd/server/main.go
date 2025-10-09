@@ -3,10 +3,12 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"html/template"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -15,81 +17,116 @@ import (
 	"src/internal/comments"
 	"src/internal/db"
 	"src/internal/likes"
+	"src/internal/middleware"
 	"src/internal/posts"
+	"src/internal/security"
 )
 
 //--------------------------------------------------------------------------------------|
+// Configuration constants
+//--------------------------------------------------------------------------------------|
 
-// Initialize the database connection and start the HTTP server
-func main() {
-	// Connect to SQLite database
-	database, err := sql.Open("sqlite3", "./src.db")
-	if err != nil {
-		log.Fatal(err)
+const (
+	defaultDBPath            = "./src.db"
+	defaultPort              = 8080
+	sessionTTL               = 24 * time.Hour
+	cacheCleanupInterval     = time.Hour
+	rateLimitAttempts        = 5
+	rateLimitWindow          = 15 * time.Minute
+	rateLimitCleanupInterval = time.Hour
+)
+
+//--------------------------------------------------------------------------------------|
+// toPageHandler converts an http.HandlerFunc to a middleware.PageHandler.
+//--------------------------------------------------------------------------------------|
+
+func toPageHandler(h http.HandlerFunc) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		h(w, r)
+		return "", nil, nil // No template rendering, as handler manages redirects/errors
 	}
-	defer database.Close()
-
-	// Verify the database connection
-	if err := database.Ping(); err != nil {
-		log.Fatal(err)
-	}
-
-	// Run database migrations
-	if err := db.Migrate(database); err != nil {
-		log.Fatal(err)
-	}
-
-	// Initialize repositories
-	repo := auth.NewDBRepo(database)
-	sessionRepo := auth.NewDBSessionStorage(database)
-
-	// Set up HTTP routes and handlers
-	mux := http.NewServeMux()
-
-	// Authentication routes
-	mux.HandleFunc("/register", auth.RegisterHandler(repo))
-	mux.HandleFunc("/login", auth.LoginHandler(repo, sessionRepo))
-	mux.HandleFunc("/logout", auth.LogoutHandler(sessionRepo))
-
-	// Protected routes
-	mux.Handle("/posts", auth.RequireAuthMiddleware(http.HandlerFunc(posts.GetPostsHandler(database)), sessionRepo))
-	mux.Handle("/posts/", auth.RequireAuthMiddleware(http.HandlerFunc(posts.GetPostByIDHandler(database)), sessionRepo))
-	mux.Handle("/posts/create", auth.RequireAuthMiddleware(http.HandlerFunc(posts.CreatePostHandler(database)), sessionRepo))
-	mux.Handle("/comments/create", auth.RequireAuthMiddleware(http.HandlerFunc(comments.CreateCommentHandler(database)), sessionRepo))
-	mux.Handle("/categories", auth.RequireAuthMiddleware(http.HandlerFunc(categories.GetCategoriesHandler(database)), sessionRepo))
-	mux.Handle("/categories/create", auth.RequireAuthMiddleware(http.HandlerFunc(categories.CreateCategoryHandler(database)), sessionRepo))
-	mux.Handle("/likes", auth.RequireAuthMiddleware(http.HandlerFunc(likes.ToggleLikeHandler(database)), sessionRepo))
-
-	// Serve static files
-	fs := http.FileServer(http.Dir("./static"))
-	mux.Handle("/static/", http.StripPrefix("/static/", fs))
-
-	// Start the HTTP server
-	startServer(mux)
 }
 
 //--------------------------------------------------------------------------------------|
+// main function initializes the server and its components.
+//--------------------------------------------------------------------------------------|
 
-func startServer(mux *http.ServeMux) {
-	ip := ""
-	startPort := 8080
-	var listener net.Listener
-	var err error
-
-	for port := startPort; port < 0xFFFF; port++ {
-		addr := fmt.Sprintf("%s:%d", ip, port)
-		listener, err = net.Listen("tcp", addr)
-		if err == nil {
-			fmt.Printf("Server running at http://localhost:%d\n", port)
-			break
-		}
-		fmt.Fprintf(os.Stderr, "Port %d unavailable: %v\n", port, err)
+func main() {
+	// Database setup
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = defaultDBPath
 	}
 
-	if listener == nil {
-		fmt.Println("No available port found")
-		os.Exit(1)
+	database, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		log.Fatalf("Failed to open database: %v", err)
+	}
+	defer database.Close()
+
+	if err := database.Ping(); err != nil {
+		log.Fatalf("Failed to ping database: %v", err)
 	}
 
-	log.Fatal(http.Serve(listener, mux))
+	if err := db.Migrate(database); err != nil {
+		log.Fatalf("Failed to apply migrations: %v", err)
+	}
+
+	// Template setup
+	tmpl, err := template.ParseGlob(os.Getenv("TEMPLATE_DIR") + "/*.html")
+	if err != nil {
+		log.Fatalf("Failed to parse templates: %v", err)
+	}
+
+	// Initialize repositories and services
+	repo := auth.NewDBRepo(database)
+	sessionRepo := auth.NewDBSessionStorage(database)
+	sessionManager := auth.NewSessionManager(sessionRepo, sessionTTL)
+	csrfStore := security.NewCSRFStore()
+	rl := security.NewRateLimiter(rateLimitAttempts, rateLimitWindow)
+
+	// Start cleanup goroutines
+	stop := make(chan struct{})
+	go sessionManager.Cleanup(cacheCleanupInterval, stop)
+	go csrfStore.Cleanup(security.CSRFCleanupInterval, stop)
+	go rl.Cleanup(rateLimitCleanupInterval, stop)
+	defer close(stop)
+
+	// Route setup
+	mux := http.NewServeMux()
+	mux.HandleFunc("/register", security.RateLimitMiddleware(middleware.WithHTML(tmpl, toPageHandler(auth.RegisterHandler(repo, csrfStore))), rl))
+	mux.HandleFunc("/login", security.RateLimitMiddleware(middleware.WithHTML(tmpl, toPageHandler(auth.LoginHandler(repo, sessionManager, csrfStore))), rl))
+	mux.HandleFunc("/logout", auth.LogoutHandler(sessionManager))
+	mux.Handle("/posts", auth.RequireAuthMiddleware(middleware.WithHTML(tmpl, posts.GetPostsHandler(database, tmpl, csrfStore)), sessionManager))
+	mux.Handle("/posts/", auth.RequireAuthMiddleware(middleware.WithHTML(tmpl, posts.GetPostByIDHandler(database, tmpl, csrfStore)), sessionManager))
+	mux.Handle("/posts/create", auth.RequireAuthMiddleware(middleware.WithHTML(tmpl, posts.CreatePostHandler(database, tmpl, csrfStore)), sessionManager))
+	mux.Handle("/categories", auth.RequireAuthMiddleware(middleware.WithHTML(tmpl, categories.GetCategoriesHandler(database, tmpl, csrfStore)), sessionManager))
+	mux.Handle("/categories/create", auth.RequireAuthMiddleware(middleware.WithHTML(tmpl, categories.CreateCategoryHandler(database, tmpl, csrfStore)), sessionManager))
+	mux.Handle("/categories/", auth.RequireAuthMiddleware(middleware.WithHTML(tmpl, categories.GetPostsByCategoryHandler(database, tmpl, csrfStore)), sessionManager))
+	mux.Handle("/comments/create", auth.RequireAuthMiddleware(middleware.WithHTML(tmpl, comments.CreateCommentHandler(database, tmpl, csrfStore)), sessionManager))
+	mux.Handle("/likes", auth.RequireAuthMiddleware(likes.ToggleLikeHandler(database, sessionManager, csrfStore), sessionManager))
+
+	// Static file server
+	fs := http.FileServer(http.Dir("./static"))
+	mux.Handle("/static/", http.StripPrefix("/static/", fs))
+
+	// Start server
+	startServer(mux, defaultPort)
+}
+
+//--------------------------------------------------------------------------------------|
+// startServer starts the HTTP server on the specified port with the given handler.
+//--------------------------------------------------------------------------------------|
+
+func startServer(mux *http.ServeMux, port int) {
+	addr := fmt.Sprintf(":%d", port)
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatalf("Failed to listen on port %d: %v", port, err)
+	}
+
+	log.Printf("Server running at http://localhost:%d", port)
+	if err := http.Serve(listener, mux); err != nil {
+		log.Fatalf("Server failed: %v", err)
+	}
 }

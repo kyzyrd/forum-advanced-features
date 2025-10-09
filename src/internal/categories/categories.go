@@ -2,9 +2,17 @@ package categories
 
 import (
 	"database/sql"
+	"fmt"
+	"html/template"
+	"log"
 	"net/http"
+	"strconv"
+	"strings"
+
 	"src/internal/errormsg"
+	"src/internal/middleware"
 	"src/internal/models"
+	"src/internal/security"
 	"src/internal/web"
 )
 
@@ -12,33 +20,64 @@ import (
 // CreateCategoryHandler handles new category creation.
 //--------------------------------------------------------------------------------------|
 
-func CreateCategoryHandler(db *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func CreateCategoryHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Handle GET request
 		if r.Method == http.MethodGet {
-			web.RenderTemplate(w, "category_create.html", nil)
-			return
+			token, err := csrfStore.GenerateCSRF()
+			if err != nil {
+				log.Printf("Failed to generate CSRF token: %v", err)
+				return "category_create.html", map[string]any{"Error": "Failed to generate CSRF token"}, nil
+			}
+			return "category_create.html", map[string]any{"CSRFToken": token}, nil
 		}
+
+		// Handle POST request
 		if r.Method != http.MethodPost {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
-			return
+			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
 
 		// Parse form data
+		if err := r.ParseForm(); err != nil {
+			return "category_create.html", map[string]any{"Error": "Invalid form data"}, nil
+		}
+
+		// Validate CSRF token
+		token := r.FormValue("csrf_token")
+		if token == "" {
+			return "category_create.html", map[string]any{"Error": "CSRF token missing"}, nil
+		}
+		if !csrfStore.ValidateCSRF(token) {
+			return "category_create.html", map[string]any{"Error": "Invalid or expired CSRF token"}, nil
+		}
+
+		// Sanitize and validate category name
 		name := web.Sanitize(r.FormValue("name"))
 		if name == "" {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Name required"})
-			return
+			return "category_create.html", map[string]any{"Error": "Name required"}, nil
 		}
 
-		// Ensure user is authenticated
-		_, err := db.ExecContext(r.Context(), `INSERT INTO categories (name) VALUES (?)`, name)
+		// Check for duplicate category name
+		var exists bool
+		err := db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM categories WHERE name = ?)`, name).Scan(&exists)
 		if err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to create category"})
-			return
+			log.Printf("Failed to check category %s existence: %v", name, err)
+			return "", nil, fmt.Errorf("failed to check category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+		}
+		if exists {
+			return "category_create.html", map[string]any{"Error": "Category name already exists"}, nil
 		}
 
-		// Category created successfully
+		// Insert new category
+		_, err = db.ExecContext(r.Context(), `INSERT INTO categories (name) VALUES (?)`, name)
+		if err != nil {
+			log.Printf("Failed to create category %s: %v", name, err)
+			return "", nil, fmt.Errorf("failed to create category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database insertion failed"})
+		}
+
+		// Redirect to categories list
 		http.Redirect(w, r, "/categories", http.StatusSeeOther)
+		return "", nil, nil
 	}
 }
 
@@ -46,42 +85,49 @@ func CreateCategoryHandler(db *sql.DB) http.HandlerFunc {
 // GetCategoriesHandler retrieves all categories.
 //--------------------------------------------------------------------------------------|
 
-func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func GetCategoriesHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method != http.MethodGet {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
-			return
+			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
 
-		// Ensure user is authenticated
-		rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories`)
+		// Load categories from database
+		rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories ORDER BY name ASC`)
 		if err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to load categories"})
-			return
+			log.Printf("Failed to load categories: %v", err)
+			return "", nil, fmt.Errorf("failed to load categories: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
 		}
 		defer rows.Close()
 
-		// Fetch categories
+		// Scan categories into slice
 		var categories []models.Category
 		for rows.Next() {
 			var c models.Category
 			if err := rows.Scan(&c.ID, &c.Name); err != nil {
-				errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to read categories"})
-				return
+				log.Printf("Failed to scan category: %v", err)
+				return "", nil, fmt.Errorf("failed to read categories: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
 			}
 			categories = append(categories, c)
 		}
 
 		// Check for errors from iterating over rows.
 		if err := rows.Err(); err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to load categories"})
-			return
+			log.Printf("Failed to load categories: %v", err)
+			return "", nil, fmt.Errorf("failed to load categories: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
 		}
 
-		// Render categories
-		web.RenderTemplate(w, "categories.html", map[string]interface{}{
+		// Generate CSRF token for forms
+		token, err := csrfStore.GenerateCSRF()
+		if err != nil {
+			log.Printf("Failed to generate CSRF token: %v", err)
+			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
+		}
+
+		// Render categories page
+		return "categories.html", map[string]any{
 			"Categories": categories,
-		})
+			"CSRFToken":  token,
+		}, nil
 	}
 }
 
@@ -89,65 +135,88 @@ func GetCategoriesHandler(db *sql.DB) http.HandlerFunc {
 // GetPostsByCategoryHandler retrieves posts for a specific category.
 //--------------------------------------------------------------------------------------|
 
-func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		// Only allow GET requests
+func GetPostsByCategoryHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method != http.MethodGet {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
-			return
-		}
-
-		// Ensure user is authenticated
-		_, ok := r.Context().Value("user_id").(int)
-		if !ok {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
+			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
 
 		// Extract category ID from URL
 		categoryID := r.URL.Path[len("/categories/"):]
-		rows, err := db.QueryContext(r.Context(), `
+		if _, err := strconv.Atoi(categoryID); err != nil {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid category_id: must be an integer"}
+		}
+
+		// Verify category exists
+		var exists bool
+		err := db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM categories WHERE id = ?)`, categoryID).Scan(&exists)
+		if err != nil {
+			log.Printf("Failed to verify category %s existence: %v", categoryID, err)
+			return "", nil, fmt.Errorf("failed to verify category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+		}
+		if !exists {
+			return "", nil, errormsg.HTTPError{Code: http.StatusNotFound, Message: "Category not found"}
+		}
+
+		// Pagination parameters
+		limit := 20
+		if l := r.URL.Query().Get("limit"); l != "" {
+			if n, err := strconv.Atoi(l); err == nil && n > 0 {
+				limit = n
+			}
+		}
+		offset := 0
+		if o := r.URL.Query().Get("offset"); o != "" {
+			if n, err := strconv.Atoi(o); err == nil && n >= 0 {
+				offset = n
+			}
+		}
+
+		// Load posts for the category
+		query := `
 			SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
 			       COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
-			       COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes
+			       COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes,
+			       GROUP_CONCAT(c.id) AS category_ids,
+			       GROUP_CONCAT(c.name) AS category_names
 			FROM posts p
 			JOIN users u ON p.user_id = u.id
 			JOIN post_categories pc ON p.id = pc.post_id
 			LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+			LEFT JOIN categories c ON pc.category_id = c.id
 			WHERE pc.category_id = ?
 			GROUP BY p.id
 			ORDER BY p.created_at DESC
-		`, categoryID)
+			LIMIT ? OFFSET ?
+		`
+		rows, err := db.QueryContext(r.Context(), query, categoryID, limit, offset)
 		if err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to load category posts"})
-			return
+			log.Printf("Failed to load posts for category %s: %v", categoryID, err)
+			return "", nil, fmt.Errorf("failed to load category posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
 		}
 		defer rows.Close()
 
-		// Fetch posts
+		// Scan posts into slice
 		var posts []models.PostWithDetails
 		for rows.Next() {
 			var p models.PostWithDetails
+			var catIDs, catNames sql.NullString
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt,
-				&p.Username, &p.Likes, &p.Dislikes); err != nil {
-				errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to read posts"})
-				return
+				&p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
+				log.Printf("Failed to scan post for category %s: %v", categoryID, err)
+				return "", nil, fmt.Errorf("failed to read posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
 			}
 
-			// Fetch categories
-			catRows, err := db.QueryContext(r.Context(), `
-				SELECT c.id, c.name
-				FROM categories c
-				JOIN post_categories pc ON pc.category_id = c.id
-				WHERE pc.post_id = ?`, p.ID)
-			if err == nil {
-				for catRows.Next() {
-					var c models.Category
-					if err := catRows.Scan(&c.ID, &c.Name); err == nil {
-						p.Categories = append(p.Categories, c)
+			// Parse categories
+			if catIDs.Valid && catNames.Valid {
+				ids := strings.Split(catIDs.String, ",")
+				names := strings.Split(catNames.String, ",")
+				for i, id := range ids {
+					if id != "" {
+						catID, _ := strconv.Atoi(id)
+						p.Categories = append(p.Categories, models.Category{ID: catID, Name: names[i]})
 					}
 				}
-				catRows.Close()
 			}
 
 			posts = append(posts, p)
@@ -155,13 +224,21 @@ func GetPostsByCategoryHandler(db *sql.DB) http.HandlerFunc {
 
 		// Check for errors from iterating over rows.
 		if err := rows.Err(); err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to load category posts"})
-			return
+			log.Printf("Failed to load posts for category %s: %v", categoryID, err)
+			return "", nil, fmt.Errorf("failed to load category posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
 		}
 
-		// Render posts
-		web.RenderTemplate(w, "posts.html", map[string]any{
-			"Posts": posts,
-		})
+		// Generate CSRF token for forms
+		token, err := csrfStore.GenerateCSRF()
+		if err != nil {
+			log.Printf("Failed to generate CSRF token for category %s: %v", categoryID, err)
+			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
+		}
+
+		// Render posts page
+		return "posts.html", map[string]any{
+			"Posts":     posts,
+			"CSRFToken": token,
+		}, nil
 	}
 }

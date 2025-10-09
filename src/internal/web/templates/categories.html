@@ -1,17 +1,29 @@
-{{ define "title" }}Категории{{ end }}
-
-{{ define "content" }}
-<h2>Категории</h2>
-
-{{ if .Categories }}
-<ul>
-  {{ range .Categories }}
-    <li><a href="/categories/{{ .ID }}">{{ .Name }}</a></li>
-  {{ end }}
-</ul>
-{{ else }}
-<p>Категорий пока нет.</p>
-{{ end }}
-
-<a href="/categories/create">Создать категорию</a>
-{{ end }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Categories</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <h1>Categories</h1>
+    {{if .Error}}
+        <p class="error">{{.Error}}</p>
+    {{end}}
+    <form method="POST" action="/categories/create">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label for="name">New Category:</label>
+        <input type="text" name="name" id="name" required>
+        <button type="submit">Create</button>
+    </form>
+    <ul>
+        {{range .Categories}}
+            <li><a href="/categories/{{.ID}}">{{.Name}}</a></li>
+        {{else}}
+            <li>No categories found.</li>
+        {{end}}
+    </ul>
+    <p><a href="/posts">Back to Posts</a></p>
+</body>
+</html>
