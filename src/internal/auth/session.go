@@ -43,6 +43,17 @@ func NewSessionID() string {
 	return RandString(32)
 }
 
+// RandString generates a new session ID. TODO: Replace with crypto/rand for better security.
+func RandString(n int) string {
+	// Simple random string generator
+	const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = letters[time.Now().UnixNano()%int64(len(letters))]
+	}
+	return string(b)
+}
+
 //--------------------------------------------------------------------------------------|
 // DBSessionStorage methods
 //--------------------------------------------------------------------------------------|
@@ -54,9 +65,9 @@ func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua
 
 	// Execute insert query
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id, user_id, ip, user_agent, expires_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		id, userID, ip, ua, expiresAt)
+		`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		id, userID, ip, ua, time.Now(), expiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -77,9 +88,9 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 	// Query session from database
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, user_id, expires_at FROM sessions WHERE id = ?`,
+		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at FROM sessions WHERE id = ?`,
 		id,
-	).Scan(&session.ID, &session.UserID, &session.ExpiresAt)
+	).Scan(&session.ID, &session.UserID, &session.IPAddress, &session.UserAgent, &session.CreatedAt, &session.ExpiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -195,18 +206,4 @@ func (sm *SessionManager) Cleanup(interval time.Duration, stop <-chan struct{}) 
 			return
 		}
 	}
-}
-
-//--------------------------------------------------------------------------------------|
-// RandString generates a new session ID. TODO: Replace with crypto/rand for better security.
-//--------------------------------------------------------------------------------------|
-
-func RandString(n int) string {
-	// Simple random string generator
-	const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	b := make([]byte, n)
-	for i := range b {
-		b[i] = letters[time.Now().UnixNano()%int64(len(letters))]
-	}
-	return string(b)
 }

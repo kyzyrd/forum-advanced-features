@@ -34,9 +34,9 @@ func RegisterHandler(repo Repository) http.HandlerFunc {
 			return
 
 		case http.MethodPost:
-			email := r.FormValue("email")
-			username := r.FormValue("username")
-			password := r.FormValue("password")
+			email := web.Sanitize(r.FormValue("email"))
+			username := web.Sanitize(r.FormValue("username"))
+			password := web.Sanitize(r.FormValue("password"))
 
 			// Input validation
 			if err := errormsg.ValidateEmail(email); err != nil {

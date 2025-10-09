@@ -3,7 +3,8 @@ package auth
 import (
 	"context"
 	"database/sql"
-	"strings"
+	"net/http"
+	"time"
 
 	"src/internal/errormsg"
 	"src/internal/models"
@@ -33,36 +34,52 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
+	// Validate inputs
+	if err := errormsg.ValidateEmail(email); err != nil {
+		return nil, err
+	}
+	if err := errormsg.ValidateUsername(username); err != nil {
+		return nil, err
+	}
+	if err := errormsg.ValidatePassword(password); err != nil {
 		return nil, err
 	}
 
-	res, err := r.db.ExecContext(ctx,
-		`INSERT INTO users (email, username, password_hash) VALUES (?, ?, ?)`,
-		email, username, string(hash))
+	// Check for duplicates
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username = ? OR email = ?`, username, email).Scan(&count)
 	if err != nil {
-		msg := strings.ToLower(err.Error())
-		switch {
-		case strings.Contains(msg, "email"):
-			return nil, errormsg.ErrDuplicateEmail
-		case strings.Contains(msg, "username"):
+		return nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to check user existence"}
+	}
+	if count > 0 {
+		if r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username = ?`, username).Scan(&count); count > 0 {
 			return nil, errormsg.ErrDuplicateUsername
-		default:
-			return nil, err
 		}
+		return nil, errormsg.ErrDuplicateEmail
 	}
 
-	id, err := res.LastInsertId()
+	// Hash password
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return nil, err
+		return nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to hash password"}
 	}
 
+	// Insert user
+	now := time.Now()
+	res, err := r.db.ExecContext(ctx,
+		`INSERT INTO users (username, email, password_hash, created_at) VALUES (?, ?, ?, ?)`,
+		username, email, hashedPassword, now)
+	if err != nil {
+		return nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to create user"}
+	}
+
+	id, _ := res.LastInsertId()
 	return &models.User{
 		ID:           int(id),
-		Email:        email,
 		Username:     username,
-		PasswordHash: string(hash),
+		Email:        email,
+		PasswordHash: string(hashedPassword),
+		CreatedAt:    now,
 	}, nil
 }
 
@@ -71,21 +88,30 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
-	var u models.User
-	err := r.db.QueryRowContext(ctx,
-		`SELECT id, email, username, password_hash FROM users WHERE email = ?`,
-		email,
-	).Scan(&u.ID, &u.Email, &u.Username, &u.PasswordHash)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, errormsg.ErrInvalidLogin
-		}
+	// Validate inputs
+	if err := errormsg.ValidateEmail(email); err != nil {
+		return nil, err
+	}
+	if err := errormsg.ValidatePassword(password); err != nil {
 		return nil, err
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
+	// Fetch user
+	var user models.User
+	err := r.db.QueryRowContext(ctx,
+		`SELECT id, username, email, password_hash, created_at FROM users WHERE email = ?`,
+		email).Scan(&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.CreatedAt)
+	if err == sql.ErrNoRows {
+		return nil, errormsg.ErrInvalidLogin
+	}
+	if err != nil {
+		return nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to fetch user"}
+	}
+
+	// Verify password
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
 		return nil, errormsg.ErrInvalidLogin
 	}
 
-	return &u, nil
+	return &user, nil
 }
