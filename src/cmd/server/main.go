@@ -29,6 +29,8 @@ import (
 const (
 	defaultDBPath            = "./src.db"
 	defaultPort              = 8080
+	defaultTemplateDir       = "internal/web/templates"
+	defaultStaticDir         = "internal/web/static"
 	sessionTTL               = 24 * time.Hour
 	cacheCleanupInterval     = time.Hour
 	rateLimitAttempts        = 5
@@ -43,7 +45,7 @@ const (
 func toPageHandler(h http.HandlerFunc) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		h(w, r)
-		return "", nil, nil // No template rendering, as handler manages redirects/errors
+		return "", nil, nil
 	}
 }
 
@@ -58,24 +60,32 @@ func main() {
 		dbPath = defaultDBPath
 	}
 
+	// Open database connection
 	database, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
 		log.Fatalf("Failed to open database: %v", err)
 	}
 	defer database.Close()
 
+	// Verify database connection
 	if err := database.Ping(); err != nil {
 		log.Fatalf("Failed to ping database: %v", err)
 	}
 
+	// Apply migrations
 	if err := db.Migrate(database); err != nil {
 		log.Fatalf("Failed to apply migrations: %v", err)
 	}
 
 	// Template setup
-	tmpl, err := template.ParseGlob(os.Getenv("TEMPLATE_DIR") + "/*.html")
+	templateDir := os.Getenv("TEMPLATE_DIR")
+	if templateDir == "" {
+		templateDir = defaultTemplateDir
+	}
+	log.Printf("Loading templates from %s", templateDir)
+	tmpl, err := template.ParseGlob(templateDir + "/*.html")
 	if err != nil {
-		log.Fatalf("Failed to parse templates: %v", err)
+		log.Fatalf("Failed to parse templates from %s: %v", templateDir, err)
 	}
 
 	// Initialize repositories and services
@@ -94,6 +104,13 @@ func main() {
 
 	// Route setup
 	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	})
 	mux.HandleFunc("/register", security.RateLimitMiddleware(middleware.WithHTML(tmpl, toPageHandler(auth.RegisterHandler(repo, csrfStore))), rl))
 	mux.HandleFunc("/login", security.RateLimitMiddleware(middleware.WithHTML(tmpl, toPageHandler(auth.LoginHandler(repo, sessionManager, csrfStore))), rl))
 	mux.HandleFunc("/logout", auth.LogoutHandler(sessionManager))
@@ -107,7 +124,12 @@ func main() {
 	mux.Handle("/likes", auth.RequireAuthMiddleware(likes.ToggleLikeHandler(database, sessionManager, csrfStore), sessionManager))
 
 	// Static file server
-	fs := http.FileServer(http.Dir("./static"))
+	staticDir := os.Getenv("STATIC_DIR")
+	if staticDir == "" {
+		staticDir = defaultStaticDir
+	}
+	log.Printf("Serving static files from %s", staticDir)
+	fs := http.FileServer(http.Dir(staticDir))
 	mux.Handle("/static/", http.StripPrefix("/static/", fs))
 
 	// Start server

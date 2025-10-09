@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"src/internal/errormsg"
@@ -47,19 +48,6 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		return nil, fmt.Errorf("invalid password: %w", err)
 	}
 
-	// Check for existing user
-	var count int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username = ? OR email = ?`, username, email).Scan(&count)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check user existence: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
-	}
-	if count > 0 {
-		if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username = ?`, username).Scan(&count); err == nil && count > 0 {
-			return nil, errormsg.ErrDuplicateUsername
-		}
-		return nil, errormsg.ErrDuplicateEmail
-	}
-
 	// Hash password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost+2)
 	if err != nil {
@@ -72,11 +60,21 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		`INSERT INTO users (username, email, password_hash, created_at) VALUES (?, ?, ?, ?)`,
 		username, email, hashedPassword, now)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create user: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database insertion failed"})
+		if strings.Contains(err.Error(), "UNIQUE constraint failed: users.email") {
+			return nil, errormsg.ErrDuplicateEmail
+		}
+		if strings.Contains(err.Error(), "UNIQUE constraint failed: users.username") {
+			return nil, errormsg.ErrDuplicateUsername
+		}
+		return nil, fmt.Errorf("failed to create user: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: err.Error()})
 	}
 
 	// Get inserted user ID
-	id, _ := res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user ID: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database error"})
+	}
+
 	return &models.User{
 		ID:           int(id),
 		Username:     username,
@@ -116,6 +114,5 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 		return nil, errormsg.ErrInvalidLogin
 	}
 
-	// Successful login
 	return &user, nil
 }

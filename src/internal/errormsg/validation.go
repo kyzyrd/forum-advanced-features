@@ -27,6 +27,9 @@ var (
 	ErrDuplicateEmail    = errors.New("email already exists")
 	ErrDuplicateUsername = errors.New("username already exists")
 	ErrInvalidLogin      = errors.New("invalid email or password")
+	ErrInvalidEmail      = errors.New("invalid email format")
+	ErrInvalidUsername   = errors.New("invalid username format")
+	ErrInvalidPassword   = errors.New("invalid password format")
 )
 
 //--------------------------------------------------------------------------------------|
@@ -35,7 +38,7 @@ var (
 
 const (
 	MinUsernameLen = 3
-	MaxUsernameLen = 10
+	MaxUsernameLen = 16
 	MinPasswordLen = 8
 )
 
@@ -65,7 +68,7 @@ func ValidateUsername(username string) error {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username is required"}
 	}
 	if len([]rune(username)) < MinUsernameLen || len([]rune(username)) > MaxUsernameLen {
-		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-10 characters"}
+		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-16 characters"}
 	}
 	if !usernameRegex.MatchString(username) {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username must be alphanumeric"}

@@ -1,4 +1,4 @@
-# Social Media Platform
+# Forum
 
 A Go-based web application for creating, viewing, and interacting with posts, comments, categories, and likes/dislikes, with user authentication and CSRF/rate-limiting protections.
 
@@ -59,6 +59,7 @@ erDiagram
         string password_hash
         datetime created_at
     }
+
     POSTS {
         int id PK
         int user_id FK
@@ -66,6 +67,7 @@ erDiagram
         string body
         datetime created_at
     }
+
     COMMENTS {
         int id PK
         int post_id FK
@@ -73,21 +75,25 @@ erDiagram
         string content
         datetime created_at
     }
+
     LIKES {
         int id PK
         int user_id FK
         int target_id
-        string target_type  // "post" or "comment"
-        int value           // 1 = like, -1 = dislike
+        string target_type  "post" or "comment"
+        int value           1 = like, -1 = dislike
     }
+
     CATEGORIES {
         int id PK
         string name
     }
-    post_categories {
+
+    POST_CATEGORIES {
         int post_id FK
         int category_id FK
     }
+
     SESSIONS {
         string id PK
         int user_id FK
@@ -97,15 +103,16 @@ erDiagram
         datetime expires_at
     }
 
-    USERS ||--o{ POSTS : "creates"
-    USERS ||--o{ COMMENTS : "writes"
-    USERS ||--o{ LIKES : "gives"
-    USERS ||--o{ SESSIONS : "has"
-    POSTS ||--o{ COMMENTS : "has"
-    POSTS ||--o{ LIKES : "receives"
-    POSTS ||--o{ post_categories : "tagged with"
-    CATEGORIES ||--o{ post_categories : "linked to"
-    COMMENTS ||--o{ LIKES : "receives"
+    %% Relationships
+    USERS ||--o{ POSTS : creates
+    USERS ||--o{ COMMENTS : writes
+    USERS ||--o{ LIKES : gives
+    USERS ||--o{ SESSIONS : owns
+    POSTS ||--o{ COMMENTS : has
+    POSTS ||--o{ LIKES : receives
+    POSTS ||--o{ POST_CATEGORIES : tagged_with
+    CATEGORIES ||--o{ POST_CATEGORIES : linked_to
+    COMMENTS ||--o{ LIKES : receives
 ```
 
 ## Features
