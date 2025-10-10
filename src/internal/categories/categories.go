@@ -17,7 +17,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// CreateCategoryHndlr handles new category creation.
+// CreateCategoryHndlr handles creating new categories.
 //--------------------------------------------------------------------------------------|
 
 func CreateCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
@@ -84,7 +84,7 @@ func CreateCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *securit
 }
 
 //--------------------------------------------------------------------------------------|
-// GetCategoriesHndlr retrieves all categories.
+// GetCategoriesHndlr retrieves and displays all categories.
 //--------------------------------------------------------------------------------------|
 
 func GetCategoriesHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {

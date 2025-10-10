@@ -15,10 +15,9 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Interfaces and Types
+// Repository defines methods for user authentication and registration.
 //--------------------------------------------------------------------------------------|
 
-// Repository defines methods for user authentication and registration.
 type SessionService interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
@@ -283,7 +282,7 @@ func LogoutHndlr(sessions SessionService) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
-// RqrAuthMddlwr ensures user is authenticated.
+// RqrAuthMddlwre is middleware that requires authentication for protected routes.
 //--------------------------------------------------------------------------------------|
 
 func RqrAuthMddlwre(next http.Handler, sessions SessionService) http.HandlerFunc {

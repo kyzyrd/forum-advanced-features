@@ -11,15 +11,14 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// This file contains utilities for rendering HTML templates and sanitizing user input.
-// It uses the "text/template" package for templating and "bluemonday" for sanitization.
+// Constants and Variables
 //--------------------------------------------------------------------------------------|
 
-// tmplts holds the parsed HTML tmplts.
+// tmplts holds the parsed HTML templates.
 var tmplts *template.Template
 
 //--------------------------------------------------------------------------------------|
-// Initialization: Load templates from the specified directory or default location.
+// Initialization
 //--------------------------------------------------------------------------------------|
 
 func init() {
@@ -38,7 +37,7 @@ func init() {
 }
 
 //--------------------------------------------------------------------------------------|
-// Sanitize removes potentially harmful content from user input to prevent XSS.
+// Sanitize escapes special HTML characters in the input string to prevent XSS attacks.
 //--------------------------------------------------------------------------------------|
 
 func Sanitize(input string) string {
@@ -46,8 +45,8 @@ func Sanitize(input string) string {
 }
 
 //--------------------------------------------------------------------------------------|
-// RenderTemplate renders a template with the given name and data,
-// embedding it in the base layout.
+// RndrTmplt renders the specified template with the provided data and
+// writes it to the response writer.
 //--------------------------------------------------------------------------------------|
 
 func RndrTmplt(w http.ResponseWriter, name string, data any) {

@@ -13,27 +13,41 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Session management with caching and persistent storage
+// SessionTTL is the default session duration.
 //--------------------------------------------------------------------------------------|
 
+const SessionTTL = 24 * time.Hour
+
+//--------------------------------------------------------------------------------------|
 // SessionStrg defines session storage operations.
+//--------------------------------------------------------------------------------------|
+
 type SessionStrg interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
 }
 
+//--------------------------------------------------------------------------------------|
 // DBSessionStrg implements SessionStorage with sql.DB.
+//--------------------------------------------------------------------------------------|
+
 type DBSessionStrg struct {
 	db *sql.DB
 }
 
+//--------------------------------------------------------------------------------------|
 // NewDBSessionStrg creates a new DBSessionStrg.
+//--------------------------------------------------------------------------------------|
+
 func NewDBSessionStrg(db *sql.DB) *DBSessionStrg {
 	return &DBSessionStrg{db: db}
 }
 
+//--------------------------------------------------------------------------------------|
 // NewSessionID generates a cryptographically secure session ID.
+//--------------------------------------------------------------------------------------|
+
 func NewSessionID() (string, error) {
 	b := make([]byte, 32)
 	_, err := rand.Read(b)
@@ -42,9 +56,6 @@ func NewSessionID() (string, error) {
 	}
 	return base64.URLEncoding.EncodeToString(b), nil
 }
-
-// SessionTTL is the default session duration.
-const SessionTTL = 24 * time.Hour
 
 //--------------------------------------------------------------------------------------|
 // CreateSession creates a new session.
@@ -104,7 +115,7 @@ func (s *DBSessionStrg) DeleteSession(ctx context.Context, id string) error {
 }
 
 //--------------------------------------------------------------------------------------|
-// SessionManager manages sessions with cache and storage.
+// SessionMngr manages sessions with caching and persistent storage.
 //--------------------------------------------------------------------------------------|
 
 type SessionMngr struct {
@@ -125,7 +136,7 @@ type lruCache struct {
 }
 
 //--------------------------------------------------------------------------------------|
-// NewLRUCache creates a new LRU cache with specified size.
+// NewLRUCache creates a new LRU cache with given max size.
 //--------------------------------------------------------------------------------------|
 
 func NewLRUCache(maxSize int) *lruCache {
@@ -137,7 +148,7 @@ func NewLRUCache(maxSize int) *lruCache {
 }
 
 //--------------------------------------------------------------------------------------|
-// Store adds a session to the cache, evicting the oldest if full.
+// Store adds a session to the cache.
 //--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Store(key string, value models.Session) {
@@ -180,7 +191,7 @@ func (c *lruCache) Delete(key string) {
 }
 
 //--------------------------------------------------------------------------------------|
-// NewSessionManager creates a new SessionManager.
+// NewSessionMngr creates a new SessionMngr with given storage and TTL.
 //--------------------------------------------------------------------------------------|
 
 func NewSessionMngr(storage SessionStrg, ttl time.Duration) *SessionMngr {
@@ -192,7 +203,7 @@ func NewSessionMngr(storage SessionStrg, ttl time.Duration) *SessionMngr {
 }
 
 //--------------------------------------------------------------------------------------|
-// CreateSession creates a new session and stores it in both cache and storage.
+// CreateSession creates a new session and stores it in cache and storage.
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionMngr) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {

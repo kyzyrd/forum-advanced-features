@@ -7,20 +7,29 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <h1>Register</h1>
-    {{if .Error}}
-        <p class="error">{{.Error}}</p>
-    {{end}}
-    <form method="POST" action="/register">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <label for="email">Email:</label>
-        <input type="email" name="email" id="email" required>
-        <label for="username">Username:</label>
-        <input type="text" name="username" id="username" required>
-        <label for="password">Password:</label>
-        <input type="password" name="password" id="password" required>
-        <button type="submit">Register</button>
-    </form>
-    <p><a href="/login">Already have an account? Login</a></p>
+    <header>
+        <h1>FORUM</h1>
+        <nav>
+            <a href="/posts">Posts</a>
+            <a href="/categories">Categories</a>
+        </nav>
+    </header>
+    <main>
+        <h2>Register</h2>
+        {{if .Error}}
+            <p class="error">{{.Error}}</p>
+        {{end}}
+        <form method="POST" action="/register">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <label for="email">Email:</label>
+            <input type="email" name="email" id="email" required aria-label="Email">
+            <label for="username">Username:</label>
+            <input type="text" name="username" id="username" required aria-label="Username">
+            <label for="password">Password:</label>
+            <input type="password" name="password" id="password" required aria-label="Password">
+            <button type="submit" aria-label="Register">Register</button>
+        </form>
+        <p><a href="/login">Already have an account? Login</a></p>
+    </main>
 </body>
 </html>

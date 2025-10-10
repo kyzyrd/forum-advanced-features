@@ -12,7 +12,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// CSRF Protection
+// Constants and Types
 //--------------------------------------------------------------------------------------|
 
 // CSRFTokenLength is the length of the CSRF token in bytes.
@@ -41,8 +41,7 @@ func NewCSRFStore() *CSRFStore {
 }
 
 //--------------------------------------------------------------------------------------|
-// GenerateCSRF generates a new CSRF token, stores it with an expiration time,
-// and returns it.
+// GenerateCSRF creates a new CSRF token, stores it, and returns it.
 //--------------------------------------------------------------------------------------|
 
 func (s *CSRFStore) GenerateCSRF() (string, error) {
@@ -63,8 +62,7 @@ func (s *CSRFStore) GenerateCSRF() (string, error) {
 }
 
 //--------------------------------------------------------------------------------------|
-// ValidateCSRF checks if the provided token is valid and not expired,
-// removing it upon validation.
+// ValidateCSRF checks if the provided CSRF token is valid and not expired.
 //--------------------------------------------------------------------------------------|
 
 func (s *CSRFStore) ValidateCSRF(token string) bool {
@@ -86,7 +84,7 @@ func (s *CSRFStore) ValidateCSRF(token string) bool {
 }
 
 //--------------------------------------------------------------------------------------|
-// Cleanup removes expired CSRF tokens from the store.
+// Cleanup removes expired CSRF tokens from the store periodically.
 //--------------------------------------------------------------------------------------|
 
 func (s *CSRFStore) Cleanup(interval time.Duration, stop <-chan struct{}) {
@@ -113,7 +111,7 @@ func (s *CSRFStore) Cleanup(interval time.Duration, stop <-chan struct{}) {
 }
 
 //--------------------------------------------------------------------------------------|
-// CSRFMiddleware applies CSRF protection for POST requests.
+// CSRFMddlwr is the HTTP middleware that validates CSRF tokens for POST requests.
 //--------------------------------------------------------------------------------------|
 
 func CSRFMddlwr(next http.HandlerFunc, store *CSRFStore) http.HandlerFunc {

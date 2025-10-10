@@ -16,7 +16,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// CreateCommentHandler handles the creation of a new comment on a post.
+// CreateCommentHndlr handles creating new comments on posts.
 //--------------------------------------------------------------------------------------|
 
 func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {

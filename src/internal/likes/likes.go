@@ -14,7 +14,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// ToggleLikeHandler handles liking or disliking a post or comment.
+// ToggleLikeHndlr handles toggling likes and dislikes for posts and comments.
 //--------------------------------------------------------------------------------------|
 
 func ToggleLikeHndlr(db *sql.DB, sessions auth.SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {

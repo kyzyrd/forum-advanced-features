@@ -18,7 +18,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Handlers for managing posts and comments in the forum application.
+// Constants and Types
 //--------------------------------------------------------------------------------------|
 
 // PostView represents a post with user info, categories, and like/dislike counts.
@@ -39,7 +39,7 @@ type CommentView struct {
 }
 
 //--------------------------------------------------------------------------------------|
-// CreatePostHandler handles new post creation.
+// CreatePostHndlr handles the creation of new posts.
 //--------------------------------------------------------------------------------------|
 
 func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
@@ -173,7 +173,10 @@ func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 	}
 }
 
-// GetPostsHndlr retrieves and displays posts with filters.
+//--------------------------------------------------------------------------------------|
+// GetPostsHndlr retrieves and displays a list of posts with pagination and filtering.
+//--------------------------------------------------------------------------------------|
+
 func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Only allow GET requests.
@@ -293,7 +296,10 @@ func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRF
 	}
 }
 
-// GetPostByIDHndlr retrieves a single post with categories and comments.
+//--------------------------------------------------------------------------------------|
+// GetPostByIDHndlr retrieves and displays a single post by ID with its comments.
+//--------------------------------------------------------------------------------------|
+
 func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Only allow GET requests.

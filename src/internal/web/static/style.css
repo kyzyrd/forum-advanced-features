@@ -1,43 +1,53 @@
-/* ===================== */
-/* General Styles        */
-/* ===================== */
+/* ==================== */
+/* General Reset        */
+/* ==================== */
 * {
   margin: 0;
   padding: 0;
-  box-sizing: border-box;
+  box-sizing: border-box; 
 }
 
+/* ==================== */
+/* Body and Layout      */
+/* ==================== */
 body {
   font-family: "Verdana", "Geneva", "Lucida", sans-serif;
-  font-size: 11px;           
-  line-height: 1.3;          
+  font-size: 14px; 
+  line-height: 1.5; 
   color: #eee;
   background: #0d0d0d; 
-  max-width: 100%;           
   margin: 0 auto;
   padding: 0.5rem 1rem;
 }
 
+/* ==================== */
+/* Header and Navigation */
+/* ==================== */
 header {
   background: #1a1a1a;
   color: #eee;
   padding: 1rem;
   border-radius: 8px;
   border: 2px solid #1a1a1a;
+  position: sticky;
+  top: 0; 
+  z-index: 1000;
+  max-width: min(100%, 1200px); 
+  margin: 0 auto;
 }
 
 header h1 {
   margin: 0;
-  font-size: 14px;           
+  font-size: 16px;
   margin-bottom: 0.5rem;
-  color: #fe9d3d;
+  color: #fe9d3d; 
   text-shadow: 0 0 8px #fe9d3d;
   font-weight: normal;
 }
 
 nav {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.75rem;
   margin-bottom: 0.5rem;
   text-align: center;
 }
@@ -46,9 +56,9 @@ nav a {
   background: none;
   border: none;
   color: #ecf0f1;
-  padding: 0;
+  padding: 0.5rem;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: normal;
   text-decoration: none;
   transition: color 0.2s;
@@ -56,11 +66,14 @@ nav a {
 
 nav a:hover {
   color: #fe9d3d;
-  text-shadow: 0 0 8px #fe9d3d;
+  text-shadow: 0 0 8px #fe9d3d; /* Hover effect for navigation links */
 }
 
+/* ==================== */
+/* Main Content         */
+/* ==================== */
 main {
-  max-width: 600px;
+  max-width: min(100%, 1200px); /* Matches header width, centered */
   margin: 2rem auto;
   padding: 1.5rem;
   background: #121212;
@@ -69,30 +82,32 @@ main {
   border: 2px solid #1a1a1a;
 }
 
+/* ==================== */
+/* Typography           */
+/* ==================== */
 h2 {
   margin-top: 0;
-  font-size: 14px;
-  margin-bottom: 0.5rem;
+  font-size: 16px;
+  margin-bottom: 0.75rem;
   font-weight: bold;
   color: #fe9d3d;
 }
 
-.post, .comment {
-  background: none;
-  padding: 0;
-  border: none;
-  box-shadow: none;
-  margin: 1em 0;
-  padding: 1em;
-  border: 1px solid #333;
-  border-radius: 4px;
-  background: #0d0d0d;
+h3 {
+  font-size: 14px;
+  margin-bottom: 0.5rem;
+  color: #fe9d3d;
 }
 
-.post h3 {
-  font-size: 11px;
-  margin-bottom: 0;
-  color: #fe9d3d;
+/* ==================== */
+/* Posts and Comments   */
+/* ==================== */
+.post, .comment {
+  background: #0d0d0d;
+  padding: 1.5em;
+  border: 1px solid #333;
+  border-radius: 4px;
+  margin: 1.5em 0;
 }
 
 .post a {
@@ -105,157 +120,170 @@ h2 {
   text-decoration: underline;
 }
 
-.post p {
-  font-size: 10px;
-  color: #828282;   
-  margin-bottom: 2px;
+.post p, .comment p {
+  font-size: 14px;
+  color: #bbb; 
+  margin-bottom: 4px;
+  word-wrap: break-word; 
 }
 
 .comment {
-  margin-top: 0.25rem;
-  border-left: 2px solid #333;   
-  padding-left: 5px;
+  margin-top: 0.5rem;
+  border-left: 2px solid #333;
+  padding-left: 8px;
 }
 
-.comment p {
-  font-size: 10px;
-  margin-bottom: 2px;
-}
-
-.comment-toggle {
-  background: none;
-  border: none;
-  color: #828282;
-  cursor: pointer;
-  font-size: 10px;
-  margin: 2px 0;
-  padding: 0;
-  text-decoration: underline;
-}
-
+/* ==================== */
+/* Forms and Inputs     */
+/* ==================== */
 form {
-  margin: 1em 0;
+  margin: 1.5em 0;
   background: #121212;
-  padding: 10px;
+  padding: 12px;
   border-radius: 4px;
   border: 2px solid #1a1a1a;
+  max-width: min(100%, 1200px); 
 }
 
 label {
   display: block;
-  margin: 0.5em 0;
+  margin: 0.75em 0;
   font-weight: bold;
   color: #fe9d3d;
 }
 
 input, textarea, select {
   width: 100%;
-  max-width: 500px;
-  padding: 6px 8px;
-  margin: 0.3rem 0 1em;
+  max-width: min(100%, 1200px); 
+  padding: 8px 10px;
+  margin: 0.5rem 0 1.2em;
   border: 1px solid #333;
   border-radius: 4px;
   background: #121212;
   color: #eee;
 }
 
+input:focus, textarea:focus, select:focus {
+  outline: 2px solid #fe9d3d; 
+}
+
 textarea {
-  height: 100px;
+  height: 120px;
   resize: vertical;
 }
 
+/* ==================== */
+/* Comment Form         */
+/* ==================== */
+form.comment-form {
+  max-width: min(100%, 1200px); 
+  margin: 1.5em 0;
+  padding: 12px;
+  background: #121212;
+  border-radius: 4px;
+  border: 2px solid #1a1a1a;
+}
+
+form.comment-form textarea {
+  max-width: 100%; 
+}
+
+/* ==================== */
+/* Fieldset for Categories */
+/* ==================== */
+fieldset {
+  max-width: min(100%, 1200px); 
+  margin: 0.75em 0;
+  padding: 10px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #121212;
+}
+
+legend {
+  color: #fe9d3d;
+  font-size: 14px;
+  font-weight: bold;
+  padding: 0 5px;
+}
+
+fieldset label {
+  display: inline-flex;
+  align-items: center;
+  margin: 0.5em 0;
+  font-weight: normal;
+}
+
+fieldset input[type="checkbox"] {
+  margin-right: 8px;
+}
+
+fieldset br {
+  display: none; 
+}
+
+/* ==================== */
+/* Like/Dislike Buttons */
+/* ==================== */
+form.like-dislike {
+  display: inline-block;
+  margin: 0 0.5rem 0.5rem 0;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+form.like-dislike button {
+  padding: 0.5rem 1rem;
+  font-size: 12px;
+  margin: 0;
+}
+
+/* ==================== */
+/* Buttons              */
+/* ==================== */
 button {
   background: #fe9d3d;
   color: #0d0d0d;
   border: none;
-  padding: 0.7rem 1.2rem;
+  padding: 0.8rem 1.5rem;
   border-radius: 4px;
   cursor: pointer;
-  font-size: 1rem;
+  font-size: 14px;
   transition: background 0.2s;
 }
 
 button:hover {
-  background: #e68a00;
+  background: #e68a00; 
 }
 
+/* ==================== */
+/* Error Messages       */
+/* ==================== */
 .error {
   background: #e74c3c;
   color: #fff;
-  padding: 0.8rem 1rem;
-  margin-bottom: 1rem;
+  padding: 1rem;
+  margin-bottom: 1.2rem;
   border-radius: 4px;
   font-weight: bold;
   border: 2px solid #1a1a1a;
 }
 
-/* ===================== */
-/* Live Updates Panel    */
-/* ===================== */
-#live-updates {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  width: 300px;               
-  max-height: 80vh;           
-  overflow-y: auto;
-  padding: 0.75rem;           
-  background: #121212;      
-  border: 1px solid #333;
-  border-radius: 4px;          
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-  font-size: 12px;             
-  z-index: 9999;
-}
-
-#live-updates h2 {
-  font-size: 14px;
-  margin-bottom: 0.5rem;
-  font-weight: bold;
-  color: #fe9d3d;
-}
-
-#updates-list {
-  list-style: none;
-  padding-left: 0;
-  margin: 0;
-}
-
-#updates-list li {
-  font-size: 12px;
-  margin-bottom: 6px;
-  line-height: 1.4;
-  padding: 4px;
-  border-bottom: 1px solid #333;
-}
-
-#updates-list li .update-type {
-  font-weight: bold;
-  color: #fe9d3d;   
-}
-
-#updates-list li .update-user {
-  font-style: italic;
-  color: #e74c3c;   
-  margin-right: 4px;
-}
-
-#updates-list li .update-text {
-  color: #eee;      
-}
-
-/* Spinner */
+/* ==================== */
+/* Spinner Animation    */
+/* ==================== */
 .spinner-container {
   text-align: center;
-  margin: 0.5rem 0;
+  margin: 0.75rem 0;
 }
 
 .spinner {
   border: 2px solid #f3f3f3;
   border-top: 2px solid #fe9d3d;
   border-radius: 50%;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   animation: spin 1s linear infinite;
   margin: auto;
 }
@@ -265,33 +293,33 @@ button:hover {
   100% { transform: rotate(360deg); }
 }
 
-/* ===================== */
-/* Responsive Design     */
-/* ===================== */
+/* ==================== */
+/* Responsive Design    */
+/* ==================== */
 @media (max-width: 600px) {
-  #live-updates {
-    width: 90vw;
-    right: 5%;
-    top: auto;
-    bottom: 1rem;
-  }
-
   body {
     padding: 0.25rem 0.5rem;
   }
-
-  nav {
-    flex-direction: column;
-    gap: 0.25rem;
+  header {
+    max-width: 100%;
+    margin: 0 0.5rem;
   }
-
   main {
-    margin: 1rem auto;
+    max-width: 100%;
+    margin: 1rem 0.5rem;
     padding: 1rem;
   }
-
-  input, select {
-    flex: 1 1 100%;
+  input, textarea, select {
     min-width: 100%;
+    max-width: 100%;
+  }
+  fieldset {
+    max-width: 100%;
+  }
+  form.comment-form {
+    max-width: 100%; 
+  }
+  form.like-dislike {
+    margin: 0 0.25rem 0.5rem 0;
   }
 }

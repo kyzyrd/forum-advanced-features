@@ -7,16 +7,27 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <h1>Create Category</h1>
-    {{if .Error}}
-        <p class="error">{{.Error}}</p>
-    {{end}}
-    <form method="POST" action="/categories/create">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <label for="name">Category Name:</label>
-        <input type="text" name="name" id="name" required>
-        <button type="submit">Create Category</button>
-    </form>
-    <p><a href="/categories">Back to Categories</a></p>
+    <header>
+        <h1>FORUM</h1>
+        <nav>
+            <a href="/posts">Posts</a>
+            <a href="/posts/create">Create Post</a>
+            <a href="/categories">Categories</a>
+            <a href="/logout">Logout</a>
+        </nav>
+    </header>
+    <main>
+        <h2>Create Category</h2>
+        {{if .Error}}
+            <p class="error">{{.Error}}</p>
+        {{end}}
+        <form method="POST" action="/categories/create">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <label for="name">Category Name:</label>
+            <input type="text" name="name" id="name" required aria-label="Category name">
+            <button type="submit" aria-label="Create category">Create Category</button>
+        </form>
+        <p><a href="/categories">Back to Categories</a></p>
+    </main>
 </body>
 </html>

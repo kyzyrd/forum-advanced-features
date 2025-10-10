@@ -15,7 +15,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Repository defines user-related operations.
+// Types and Constants
 //--------------------------------------------------------------------------------------|
 
 type Repository interface {
@@ -33,7 +33,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 }
 
 //--------------------------------------------------------------------------------------|
-// Register registers a new user.
+// Register creates a new user in the database.
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {

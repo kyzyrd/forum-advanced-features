@@ -15,29 +15,37 @@
             <a href="/categories">Categories</a>
             <a href="/logout">Logout</a>
         </nav>
+        <form method="GET" action="/posts/search">
+            <input type="text" name="query" placeholder="Search posts..." aria-label="Search posts">
+            <button type="submit">Search</button>
+        </form>
     </header>
     <main>
         <h2>Posts</h2>
+        <div class="sort-options">
+            <button onclick="sortPosts('recent')">Sort by Recent</button>
+            <button onclick="sortPosts('likes')">Sort by Likes</button>
+        </div>
         {{range .Posts}}
             <div class="post">
-                <h2><a href="/posts/{{.ID}}">{{.Title}}</a></h2>
-                <p>By {{.Username}} on {{.CreatedAt.Format "2006-01-02 15:04"}}</p>
+                <h3><a href="/posts/{{.ID}}" aria-label="Post: {{.Title}}">{{.Title}}</a></h3>
+                <p>By <a href="/profile/{{.Username}}">{{.Username}}</a> on {{.CreatedAt.Format "2006-01-02 15:04"}}</p>
                 <p>{{.Body}}</p>
                 <p>Categories: {{range .Categories}}{{.Name}}, {{else}}None{{end}}</p>
                 <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
-                <form method="POST" action="/likes">
+                <form method="POST" action="/likes" class="like-dislike">
                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                     <input type="hidden" name="target_id" value="{{.ID}}">
                     <input type="hidden" name="target_type" value="post">
                     <input type="hidden" name="value" value="1">
-                    <button type="submit">👍 Like</button>
+                    <button type="submit" aria-label="Like post">👍 Like</button>
                 </form>
-                <form method="POST" action="/likes">
+                <form method="POST" action="/likes" class="like-dislike">
                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                     <input type="hidden" name="target_id" value="{{.ID}}">
                     <input type="hidden" name="target_type" value="post">
                     <input type="hidden" name="value" value="-1">
-                    <button type="submit">👎 Dislike</button>
+                    <button type="submit" aria-label="Dislike post">👎 Dislike</button>
                 </form>
             </div>
         {{else}}

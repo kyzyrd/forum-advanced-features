@@ -12,7 +12,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// HTTPError represents an HTTP error with a status code and message.
+// Types and Constants
 //--------------------------------------------------------------------------------------|
 
 type HTTPError struct {
@@ -21,8 +21,8 @@ type HTTPError struct {
 }
 
 //--------------------------------------------------------------------------------------|
-// PageHandler is a function type that handles HTTP requests and returns the name of
-// the template to render, the data to pass to the template, and an error if any occurred.
+// PageHandler defines a function type for handling HTTP requests and returning
+// template name, data, and error.
 //--------------------------------------------------------------------------------------|
 
 type PageHandler func(w http.ResponseWriter, r *http.Request) (string, any, error)
@@ -34,8 +34,8 @@ type PageHandler func(w http.ResponseWriter, r *http.Request) (string, any, erro
 func (e HTTPError) Error() string { return e.Message }
 
 //--------------------------------------------------------------------------------------|
-// WithHTML is middleware that wraps a PageHandler to handle HTML responses,
-// including error handling and logging.
+// WithHTML is a middleware that wraps a PageHandler to provide HTML rendering with
+// logging and error handling.
 //--------------------------------------------------------------------------------------|
 
 func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
@@ -77,7 +77,7 @@ func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
-// ClientIP extracts the client's IP address from the request, considering possible proxies.
+// ClientIP extracts the client's IP address from the HTTP request, considering proxies.
 //--------------------------------------------------------------------------------------|
 
 func ClientIP(r *http.Request) string {
@@ -96,7 +96,7 @@ func ClientIP(r *http.Request) string {
 }
 
 //--------------------------------------------------------------------------------------|
-// generateRequestID creates a unique request ID for logging.
+// generateRequestID creates a unique request ID for tracking purposes.
 //--------------------------------------------------------------------------------------|
 
 func generateRequestID() string {

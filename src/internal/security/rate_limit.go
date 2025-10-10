@@ -10,7 +10,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// RateLimiter tracks request counts for IPs.
+// Constants and Types
 //--------------------------------------------------------------------------------------|
 
 type RateLimiter struct {
@@ -22,7 +22,7 @@ type RateLimiter struct {
 }
 
 //--------------------------------------------------------------------------------------|
-// NewRateLimiter creates a new RateLimiter.
+// NewRateLimiter initializes and returns a new RateLimiter.
 //--------------------------------------------------------------------------------------|
 
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
@@ -35,7 +35,7 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 }
 
 //--------------------------------------------------------------------------------------|
-// Allow checks if a request is allowed for the given IP.
+// Allow checks if a request from the given IP is allowed.
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Allow(ip string) bool {
@@ -60,7 +60,7 @@ func (rl *RateLimiter) Allow(ip string) bool {
 }
 
 //--------------------------------------------------------------------------------------|
-// Cleanup removes expired rate limit entries.
+// Cleanup removes old entries from the rate limiter.
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
@@ -84,7 +84,7 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
 }
 
 //--------------------------------------------------------------------------------------|
-// RateLimitMiddleware applies rate limiting to HTTP requests.
+// RtLmtMddlwr is the HTTP middleware that applies rate limiting.
 //--------------------------------------------------------------------------------------|
 
 func RtLmtMddlwr(next http.Handler, rl *RateLimiter) http.HandlerFunc {
