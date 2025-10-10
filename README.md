@@ -135,7 +135,7 @@ erDiagram
 ### Installation
 1. Clone the repository:
    ```bash
-   git clone <repository-url>
+   git clone https://01.tomorrow-school.ai/git/dkyzyr/forum.git
    cd src
    ```
 2. Install dependencies:
@@ -143,18 +143,12 @@ erDiagram
    go mod tidy
    ```
 3. Set up the database:
-   - Ensure `schema.sql` is in `internal/db/`.
    - The application creates `src.db` in the project root by default.
-4. (Optional) Configure environment variables:
-   ```bash
-   export DB_PATH=/path/to/database.db
-   export TEMPLATE_DIR=/path/to/templates
-   ```
-5. Run the application:
+4. Run the application:
    ```bash
    go run ./cmd/server/main.go
    ```
-6. Access the application at `http://localhost:8080` (use HTTPS in production).
+5. Access the application at `http://localhost:8080` (use HTTPS in production).
 
 ## Usage
 - **Register**: `/register` to create a new account.
@@ -173,7 +167,7 @@ erDiagram
 
 ## Dependencies
 - `github.com/mattn/go-sqlite3`: SQLite driver
-- (Assumed) `github.com/microcosm-cc/bluemonday`: Input sanitization
+- `github.com/microcosm-cc/bluemonday`: Input sanitization
 - Standard library: `net/http`, `html/template`, etc.
 
 ## Notes
@@ -181,9 +175,3 @@ erDiagram
 - The `create_post.html` template dynamically populates categories from the database.
 - Static assets are served from `./static/style.css`.
 - Logs are written to stderr for database, CSRF, and session errors.
-
-## Future Improvements
-- Add category selection to `create_post.html` dynamically via API.
-- Implement pagination for posts and comments.
-- Add user profile pages.
-- Enhance error handling with custom error pages.

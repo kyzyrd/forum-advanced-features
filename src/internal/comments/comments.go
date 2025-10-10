@@ -53,6 +53,9 @@ func CreateCommentHandler(db *sql.DB, tmpl *template.Template, csrfStore *securi
 		if postID == "" || content == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Post ID and comment content required"}
 		}
+		if len([]rune(content)) > 60 {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Comment too long (max 60 chars)"}
+		}
 
 		// Convert postID to integer
 		postIDInt, err := strconv.Atoi(postID)

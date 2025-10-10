@@ -57,6 +57,7 @@ func CreatePostHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.
 			// Load categories for selection in the form.
 			var categories []models.Category
 			for rows.Next() {
+				// Scan each category into a Category struct.
 				var c models.Category
 				if err := rows.Scan(&c.ID, &c.Name); err != nil {
 					log.Printf("Failed to scan category: %v", err)
@@ -71,6 +72,7 @@ func CreatePostHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.
 
 			// Generate a CSRF token for the form.
 			token, err := csrfStore.GenerateCSRF()
+			// Handle errors in token generation.
 			if err != nil {
 				log.Printf("Failed to generate CSRF token: %v", err)
 				return "create_post.html", map[string]any{"Error": "Failed to generate CSRF token"}, nil
@@ -110,6 +112,12 @@ func CreatePostHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.
 
 		if title == "" || body == "" {
 			return "create_post.html", map[string]any{"Error": "Title and body required"}, nil
+		}
+		if len([]rune(title)) > 20 {
+			return "create_post.html", map[string]any{"Error": "Title too long (max 20 chars)"}, nil
+		}
+		if len([]rune(body)) > 120 {
+			return "create_post.html", map[string]any{"Error": "Body too long (max 120 chars)"}, nil
 		}
 
 		// Validate category IDs.
@@ -202,7 +210,7 @@ func GetPostsHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 		`
 
 		// Apply filters based on query parameters.
-		var args []interface{}
+		var args []any
 		var conditions []string
 
 		// Filter by category ID.
@@ -240,6 +248,7 @@ func GetPostsHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 		// Parse the results.
 		var posts []PostView
 		for rows.Next() {
+			// Scan each post into a PostView struct.
 			var p PostView
 			var catIDs, catNames sql.NullString
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt,

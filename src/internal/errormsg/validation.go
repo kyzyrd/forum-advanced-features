@@ -37,9 +37,9 @@ var (
 //--------------------------------------------------------------------------------------|
 
 const (
-	MinUsernameLen = 3
-	MaxUsernameLen = 16
-	MinPasswordLen = 8
+	MinUsrnmLen  = 3
+	MaxUsrnmLen  = 16
+	MinPsswrdLen = 8
 )
 
 //--------------------------------------------------------------------------------------|
@@ -47,14 +47,17 @@ const (
 //--------------------------------------------------------------------------------------|
 
 var (
-	emailRegex    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+	emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	usrnmRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
 )
 
 // ValidateEmail checks email format.
 func ValidateEmail(email string) error {
 	if email == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "email is required"}
+	}
+	if len([]rune(email)) > 254 {
+		return HTTPError{Code: http.StatusBadRequest, Message: "email too long (max 254 chars)"}
 	}
 	if !emailRegex.MatchString(email) {
 		return HTTPError{Code: http.StatusBadRequest, Message: "invalid email format"}
@@ -63,25 +66,25 @@ func ValidateEmail(email string) error {
 }
 
 // ValidateUsername checks username length and format.
-func ValidateUsername(username string) error {
-	if username == "" {
+func ValidateUsername(usrnm string) error {
+	if usrnm == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username is required"}
 	}
-	if len([]rune(username)) < MinUsernameLen || len([]rune(username)) > MaxUsernameLen {
+	if len([]rune(usrnm)) < MinUsrnmLen || len([]rune(usrnm)) > MaxUsrnmLen {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-16 characters"}
 	}
-	if !usernameRegex.MatchString(username) {
+	if !usrnmRegex.MatchString(usrnm) {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username must be alphanumeric"}
 	}
 	return nil
 }
 
 // ValidatePassword checks password length.
-func ValidatePassword(password string) error {
-	if password == "" {
+func ValidatePassword(psswrd string) error {
+	if psswrd == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "password is required"}
 	}
-	if len([]rune(password)) < MinPasswordLen {
+	if len([]rune(psswrd)) < MinPsswrdLen {
 		return HTTPError{Code: http.StatusBadRequest, Message: "password must be 8+ characters"}
 	}
 	return nil
