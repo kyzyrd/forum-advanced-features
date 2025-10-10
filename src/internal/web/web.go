@@ -2,13 +2,12 @@ package web
 
 import (
 	"fmt"
+	"html"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"text/template"
-
-	"github.com/microcosm-cc/bluemonday"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -16,8 +15,8 @@ import (
 // It uses the "text/template" package for templating and "bluemonday" for sanitization.
 //--------------------------------------------------------------------------------------|
 
-// templates holds the parsed HTML templates.
-var templates *template.Template
+// tmplts holds the parsed HTML tmplts.
+var tmplts *template.Template
 
 //--------------------------------------------------------------------------------------|
 // Initialization: Load templates from the specified directory or default location.
@@ -25,14 +24,14 @@ var templates *template.Template
 
 func init() {
 	// Determine the template directory from the environment variable or use the default path.
-	templateDir := os.Getenv("TEMPLATE_DIR")
-	if templateDir == "" {
-		templateDir = "./internal/web/templates"
+	tmpltDir := os.Getenv("TEMPLATE_DIR")
+	if tmpltDir == "" {
+		tmpltDir = "./internal/web/templates"
 	}
 
 	// Parse all HTML templates in the specified directory.
 	var err error
-	templates, err = template.ParseGlob(filepath.Join(templateDir, "*.html"))
+	tmplts, err = template.ParseGlob(filepath.Join(tmpltDir, "*.html"))
 	if err != nil {
 		log.Fatalf("Failed to load templates: %v", err)
 	}
@@ -43,8 +42,7 @@ func init() {
 //--------------------------------------------------------------------------------------|
 
 func Sanitize(input string) string {
-	p := bluemonday.UGCPolicy()
-	return p.Sanitize(input)
+	return html.EscapeString(input)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -52,9 +50,9 @@ func Sanitize(input string) string {
 // embedding it in the base layout.
 //--------------------------------------------------------------------------------------|
 
-func RenderTemplate(w http.ResponseWriter, name string, data any) {
+func RndrTmplt(w http.ResponseWriter, name string, data any) {
 	// Execute the specified template within the base layout.
-	err := templates.ExecuteTemplate(w, name, data)
+	err := tmplts.ExecuteTemplate(w, name, data)
 	if err != nil {
 		log.Printf("Template rendering failed for %s: %v", name, err)
 		http.Error(w, fmt.Sprintf("Template rendering error: %v", err), http.StatusInternalServerError)

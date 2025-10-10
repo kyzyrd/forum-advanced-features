@@ -26,10 +26,10 @@ type SessionService interface {
 }
 
 //--------------------------------------------------------------------------------------|
-// RegisterHandler handles user registration.
+// RegisterHndlr handles user registration.
 //--------------------------------------------------------------------------------------|
 
-func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.HandlerFunc {
+func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Handle GET and POST methods
 		switch r.Method {
@@ -43,7 +43,7 @@ func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.Handle
 				return
 			}
 			// Render registration template with CSRF token
-			web.RenderTemplate(w, "register.html", map[string]any{"CSRFToken": token})
+			web.RndrTmplt(w, "register.html", map[string]any{"CSRFToken": token})
 			return
 		case http.MethodPost:
 			// Parse form data
@@ -52,7 +52,7 @@ func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.Handle
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render registration template with error message and CSRF token
-				web.RenderTemplate(w, "register.html", map[string]any{
+				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Invalid form data",
 					"CSRFToken": token,
 				})
@@ -65,7 +65,7 @@ func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.Handle
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render registration template with error message and CSRF token
-				web.RenderTemplate(w, "register.html", map[string]any{
+				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "CSRF token missing",
 					"CSRFToken": token,
 				})
@@ -76,7 +76,7 @@ func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.Handle
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render registration template with error message and CSRF token
-				web.RenderTemplate(w, "register.html", map[string]any{
+				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Invalid or expired CSRF token",
 					"CSRFToken": token,
 				})
@@ -90,7 +90,7 @@ func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.Handle
 
 			if email == "" || username == "" || password == "" {
 				token, _ := csrfStore.GenerateCSRF()
-				web.RenderTemplate(w, "register.html", map[string]any{
+				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Email, username, and password required",
 					"CSRFToken": token,
 				})
@@ -122,7 +122,7 @@ func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.Handle
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render registration template with error message and CSRF token
-				web.RenderTemplate(w, "register.html", map[string]any{
+				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     errorMsg,
 					"CSRFToken": token,
 				})
@@ -139,10 +139,10 @@ func RegisterHandler(repo Repository, csrfStore *security.CSRFStore) http.Handle
 }
 
 //--------------------------------------------------------------------------------------|
-// LoginHandler handles user login.
+// LoginHndlr handles user login.
 //--------------------------------------------------------------------------------------|
 
-func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
+func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Handle GET and POST methods
 		switch r.Method {
@@ -156,7 +156,7 @@ func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.
 				return
 			}
 			// Render login template with CSRF token
-			web.RenderTemplate(w, "login.html", map[string]any{"CSRFToken": token})
+			web.RndrTmplt(w, "login.html", map[string]any{"CSRFToken": token})
 			return
 		case http.MethodPost:
 			if err := r.ParseForm(); err != nil {
@@ -164,7 +164,7 @@ func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render login template with error message and CSRF token
-				web.RenderTemplate(w, "login.html", map[string]any{
+				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Invalid form data",
 					"CSRFToken": token,
 				})
@@ -177,7 +177,7 @@ func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render login template with error message and CSRF token
-				web.RenderTemplate(w, "login.html", map[string]any{
+				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "CSRF token missing",
 					"CSRFToken": token,
 				})
@@ -187,7 +187,7 @@ func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render login template with error message and CSRF token
-				web.RenderTemplate(w, "login.html", map[string]any{
+				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Invalid or expired CSRF token",
 					"CSRFToken": token,
 				})
@@ -200,7 +200,7 @@ func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.
 
 			if email == "" || password == "" {
 				token, _ := csrfStore.GenerateCSRF()
-				web.RenderTemplate(w, "login.html", map[string]any{
+				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Email and password required",
 					"CSRFToken": token,
 				})
@@ -222,7 +222,7 @@ func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.
 				// Generate new CSRF token
 				token, _ := csrfStore.GenerateCSRF()
 				// Render login template with error message and CSRF token
-				web.RenderTemplate(w, "login.html", map[string]any{
+				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     errorMsg,
 					"CSRFToken": token,
 				})
@@ -257,10 +257,10 @@ func LoginHandler(repo Repository, sessions SessionService, csrfStore *security.
 }
 
 //--------------------------------------------------------------------------------------|
-// LogoutHandler handles user logout.
+// LogoutHndlr handles user logout.
 //--------------------------------------------------------------------------------------|
 
-func LogoutHandler(sessions SessionService) http.HandlerFunc {
+func LogoutHndlr(sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("session_id")
 		if err == nil && cookie.Value != "" {
@@ -283,10 +283,10 @@ func LogoutHandler(sessions SessionService) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
-// RequireAuthMiddleware ensures user is authenticated.
+// RqrAuthMddlwr ensures user is authenticated.
 //--------------------------------------------------------------------------------------|
 
-func RequireAuthMiddleware(next http.Handler, sessions SessionService) http.HandlerFunc {
+func RqrAuthMddlwre(next http.Handler, sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("session_id")
 		if err != nil || cookie.Value == "" {

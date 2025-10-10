@@ -17,10 +17,10 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// CreateCategoryHandler handles new category creation.
+// CreateCategoryHndlr handles new category creation.
 //--------------------------------------------------------------------------------------|
 
-func CreateCategoryHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func CreateCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Handle GET request
 		if r.Method == http.MethodGet {
@@ -84,10 +84,10 @@ func CreateCategoryHandler(db *sql.DB, tmpl *template.Template, csrfStore *secur
 }
 
 //--------------------------------------------------------------------------------------|
-// GetCategoriesHandler retrieves all categories.
+// GetCategoriesHndlr retrieves all categories.
 //--------------------------------------------------------------------------------------|
 
-func GetCategoriesHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetCategoriesHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
@@ -134,10 +134,10 @@ func GetCategoriesHandler(db *sql.DB, tmpl *template.Template, csrfStore *securi
 }
 
 //--------------------------------------------------------------------------------------|
-// GetPostsByCategoryHandler retrieves posts for a specific category.
+// GetPostsByCategoryHndlr retrieves posts for a specific category.
 //--------------------------------------------------------------------------------------|
 
-func GetPostsByCategoryHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetPostsByCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}

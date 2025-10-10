@@ -116,7 +116,7 @@ func (s *CSRFStore) Cleanup(interval time.Duration, stop <-chan struct{}) {
 // CSRFMiddleware applies CSRF protection for POST requests.
 //--------------------------------------------------------------------------------------|
 
-func CSRFMiddleware(next http.HandlerFunc, store *CSRFStore) http.HandlerFunc {
+func CSRFMddlwr(next http.HandlerFunc, store *CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only validate CSRF token for POST requests
 		if r.Method == http.MethodPost {

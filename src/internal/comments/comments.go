@@ -19,7 +19,7 @@ import (
 // CreateCommentHandler handles the creation of a new comment on a post.
 //--------------------------------------------------------------------------------------|
 
-func CreateCommentHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Only allow POST requests
 		if r.Method != http.MethodPost {
@@ -53,8 +53,8 @@ func CreateCommentHandler(db *sql.DB, tmpl *template.Template, csrfStore *securi
 		if postID == "" || content == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Post ID and comment content required"}
 		}
-		if len([]rune(content)) > 60 {
-			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Comment too long (max 60 chars)"}
+		if len([]rune(content)) > 1250 {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Comment too long (max 1250 chars)"}
 		}
 
 		// Convert postID to integer

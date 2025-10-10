@@ -87,7 +87,7 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
 // RateLimitMiddleware applies rate limiting to HTTP requests.
 //--------------------------------------------------------------------------------------|
 
-func RateLimitMiddleware(next http.Handler, rl *RateLimiter) http.HandlerFunc {
+func RtLmtMddlwr(next http.Handler, rl *RateLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := r.RemoteAddr
 		if !rl.Allow(ip) {

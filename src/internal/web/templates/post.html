@@ -17,14 +17,14 @@
         <input type="hidden" name="target_id" value="{{.Post.ID}}">
         <input type="hidden" name="target_type" value="post">
         <input type="hidden" name="value" value="1">
-        <button type="submit">Like</button>
+        <button type="submit">👍 Like</button>
     </form>
     <form method="POST" action="/likes">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="hidden" name="target_id" value="{{.Post.ID}}">
         <input type="hidden" name="target_type" value="post">
         <input type="hidden" name="value" value="-1">
-        <button type="submit">Dislike</button>
+        <button type="submit">👎 Dislike</button>
     </form>
     <h2>Comments</h2>
     <form method="POST" action="/comments/create">
@@ -44,14 +44,14 @@
                 <input type="hidden" name="target_id" value="{{.ID}}">
                 <input type="hidden" name="target_type" value="comment">
                 <input type="hidden" name="value" value="1">
-                <button type="submit">Like</button>
+                <button type="submit">👍 Like</button>
             </form>
             <form method="POST" action="/likes">
                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                 <input type="hidden" name="target_id" value="{{.ID}}">
                 <input type="hidden" name="target_type" value="comment">
                 <input type="hidden" name="value" value="-1">
-                <button type="submit">Dislike</button>
+                <button type="submit">👎 Dislike</button>
             </form>
         </div>
     {{else}}

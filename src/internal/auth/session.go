@@ -16,21 +16,21 @@ import (
 // Session management with caching and persistent storage
 //--------------------------------------------------------------------------------------|
 
-// SessionStorage defines session storage operations.
-type SessionStorage interface {
+// SessionStrg defines session storage operations.
+type SessionStrg interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
 }
 
-// DBSessionStorage implements SessionStorage with sql.DB.
-type DBSessionStorage struct {
+// DBSessionStrg implements SessionStorage with sql.DB.
+type DBSessionStrg struct {
 	db *sql.DB
 }
 
-// NewDBSessionStorage creates a new DBSessionStorage.
-func NewDBSessionStorage(db *sql.DB) *DBSessionStorage {
-	return &DBSessionStorage{db: db}
+// NewDBSessionStrg creates a new DBSessionStrg.
+func NewDBSessionStrg(db *sql.DB) *DBSessionStrg {
+	return &DBSessionStrg{db: db}
 }
 
 // NewSessionID generates a cryptographically secure session ID.
@@ -50,7 +50,7 @@ const SessionTTL = 24 * time.Hour
 // CreateSession creates a new session.
 //--------------------------------------------------------------------------------------|
 
-func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
+func (s *DBSessionStrg) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
 	id, err := NewSessionID()
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua
 // GetSession retrieves a session by ID.
 //--------------------------------------------------------------------------------------|
 
-func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
+func (s *DBSessionStrg) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at FROM sessions WHERE id = ?`,
@@ -95,7 +95,7 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 // DeleteSession deletes a session by ID.
 //--------------------------------------------------------------------------------------|
 
-func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
+func (s *DBSessionStrg) DeleteSession(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete session: %w", err)
@@ -107,9 +107,9 @@ func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 // SessionManager manages sessions with cache and storage.
 //--------------------------------------------------------------------------------------|
 
-type SessionManager struct {
+type SessionMngr struct {
 	cache   *lruCache
-	storage SessionStorage
+	storage SessionStrg
 	ttl     time.Duration
 }
 
@@ -183,8 +183,8 @@ func (c *lruCache) Delete(key string) {
 // NewSessionManager creates a new SessionManager.
 //--------------------------------------------------------------------------------------|
 
-func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManager {
-	return &SessionManager{
+func NewSessionMngr(storage SessionStrg, ttl time.Duration) *SessionMngr {
+	return &SessionMngr{
 		cache:   NewLRUCache(1000), // Configurable size
 		storage: storage,
 		ttl:     ttl,
@@ -195,7 +195,7 @@ func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManage
 // CreateSession creates a new session and stores it in both cache and storage.
 //--------------------------------------------------------------------------------------|
 
-func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
+func (sm *SessionMngr) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
 	s, err := sm.storage.CreateSession(ctx, userID, ip, ua)
 	if err != nil {
 		return nil, err
@@ -208,7 +208,7 @@ func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, ua 
 // GetSession retrieves a session from cache or storage.
 //--------------------------------------------------------------------------------------|
 
-func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Session, error) {
+func (sm *SessionMngr) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	if s, ok := sm.cache.Load(id); ok && s.ExpiresAt.After(time.Now()) {
 		return &s, nil
 	}
@@ -228,7 +228,7 @@ func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Se
 // DeleteSession removes a session from both cache and storage.
 //--------------------------------------------------------------------------------------|
 
-func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
+func (sm *SessionMngr) DeleteSession(ctx context.Context, id string) error {
 	sm.cache.Delete(id)
 	return sm.storage.DeleteSession(ctx, id)
 }
@@ -237,7 +237,7 @@ func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 // Cleanup periodically removes expired sessions from the cache.
 //--------------------------------------------------------------------------------------|
 
-func (sm *SessionManager) Cleanup(interval time.Duration, stop <-chan struct{}) {
+func (sm *SessionMngr) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	// Periodic cleanup of expired sessions in cache
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

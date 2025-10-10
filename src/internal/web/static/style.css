@@ -1,98 +1,297 @@
+/* ===================== */
+/* General Styles        */
+/* ===================== */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
 body {
-    font-family: sans-serif;
-    background: #f5f5f5;
-    margin: 0;
-    padding: 0;
+  font-family: "Verdana", "Geneva", "Lucida", sans-serif;
+  font-size: 11px;           
+  line-height: 1.3;          
+  color: #eee;
+  background: #0d0d0d; 
+  max-width: 100%;           
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
 }
 
 header {
-    background: #2c3e50;
-    color: #fff;
-    padding: 1rem;
+  background: #1a1a1a;
+  color: #eee;
+  padding: 1rem;
+  border-radius: 8px;
+  border: 2px solid #1a1a1a;
 }
 
 header h1 {
-    margin: 0;
-    font-size: 1.5rem;
+  margin: 0;
+  font-size: 14px;           
+  margin-bottom: 0.5rem;
+  color: #fe9d3d;
+  text-shadow: 0 0 8px #fe9d3d;
+  font-weight: normal;
 }
 
 nav {
-    margin-top: 0.5rem;
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  text-align: center;
 }
 
 nav a {
-    color: #ecf0f1;
-    margin-right: 1rem;
-    text-decoration: none;
+  background: none;
+  border: none;
+  color: #ecf0f1;
+  padding: 0;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: normal;
+  text-decoration: none;
+  transition: color 0.2s;
 }
 
 nav a:hover {
-    text-decoration: underline;
+  color: #fe9d3d;
+  text-shadow: 0 0 8px #fe9d3d;
 }
 
 main {
-    max-width: 600px;
-    margin: 2rem auto;
-    padding: 1.5rem;
-    background: #fff;
-    border-radius: 8px;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+  max-width: 600px;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  background: #121212;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.8);
+  border: 2px solid #1a1a1a;
 }
 
 h2 {
-    margin-top: 0;
+  margin-top: 0;
+  font-size: 14px;
+  margin-bottom: 0.5rem;
+  font-weight: bold;
+  color: #fe9d3d;
 }
 
 .post, .comment {
-    margin: 1em 0;
-    padding: 1em;
-    border: 1px solid #ccc;
-    border-radius: 4px;
+  background: none;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  margin: 1em 0;
+  padding: 1em;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #0d0d0d;
+}
+
+.post h3 {
+  font-size: 11px;
+  margin-bottom: 0;
+  color: #fe9d3d;
+}
+
+.post a {
+  color: #ecf0f1;
+  text-decoration: none;
+  font-weight: normal;
+}
+
+.post a:hover {
+  text-decoration: underline;
+}
+
+.post p {
+  font-size: 10px;
+  color: #828282;   
+  margin-bottom: 2px;
+}
+
+.comment {
+  margin-top: 0.25rem;
+  border-left: 2px solid #333;   
+  padding-left: 5px;
+}
+
+.comment p {
+  font-size: 10px;
+  margin-bottom: 2px;
+}
+
+.comment-toggle {
+  background: none;
+  border: none;
+  color: #828282;
+  cursor: pointer;
+  font-size: 10px;
+  margin: 2px 0;
+  padding: 0;
+  text-decoration: underline;
 }
 
 form {
-    margin: 1em 0;
+  margin: 1em 0;
+  background: #121212;
+  padding: 10px;
+  border-radius: 4px;
+  border: 2px solid #1a1a1a;
 }
 
 label {
-    display: block;
-    margin: 0.5em 0;
-    font-weight: bold;
+  display: block;
+  margin: 0.5em 0;
+  font-weight: bold;
+  color: #fe9d3d;
 }
 
 input, textarea, select {
-    width: 100%;
-    max-width: 500px;
-    padding: 0.5rem;
-    margin: 0.3rem 0 1em;
-    border: 1px solid #ccc;
-    border-radius: 4px;
+  width: 100%;
+  max-width: 500px;
+  padding: 6px 8px;
+  margin: 0.3rem 0 1em;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #121212;
+  color: #eee;
 }
 
 textarea {
-    height: 100px;
-    resize: vertical;
+  height: 100px;
+  resize: vertical;
 }
 
 button {
-    background: #3498db;
-    color: #fff;
-    border: none;
-    padding: 0.7rem 1.2rem;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 1rem;
+  background: #fe9d3d;
+  color: #0d0d0d;
+  border: none;
+  padding: 0.7rem 1.2rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background 0.2s;
 }
 
 button:hover {
-    background: #2980b9;
+  background: #e68a00;
 }
 
 .error {
-    background: #e74c3c;
-    color: #fff;
-    padding: 0.8rem 1rem;
-    margin-bottom: 1rem;
-    border-radius: 4px;
-    font-weight: bold;
+  background: #e74c3c;
+  color: #fff;
+  padding: 0.8rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 4px;
+  font-weight: bold;
+  border: 2px solid #1a1a1a;
+}
+
+/* ===================== */
+/* Live Updates Panel    */
+/* ===================== */
+#live-updates {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  width: 300px;               
+  max-height: 80vh;           
+  overflow-y: auto;
+  padding: 0.75rem;           
+  background: #121212;      
+  border: 1px solid #333;
+  border-radius: 4px;          
+  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  font-size: 12px;             
+  z-index: 9999;
+}
+
+#live-updates h2 {
+  font-size: 14px;
+  margin-bottom: 0.5rem;
+  font-weight: bold;
+  color: #fe9d3d;
+}
+
+#updates-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+
+#updates-list li {
+  font-size: 12px;
+  margin-bottom: 6px;
+  line-height: 1.4;
+  padding: 4px;
+  border-bottom: 1px solid #333;
+}
+
+#updates-list li .update-type {
+  font-weight: bold;
+  color: #fe9d3d;   
+}
+
+#updates-list li .update-user {
+  font-style: italic;
+  color: #e74c3c;   
+  margin-right: 4px;
+}
+
+#updates-list li .update-text {
+  color: #eee;      
+}
+
+/* Spinner */
+.spinner-container {
+  text-align: center;
+  margin: 0.5rem 0;
+}
+
+.spinner {
+  border: 2px solid #f3f3f3;
+  border-top: 2px solid #fe9d3d;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  animation: spin 1s linear infinite;
+  margin: auto;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* ===================== */
+/* Responsive Design     */
+/* ===================== */
+@media (max-width: 600px) {
+  #live-updates {
+    width: 90vw;
+    right: 5%;
+    top: auto;
+    bottom: 1rem;
+  }
+
+  body {
+    padding: 0.25rem 0.5rem;
+  }
+
+  nav {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  main {
+    margin: 1rem auto;
+    padding: 1rem;
+  }
+
+  input, select {
+    flex: 1 1 100%;
+    min-width: 100%;
+  }
 }

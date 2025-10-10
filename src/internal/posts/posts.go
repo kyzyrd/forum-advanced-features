@@ -42,7 +42,7 @@ type CommentView struct {
 // CreatePostHandler handles new post creation.
 //--------------------------------------------------------------------------------------|
 
-func CreatePostHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Show the post creation form on GET requests.
 		// Handle form submission on POST requests.
@@ -113,11 +113,11 @@ func CreatePostHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.
 		if title == "" || body == "" {
 			return "create_post.html", map[string]any{"Error": "Title and body required"}, nil
 		}
-		if len([]rune(title)) > 20 {
-			return "create_post.html", map[string]any{"Error": "Title too long (max 20 chars)"}, nil
+		if len([]rune(title)) > 200 {
+			return "create_post.html", map[string]any{"Error": "Title too long (max 200 chars)"}, nil
 		}
-		if len([]rune(body)) > 120 {
-			return "create_post.html", map[string]any{"Error": "Body too long (max 120 chars)"}, nil
+		if len([]rune(body)) > 3000 {
+			return "create_post.html", map[string]any{"Error": "Body too long (max 3000 chars)"}, nil
 		}
 
 		// Validate category IDs.
@@ -173,8 +173,8 @@ func CreatePostHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.
 	}
 }
 
-// GetPostsHandler retrieves and displays posts with filters.
-func GetPostsHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+// GetPostsHndlr retrieves and displays posts with filters.
+func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Only allow GET requests.
 		if r.Method != http.MethodGet {
@@ -293,8 +293,8 @@ func GetPostsHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 	}
 }
 
-// GetPostByIDHandler retrieves a single post with categories and comments.
-func GetPostByIDHandler(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+// GetPostByIDHndlr retrieves a single post with categories and comments.
+func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Only allow GET requests.
 		if r.Method != http.MethodGet {

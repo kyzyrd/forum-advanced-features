@@ -17,7 +17,7 @@ import (
 // ToggleLikeHandler handles liking or disliking a post or comment.
 //--------------------------------------------------------------------------------------|
 
-func ToggleLikeHandler(db *sql.DB, sessions auth.SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
+func ToggleLikeHndlr(db *sql.DB, sessions auth.SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only allow POST requests
 		if r.Method != http.MethodPost {
