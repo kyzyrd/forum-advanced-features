@@ -80,7 +80,7 @@ erDiagram
         int id PK
         int user_id FK
         int target_id
-        string target_type  "post" or "comment"
+        string target_type  
         int value           1 = like, -1 = dislike
     }
 

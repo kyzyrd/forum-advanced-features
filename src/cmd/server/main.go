@@ -27,15 +27,15 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const (
-	defaultDBPath            = "./src.db"
-	defaultPort              = 8080
-	defaultTemplateDir       = "internal/web/templates"
-	defaultStaticDir         = "internal/web/static"
+	dfltDBPath            = "internal/db/src.db"
+	dfltPort                 = 8080
+	dfltTmpltDir             = "internal/web/templates"
+	dfltSttcDir              = "internal/web/static"
 	sessionTTL               = 24 * time.Hour
 	cacheCleanupInterval     = time.Hour
-	rateLimitAttempts        = 10
-	rateLimitWindow          = 15 * time.Minute
-	rateLimitCleanupInterval = time.Hour
+	rtLmtAttempts        = 10
+	rtLmtWindow          = 15 * time.Minute
+	rtLmtCleanupInterval = time.Hour
 )
 
 //--------------------------------------------------------------------------------------|
@@ -57,7 +57,7 @@ func main() {
 	// Database setup
 	dbPath := os.Getenv("DB_PATH")
 	if dbPath == "" {
-		dbPath = defaultDBPath
+		dbPath = dfltDBPath
 	}
 
 	// Open database connection
@@ -78,14 +78,14 @@ func main() {
 	}
 
 	// Template setup
-	templateDir := os.Getenv("TEMPLATE_DIR")
-	if templateDir == "" {
-		templateDir = defaultTemplateDir
+	tmpltDir := os.Getenv("TEMPLATE_DIR")
+	if tmpltDir == "" {
+		tmpltDir = dfltTmpltDir
 	}
-	log.Printf("Loading templates from %s", templateDir)
-	tmpl, err := template.ParseGlob(templateDir + "/*.html")
+	log.Printf("Loading templates from %s", tmpltDir)
+	tmpl, err := template.ParseGlob(tmpltDir + "/*.html")
 	if err != nil {
-		log.Fatalf("Failed to parse templates from %s: %v", templateDir, err)
+		log.Fatalf("Failed to parse templates from %s: %v", tmpltDir, err)
 	}
 
 	// Initialize repositories and services
@@ -93,13 +93,13 @@ func main() {
 	sessionRepo := auth.NewDBSessionStorage(database)
 	sessionManager := auth.NewSessionManager(sessionRepo, sessionTTL)
 	csrfStore := security.NewCSRFStore()
-	rl := security.NewRateLimiter(rateLimitAttempts, rateLimitWindow)
+	rl := security.NewRateLimiter(rtLmtAttempts, rtLmtWindow)
 
 	// Start cleanup goroutines
 	stop := make(chan struct{})
 	go sessionManager.Cleanup(cacheCleanupInterval, stop)
 	go csrfStore.Cleanup(security.CSRFCleanupInterval, stop)
-	go rl.Cleanup(rateLimitCleanupInterval, stop)
+	go rl.Cleanup(rtLmtCleanupInterval, stop)
 	defer close(stop)
 
 	// Route setup
@@ -124,16 +124,16 @@ func main() {
 	mux.Handle("/likes", auth.RequireAuthMiddleware(likes.ToggleLikeHandler(database, sessionManager, csrfStore), sessionManager))
 
 	// Static file server
-	staticDir := os.Getenv("STATIC_DIR")
-	if staticDir == "" {
-		staticDir = defaultStaticDir
+	sttcDir := os.Getenv("STATIC_DIR")
+	if sttcDir == "" {
+		sttcDir = dfltSttcDir
 	}
-	log.Printf("Serving static files from %s", staticDir)
-	fs := http.FileServer(http.Dir(staticDir))
+	log.Printf("Serving static files from %s", sttcDir)
+	fs := http.FileServer(http.Dir(sttcDir))
 	mux.Handle("/static/", http.StripPrefix("/static/", fs))
 
 	// Start server
-	startServer(mux, defaultPort)
+	startServer(mux, dfltPort)
 }
 
 //--------------------------------------------------------------------------------------|

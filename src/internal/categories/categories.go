@@ -24,7 +24,9 @@ func CreateCategoryHandler(db *sql.DB, tmpl *template.Template, csrfStore *secur
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Handle GET request
 		if r.Method == http.MethodGet {
+			// Generate CSRF token for form
 			token, err := csrfStore.GenerateCSRF()
+			// Handle error
 			if err != nil {
 				log.Printf("Failed to generate CSRF token: %v", err)
 				return "category_create.html", map[string]any{"Error": "Failed to generate CSRF token"}, nil

@@ -238,9 +238,11 @@ func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) Cleanup(interval time.Duration, stop <-chan struct{}) {
+	// Periodic cleanup of expired sessions in cache
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	// Cleanup loop
 	for {
 		select {
 		case <-ticker.C:

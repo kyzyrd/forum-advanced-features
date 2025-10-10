@@ -75,6 +75,7 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		return nil, fmt.Errorf("failed to get user ID: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database error"})
 	}
 
+	// Return created user
 	return &models.User{
 		ID:           int(id),
 		Username:     username,
