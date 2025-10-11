@@ -4,7 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create Post</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/reset.css">
+    <link rel="stylesheet" href="/static/layout.css">
+    <link rel="stylesheet" href="/static/typography.css">
+    <link rel="stylesheet" href="/static/components.css">
+    <link rel="stylesheet" href="/static/forms.css">
 </head>
 <body>
     <header>
@@ -29,10 +33,20 @@
             <textarea name="body" id="body" required aria-label="Post body"></textarea>
             <fieldset>
                 <legend>Categories</legend>
-                {{range .Categories}}
-                    <label><input type="checkbox" name="category_ids" value="{{.ID}}"> {{.Name}}</label><br>
+                {{if gt (len .Categories) 4}}
+                    <div class="categories-grid">
+                        {{range .Categories}}
+                            <label><input type="checkbox" name="category_ids" value="{{.ID}}"> {{.Name}}</label>
+                        {{else}}
+                            <p>No categories available</p>
+                        {{end}}
+                    </div>
                 {{else}}
-                    <p>No categories available</p>
+                    {{range .Categories}}
+                        <label><input type="checkbox" name="category_ids" value="{{.ID}}"> {{.Name}}</label><br>
+                    {{else}}
+                        <p>No categories available</p>
+                    {{end}}
                 {{end}}
             </fieldset>
             <button type="submit" aria-label="Create post">Create Post</button>

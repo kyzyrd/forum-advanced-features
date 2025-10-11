@@ -1,0 +1,73 @@
+/* ==================== */
+/* Posts and Comments   */
+/* ==================== */
+.posts,
+.post,
+.comment {
+  background: #0d0d0d;
+  padding: 1.5em;
+  border: 1px solid #333;
+  border-radius: 4px;
+  margin: 1.5em 0;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.post a {
+  color: #ecf0f1;
+  text-decoration: none;
+}
+
+.post a:hover {
+  text-decoration: underline;
+}
+
+.post-body {
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.post p, .comment p {
+  font-size: 14px;
+  color: #ccc;
+  margin-bottom: 4px;
+}
+
+.comment {
+  margin-top: 0.5rem;
+  border-left: 2px solid #333;
+  padding-left: 8px;
+}
+
+.replies {
+  margin-left: 20px;
+  margin-top: 1rem;
+}
+
+.comment .replies .comment {
+  margin: 0.5rem 0;
+  border-left: 2px solid #555;
+}
+
+/* ==================== */
+/* Spinner Animation    */
+/* ==================== */
+.spinner-container {
+  text-align: center;
+  margin: 0.75rem 0;
+}
+
+.spinner {
+  border: 2px solid #f3f3f3;
+  border-top: 2px solid #fe9d3d;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  animation: spin 1s linear infinite;
+  margin: auto;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

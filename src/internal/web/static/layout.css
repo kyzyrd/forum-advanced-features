@@ -1,0 +1,76 @@
+/* ==================== */
+/* Body and Layout      */
+/* ==================== */
+body {
+  font-family: "Verdana", "Geneva", "Lucida", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #eee;
+  background: #0d0d0d;
+  padding: 0.5rem 1rem;
+}
+
+/* ==================== */
+/* Header and Navigation */
+/* ==================== */
+header {
+  background: #1a1a1a;
+  color: #eee;
+  padding: 1rem;
+  border-radius: 8px;
+  border: 2px solid #222;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+nav {
+  display: flex;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+nav a {
+  color: #ecf0f1;
+  padding: 0.5rem;
+  text-decoration: none;
+  font-size: 14px;
+  transition: color 0.2s;
+}
+
+nav a:hover {
+  color: #fe9d3d;
+  text-shadow: 0 0 8px #fe9d3d;
+}
+
+/* ==================== */
+/* Main Content         */
+/* ==================== */
+main {
+  width: 100%;
+  max-width: 1200px;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  background: #121212;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.8);
+  border: 2px solid #222;
+  scroll-margin-top: 1.5rem;
+}
+
+/* ==================== */
+/* Responsive Design    */
+/* ==================== */
+@media (max-width: 600px) {
+  body {
+    padding: 0.25rem 0.5rem;
+    font-size: 15px;
+  }
+  header, main {
+    max-width: 100%;
+    margin: 0.5rem;
+  }
+}

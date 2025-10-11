@@ -4,7 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Posts</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/reset.css">
+    <link rel="stylesheet" href="/static/layout.css">
+    <link rel="stylesheet" href="/static/typography.css">
+    <link rel="stylesheet" href="/static/components.css">
+    <link rel="stylesheet" href="/static/forms.css">
 </head>
 <body>
     <header>
@@ -22,10 +26,6 @@
     </header>
     <main>
         <h2>Posts</h2>
-        <div class="sort-options">
-            <button onclick="sortPosts('recent')">Sort by Recent</button>
-            <button onclick="sortPosts('likes')">Sort by Likes</button>
-        </div>
         {{range .Posts}}
             <div class="post">
                 <h3><a href="/posts/{{.ID}}" aria-label="Post: {{.Title}}">{{.Title}}</a></h3>
@@ -33,20 +33,22 @@
                 <p>{{.Body}}</p>
                 <p>Categories: {{range .Categories}}{{.Name}}, {{else}}None{{end}}</p>
                 <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
-                <form method="POST" action="/likes" class="like-dislike">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                    <input type="hidden" name="target_id" value="{{.ID}}">
-                    <input type="hidden" name="target_type" value="post">
-                    <input type="hidden" name="value" value="1">
-                    <button type="submit" aria-label="Like post">👍 Like</button>
-                </form>
-                <form method="POST" action="/likes" class="like-dislike">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                    <input type="hidden" name="target_id" value="{{.ID}}">
-                    <input type="hidden" name="target_type" value="post">
-                    <input type="hidden" name="value" value="-1">
-                    <button type="submit" aria-label="Dislike post">👎 Dislike</button>
-                </form>
+                <div class="like-dislike-container">
+                    <form method="POST" action="/likes" class="like-dislike">
+                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                        <input type="hidden" name="target_id" value="{{.ID}}">
+                        <input type="hidden" name="target_type" value="post">
+                        <input type="hidden" name="value" value="1">
+                        <button type="submit" aria-label="Like post">👍 Like</button>
+                    </form>
+                    <form method="POST" action="/likes" class="like-dislike">
+                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                        <input type="hidden" name="target_id" value="{{.ID}}">
+                        <input type="hidden" name="target_type" value="post">
+                        <input type="hidden" name="value" value="-1">
+                        <button type="submit" aria-label="Dislike post">👎 Dislike</button>
+                    </form>
+                </div>
             </div>
         {{else}}
             <p>No posts found.</p>

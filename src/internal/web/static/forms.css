@@ -1,0 +1,189 @@
+/* ==================== */
+/* Forms and Inputs     */
+/* ==================== */
+form {
+  margin: 1.5em 0;
+  background: #121212;
+  padding: 12px;
+  border-radius: 4px;
+  border: 2px solid #222;
+  width: 100%;
+  max-width: 1200px;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+label {
+  display: block;
+  margin: 0.75em 0;
+  font-weight: bold;
+  color: #fe9d3d;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+input, textarea, select {
+  width: 100%;
+  padding: 8px 10px;
+  margin: 0.5rem 0 1.2em;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #121212;
+  color: #eee;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+input:focus, textarea:focus, select:focus {
+  outline: 2px solid #fe9d3d;
+}
+
+textarea {
+  height: 120px;
+  resize: vertical;
+}
+
+/* ==================== */
+/* Comment Form         */
+/* ==================== */
+form.comment-form textarea {
+  max-width: 100%;
+}
+
+/* ==================== */
+/* Fieldset for Categories */
+/* ==================== */
+fieldset {
+  margin: 0.75em 0;
+  padding: 10px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #121212;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+legend {
+  color: #fe9d3d;
+  font-size: 14px;
+  font-weight: bold;
+  padding: 0 5px;
+}
+
+fieldset label {
+  display: inline-flex;
+  align-items: center;
+  margin: 0.5em 0;
+  font-weight: normal;
+}
+
+fieldset input[type="checkbox"] {
+  margin-right: 8px;
+}
+
+/* ==================== */
+/* Categories Grid      */
+/* ==================== */
+.categories-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}
+
+/* ==================== */
+/* Like/Dislike Buttons */
+/* ==================== */
+.like-dislike-container {
+  display: flex;
+  align-items: center;
+  gap: 0; /* no visible space between buttons */
+  max-width: 220px;
+}
+
+form.like-dislike {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  background: none;
+  border: none;
+}
+
+form.like-dislike button {
+  background: #1a1a1a;
+  color: #eee;
+  border: 1px solid #333;
+  padding: 0.4rem 0.8rem;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  margin: 0;
+  border-radius: 0;
+}
+
+/* Rounded edges only on the outer sides */
+form.like-dislike button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+form.like-dislike button:last-child {
+  border-radius: 0 4px 4px 0;
+  margin-left: -1px; /* remove double border */
+}
+
+/* Hover + active states */
+form.like-dislike button:hover {
+  background: #fe9d3d;
+  color: #0d0d0d;
+  transform: scale(1.05);
+}
+
+form.like-dislike button:active {
+  transform: scale(0.95);
+}
+
+/* ==================== */
+/* Buttons              */
+/* ==================== */
+button {
+  background: #fe9d3d;
+  color: #0d0d0d;
+  border: none;
+  padding: 0.8rem 1.75rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.2s;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+button:hover {
+  background: #e68a00;
+}
+
+/* ==================== */
+/* Error Messages       */
+/* ==================== */
+.error {
+  background: #e74c3c;
+  color: #fff;
+  padding: 1rem;
+  margin-bottom: 1.2rem;
+  border-radius: 4px;
+  font-weight: bold;
+  border: 2px solid #222;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* ==================== */
+/* Responsive Design    */
+/* ==================== */
+@media (max-width: 600px) {
+  form, fieldset {
+    margin: 0.5rem;
+  }
+  .categories-grid {
+    grid-template-columns: 1fr;
+  }
+}

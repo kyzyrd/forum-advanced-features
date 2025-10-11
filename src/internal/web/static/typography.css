@@ -1,0 +1,34 @@
+/* ==================== */
+/* Typography           */
+/* ==================== */
+header h1 {
+  margin-bottom: 0.5rem;
+  font-size: 16px;
+  font-weight: normal;
+  color: #fe9d3d;
+  text-shadow: 0 0 8px #fe9d3d;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+h2, h3 {
+  color: #fe9d3d;
+  margin-bottom: 0.75rem;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+h2 {
+  font-size: 16px;
+  font-weight: bold;
+  overflow-wrap: break-word;
+  word-break: break-all;
+}
+
+h3 {
+  font-size: 14px;
+  margin-bottom: 0.5rem;
+  overflow-wrap: break-word;
+  word-break: break-all;
+  white-space: normal;
+}
