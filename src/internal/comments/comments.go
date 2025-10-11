@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"src/internal/errormsg"
@@ -21,35 +22,29 @@ import (
 
 func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
 
-		// Ensure user is authenticated
 		userID, ok := r.Context().Value("user_id").(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil
 		}
 
-		// Parse and validate form data
 		if err := r.ParseForm(); err != nil {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"}
 		}
 
-		// Validate CSRF token
 		token := r.FormValue("csrf_token")
-		if token == "" {
-			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "CSRF token missing"}
-		}
-		if !csrfStore.ValidateCSRF(token) {
-			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or expired CSRF token"}
+		if token == "" || !csrfStore.ValidateCSRF(token) {
+			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 
-		// Sanitize and validate inputs
 		postID := web.Sanitize(r.FormValue("post_id"))
-		content := web.Sanitize(r.FormValue("content"))
+		content := strings.TrimSpace(web.Sanitize(r.FormValue("content")))
+		parentID := web.Sanitize(r.FormValue("parent_id"))
+
 		if postID == "" || content == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Post ID and comment content required"}
 		}
@@ -57,33 +52,53 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Comment too long (max 1250 chars)"}
 		}
 
-		// Convert postID to integer
 		postIDInt, err := strconv.Atoi(postID)
 		if err != nil {
-			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid post_id: must be an integer"}
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid post_id"}
 		}
 
 		// Verify post exists
 		var exists bool
 		err = db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM posts WHERE id = ?)`, postIDInt).Scan(&exists)
-		if err != nil {
-			log.Printf("Failed to verify post %d existence: %v", postIDInt, err)
-			return "", nil, fmt.Errorf("failed to verify post: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
-		}
-		if !exists {
+		if err != nil || !exists {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Post not found"}
 		}
 
+		// Handle parent comment
+		var parentIDInt sql.NullInt64
+		if parentID != "" {
+			pid, err := strconv.Atoi(parentID)
+			if err != nil {
+				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid parent_id"}
+			}
+			parentIDInt = sql.NullInt64{Int64: int64(pid), Valid: true}
+
+			var count int
+			err = db.QueryRowContext(r.Context(),
+				`SELECT COUNT(*) FROM comments WHERE id = ? AND post_id = ?`,
+				parentIDInt.Int64, postIDInt).Scan(&count)
+			if err != nil || count == 0 {
+				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Parent comment not found or mismatched post"}
+			}
+		}
+
 		// Insert new comment
-		_, err = db.ExecContext(r.Context(),
-			`INSERT INTO comments (user_id, post_id, content, created_at) VALUES (?, ?, ?, ?)`,
-			userID, postIDInt, content, time.Now())
+		if parentIDInt.Valid {
+			_, err = db.ExecContext(r.Context(),
+				`INSERT INTO comments (user_id, post_id, parent_id, content, created_at)
+                 VALUES (?, ?, ?, ?, ?)`,
+				userID, postIDInt, parentIDInt.Int64, content, time.Now())
+		} else {
+			_, err = db.ExecContext(r.Context(),
+				`INSERT INTO comments (user_id, post_id, content, created_at)
+                 VALUES (?, ?, ?, ?)`,
+				userID, postIDInt, content, time.Now())
+		}
 		if err != nil {
-			log.Printf("Failed to save comment for post %d by user %d: %v", postIDInt, userID, err)
+			log.Printf("Failed to save comment: %v", err)
 			return "", nil, fmt.Errorf("failed to save comment: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database insertion failed"})
 		}
 
-		// Redirect back to the post page
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postIDInt), http.StatusSeeOther)
 		return "", nil, nil
 	}

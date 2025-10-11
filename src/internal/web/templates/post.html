@@ -20,12 +20,23 @@
             <a href="/logout">Logout</a>
         </nav>
     </header>
+
     <main>
         <h2>{{.Post.Title}}</h2>
-        <p>By <a href="/profile/{{.Post.Username}}">{{.Post.Username}}</a> on {{.Post.CreatedAt.Format "2006-01-02 15:04"}}</p>
-       <p class="post-body">{{.Post.Body}}</p>
-        <p>Categories: {{range .Post.Categories}}{{.Name}}, {{else}}None{{end}}</p>
+        <p>
+            By <a href="/profile/{{.Post.Username}}">{{.Post.Username}}</a>
+            on {{.Post.CreatedAt.Format "2006-01-02 15:04"}}
+        </p>
+
+        <p class="post-body">{{.Post.Body}}</p>
+
+        <p>
+            Categories:
+            {{range .Post.Categories}}{{.Name}}, {{else}}None{{end}}
+        </p>
+
         <p>Likes: {{.Post.Likes}} | Dislikes: {{.Post.Dislikes}}</p>
+
         <div class="like-dislike-container">
             <form method="POST" action="/likes" class="like-dislike">
                 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -42,7 +53,10 @@
                 <button type="submit" aria-label="Dislike post">👎 Dislike</button>
             </form>
         </div>
+
         <h3>Comments</h3>
+
+        <!-- Root comment form -->
         <form method="POST" action="/comments/create" class="comment-form">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
             <input type="hidden" name="post_id" value="{{.Post.ID}}">
@@ -50,32 +64,65 @@
             <textarea name="content" id="content" required aria-label="Comment content"></textarea>
             <button type="submit" aria-label="Add comment">Comment</button>
         </form>
-        {{range .Comments}}
-            <div class="comment">
-                <p><strong><a href="/profile/{{.Username}}">{{.Username}}</a></strong> on {{.CreatedAt.Format "2006-01-02 15:04"}}:</p>
-                <p>{{.Content}}</p>
-                <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
-                <div class="like-dislike-container">
-                    <form method="POST" action="/likes" class="like-dislike">
-                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                        <input type="hidden" name="target_id" value="{{.ID}}">
-                        <input type="hidden" name="target_type" value="comment">
-                        <input type="hidden" name="value" value="1">
-                        <button type="submit" aria-label="Like comment">👍 Like</button>
-                    </form>
-                    <form method="POST" action="/likes" class="like-dislike">
-                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                        <input type="hidden" name="target_id" value="{{.ID}}">
-                        <input type="hidden" name="target_type" value="comment">
-                        <input type="hidden" name="value" value="-1">
-                        <button type="submit" aria-label="Dislike comment">👎 Dislike</button>
-                    </form>
-                </div>
+
+        <!-- Recursive comment rendering -->
+        {{ define "comment" }}
+        <div class="comment">
+            <p>
+                <strong><a href="/profile/{{.Username}}">{{.Username}}</a></strong>
+                on {{.CreatedAt.Format "2006-01-02 15:04"}}:
+            </p>
+            <p>{{.Content}}</p>
+            <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
+
+            <div class="like-dislike-container">
+                <form method="POST" action="/likes" class="like-dislike">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="target_id" value="{{.ID}}">
+                    <input type="hidden" name="target_type" value="comment">
+                    <input type="hidden" name="value" value="1">
+                    <button type="submit" aria-label="Like comment">👍 Like</button>
+                </form>
+                <form method="POST" action="/likes" class="like-dislike">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="target_id" value="{{.ID}}">
+                    <input type="hidden" name="target_type" value="comment">
+                    <input type="hidden" name="value" value="-1">
+                    <button type="submit" aria-label="Dislike comment">👎 Dislike</button>
+                </form>
             </div>
-        {{else}}
+
+            <!-- Reply form -->
+            <form method="POST" action="/comments/create" class="reply-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="post_id" value="{{.PostID}}">
+                <input type="hidden" name="parent_id" value="{{.ID}}">
+                <textarea name="content" required placeholder="Reply..." aria-label="Reply content"></textarea>
+                <button type="submit" aria-label="Reply to comment">Reply</button>
+            </form>
+
+            <!-- Nested replies -->
+            {{ if .Children }}
+                <div class="comment-children">
+                    {{ range .Children }}
+                        {{ template "comment" . }}
+                    {{ end }}
+                </div>
+            {{ end }}
+        </div>
+        {{ end }}
+
+        <!-- Render all root comments -->
+        {{ range .Comments }}
+            {{ template "comment" . }}
+        {{ else }}
             <p>No comments yet.</p>
-        {{end}}
-        <p><a href="/posts">Back to Posts</a> | <a href="/categories">Categories</a></p>
+        {{ end }}
+
+        <p>
+            <a href="/posts">Back to Posts</a> |
+            <a href="/categories">Categories</a>
+        </p>
     </main>
 </body>
 </html>
