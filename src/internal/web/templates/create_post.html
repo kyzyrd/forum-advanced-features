@@ -15,8 +15,10 @@
         <h1>FORUM</h1>
         <nav>
             <a href="/posts">Posts</a>
-            <a href="/posts/create">Create Post</a>
             <a href="/categories">Categories</a>
+            {{ if .IsAdmin }}
+            <a href="/users">Users</a>
+            {{ end }}
             <a href="/logout">Logout</a>
         </nav>
     </header>
@@ -25,7 +27,7 @@
         {{if .Error}}
             <p class="error">{{.Error}}</p>
         {{end}}
-        <form method="POST" action="/posts/create">
+        <form method="POST" action="/posts/create" class="post-form">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
             <label for="title">Title:</label>
             <input type="text" name="title" id="title" required aria-label="Post title">
@@ -51,7 +53,10 @@
             </fieldset>
             <button type="submit" aria-label="Create post">Create Post</button>
         </form>
-        <p><a href="/posts">Back to Posts</a></p>
+        <p>
+            <a href="/posts">Back to Posts</a>
+            <a href="/categories">Categories</a>
+        </p>
     </main>
 </body>
 </html>

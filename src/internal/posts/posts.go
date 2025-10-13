@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"html/template"
-	"log"
 	"net/http"
 	"sort"
 	"strconv"
@@ -15,27 +14,32 @@ import (
 	"src/internal/middleware"
 	"src/internal/models"
 	"src/internal/security"
-	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
-// Types
+// Constants and Types
 //--------------------------------------------------------------------------------------|
 
+const (
+	maxTitleLength = 200  // Maximum characters for post title
+	maxBodyLength  = 3000 // Maximum chracters for post body
+	maxPostsAtOnce = 20   // limit for post pagination
+)
+
 type PostView struct {
-	models.Post
-	Username   string
-	Likes      int
-	Dislikes   int
-	Categories []models.Category
+	models.Post                   // Embeds the base Post model
+	Username    string            // Author's username
+	Likes       int               // Number of likes
+	Dislikes    int               // Number of dislikes
+	Categories  []models.Category // Associated categories
 }
 
 type CommentView struct {
-	models.Comment
-	Username string
-	Likes    int
-	Dislikes int
-	Children []*CommentView
+	models.Comment                // Embeds the base Comment model
+	Username       string         // Commenter's username
+	Likes          int            // Number of likes
+	Dislikes       int            // Number of dislikes
+	Children       []*CommentView // Nested replies
 }
 
 //--------------------------------------------------------------------------------------|
@@ -44,114 +48,96 @@ type CommentView struct {
 
 func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		switch r.Method {
-
-		//--------------------- GET — Show form ---------------------//
-		case http.MethodGet:
-			rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories ORDER BY name ASC`)
+		if r.Method == http.MethodGet {
+			// Fetch categories for form
+			rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories`)
 			if err != nil {
-				log.Printf("Failed to load categories: %v", err)
-				return "create_post.html", map[string]any{"Error": "Failed to load categories"}, nil
+				return "", nil, fmt.Errorf("failed to fetch categories: %w", err)
 			}
 			defer rows.Close()
-
 			var categories []models.Category
 			for rows.Next() {
-				var c models.Category
-				if err := rows.Scan(&c.ID, &c.Name); err != nil {
-					log.Printf("Failed to scan category: %v", err)
-					return "create_post.html", map[string]any{"Error": "Failed to read categories"}, nil
+				var cat models.Category
+				if err := rows.Scan(&cat.ID, &cat.Name); err != nil {
+					return "", nil, fmt.Errorf("failed to scan category: %w", err)
 				}
-				categories = append(categories, c)
-			}
-
-			if err := rows.Err(); err != nil {
-				return "create_post.html", map[string]any{"Error": "Failed to load categories"}, nil
+				categories = append(categories, cat)
 			}
 
 			token, err := csrfStore.GenerateCSRF()
 			if err != nil {
-				return "create_post.html", map[string]any{"Error": "Failed to generate CSRF token"}, nil
+				return "", nil, fmt.Errorf("failed to generate CSRF token: %w", err)
+			}
+
+			userID, _ := r.Context().Value("user_id").(int)
+			var isAdmin bool
+			if userID != 0 {
+				db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
 			}
 
 			return "create_post.html", map[string]any{
 				"Categories": categories,
 				"CSRFToken":  token,
+				"UserID":     userID,
+				"IsAdmin":    isAdmin,
 			}, nil
+		}
 
-		//--------------------- POST — Handle submission ---------------------//
-		case http.MethodPost:
-			userID, ok := r.Context().Value("user_id").(int)
-			if !ok {
-				return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "User not authenticated"}
-			}
-
-			if err := r.ParseForm(); err != nil {
-				return "create_post.html", map[string]any{"Error": "Invalid form data"}, nil
-			}
-
-			// Validate CSRF token
-			token := r.FormValue("csrf_token")
-			if token == "" || !csrfStore.ValidateCSRF(token) {
-				return "create_post.html", map[string]any{"Error": "Invalid or expired CSRF token"}, nil
-			}
-
-			title := web.Sanitize(r.FormValue("title"))
-			body := web.Sanitize(r.FormValue("body"))
-			categoryIDs := r.Form["category_ids"]
-
-			if title == "" || body == "" {
-				return "create_post.html", map[string]any{"Error": "Title and body required"}, nil
-			}
-			if len([]rune(title)) > 200 {
-				return "create_post.html", map[string]any{"Error": "Title too long (max 200 chars)"}, nil
-			}
-			if len([]rune(body)) > 3000 {
-				return "create_post.html", map[string]any{"Error": "Body too long (max 3000 chars)"}, nil
-			}
-
-			for _, catID := range categoryIDs {
-				if _, err := strconv.Atoi(catID); err != nil {
-					return "create_post.html", map[string]any{"Error": "Invalid category ID"}, nil
-				}
-			}
-
-			tx, err := db.BeginTx(r.Context(), nil)
-			if err != nil {
-				return "", nil, fmt.Errorf("failed to start transaction: %w", err)
-			}
-			defer func() {
-				if err := tx.Rollback(); err != nil && err != sql.ErrTxDone {
-					log.Printf("Failed to rollback transaction: %v", err)
-				}
-			}()
-
-			res, err := tx.ExecContext(r.Context(),
-				`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
-				userID, title, body, time.Now())
-			if err != nil {
-				return "", nil, fmt.Errorf("failed to create post: %w", err)
-			}
-
-			postID, _ := res.LastInsertId()
-
-			for _, catID := range categoryIDs {
-				if _, err := tx.ExecContext(r.Context(),
-					`INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`, postID, catID); err != nil {
-					return "", nil, fmt.Errorf("failed to assign categories: %w", err)
-				}
-			}
-
-			if err := tx.Commit(); err != nil {
-				return "", nil, fmt.Errorf("failed to commit transaction: %w", err)
-			}
-
-			http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
-			return "", nil, nil
-
-		default:
+		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
+
+		if err := r.ParseForm(); err != nil {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"}
+		}
+
+		token := r.FormValue("csrf_token")
+		if !csrfStore.ValidateCSRF(token) {
+			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid CSRF token"}
+		}
+
+		title := r.FormValue("title")
+		body := r.FormValue("body")
+		if title == "" || body == "" {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Title and body are required"}
+		}
+
+		userID, _ := r.Context().Value("user_id").(int)
+		if userID == 0 {
+			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Not authenticated"}
+		}
+
+		// Insert post
+		result, err := db.ExecContext(r.Context(),
+			`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
+			userID, title, body, time.Now())
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to create post: %w", err)
+		}
+
+		postID, err := result.LastInsertId()
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to get post ID: %w", err)
+		}
+
+		// Insert categories
+		categoryIDs := r.Form["categories"]
+		for _, catIDStr := range categoryIDs {
+			catID, err := strconv.Atoi(catIDStr)
+			if err != nil {
+				continue // Skip invalid category IDs
+			}
+			_, err = db.ExecContext(r.Context(),
+				`INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`,
+				postID, catID)
+			if err != nil {
+				// Log error but continue to allow partial category assignment
+				fmt.Printf("failed to assign category %d to post %d: %v\n", catID, postID, err)
+			}
+		}
+
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+		return "", nil, nil
 	}
 }
 
@@ -165,101 +151,111 @@ func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRF
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
 
-		limit := 20
-		if l := r.URL.Query().Get("limit"); l != "" {
-			if n, err := strconv.Atoi(l); err == nil && n > 0 {
-				limit = n
-			}
-		}
-		offset := 0
-		if o := r.URL.Query().Get("offset"); o != "" {
-			if n, err := strconv.Atoi(o); err == nil && n >= 0 {
-				offset = n
-			}
+		// Parse query parameters for filtering
+		query := r.URL.Query()
+		categoryIDStr := query.Get("category")
+		filterType := query.Get("filter")
+		userID, _ := r.Context().Value("user_id").(int)
+		var isAdmin bool
+		if userID != 0 {
+			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
 		}
 
-		query := `
-			SELECT 
-				p.id, p.user_id, p.title, p.body, p.created_at, 
-				u.username,
-				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
-				COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes,
-				GROUP_CONCAT(c.id), GROUP_CONCAT(c.name)
-			FROM posts p
-			JOIN users u ON p.user_id = u.id
-			LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
-			LEFT JOIN post_categories pc ON p.id = pc.post_id
-			LEFT JOIN categories c ON pc.category_id = c.id
-		`
-
-		var conditions []string
-		var args []any
-
-		if categoryID := r.URL.Query().Get("category_id"); categoryID != "" {
-			if _, err := strconv.Atoi(categoryID); err != nil {
-				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid category_id"}
-			}
-			conditions = append(conditions, "pc.category_id = ?")
-			args = append(args, categoryID)
-		}
-		if start := r.URL.Query().Get("start_date"); start != "" {
-			conditions = append(conditions, "p.created_at >= ?")
-			args = append(args, start)
-		}
-		if end := r.URL.Query().Get("end_date"); end != "" {
-			conditions = append(conditions, "p.created_at <= ?")
-			args = append(args, end)
-		}
-
-		if len(conditions) > 0 {
-			query += " WHERE " + strings.Join(conditions, " AND ")
-		}
-		query += " GROUP BY p.id ORDER BY p.created_at DESC LIMIT ? OFFSET ?"
-		args = append(args, limit, offset)
-
-		rows, err := db.QueryContext(r.Context(), query, args...)
+		// Fetch categories for filter dropdown
+		rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories`)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to load posts: %w", err)
+			return "", nil, fmt.Errorf("failed to fetch categories: %w", err)
 		}
 		defer rows.Close()
-
-		var posts []PostView
+		var categories []models.Category
 		for rows.Next() {
-			var p PostView
-			var catIDs, catNames sql.NullString
-			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt,
-				&p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
-				return "", nil, fmt.Errorf("failed to read posts: %w", err)
+			var cat models.Category
+			if err := rows.Scan(&cat.ID, &cat.Name); err != nil {
+				return "", nil, fmt.Errorf("failed to scan category: %w", err)
 			}
-
-			if catIDs.Valid && catNames.Valid {
-				ids := strings.Split(catIDs.String, ",")
-				names := strings.Split(catNames.String, ",")
-				for i := range ids {
-					if ids[i] != "" {
-						id, _ := strconv.Atoi(ids[i])
-						p.Categories = append(p.Categories, models.Category{ID: id, Name: names[i]})
-					}
-				}
-			}
-			posts = append(posts, p)
+			categories = append(categories, cat)
 		}
 
+		// Build query for posts
+		querySQL := `
+			SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+				COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
+			FROM posts p
+			JOIN users u ON p.user_id = u.id
+			LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'`
+		args := []interface{}{}
+		conditions := []string{}
+		if categoryIDStr != "" {
+			categoryID, err := strconv.Atoi(categoryIDStr)
+			if err == nil {
+				conditions = append(conditions, "p.id IN (SELECT post_id FROM post_categories WHERE category_id = ?)")
+				args = append(args, categoryID)
+			}
+		}
+		if filterType == "created" && userID != 0 {
+			conditions = append(conditions, "p.user_id = ?")
+			args = append(args, userID)
+		}
+		if filterType == "liked" && userID != 0 {
+			conditions = append(conditions, "p.id IN (SELECT target_id FROM likes WHERE user_id = ? AND target_type = 'post' AND value = 1)")
+			args = append(args, userID)
+		}
+		if len(conditions) > 0 {
+			querySQL += " WHERE " + strings.Join(conditions, " AND ")
+		}
+		querySQL += " GROUP BY p.id ORDER BY p.created_at DESC"
+
+		// Fetch posts
+		rows, err = db.QueryContext(r.Context(), querySQL, args...)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to fetch posts: %w", err)
+		}
+		defer rows.Close()
+		var posts []models.PostWithDetails
+		for rows.Next() {
+			var p models.PostWithDetails
+			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes); err != nil {
+				return "", nil, fmt.Errorf("failed to scan post: %w", err)
+			}
+			// Fetch categories for each post
+			catRows, err := db.QueryContext(r.Context(),
+				`SELECT c.id, c.name FROM categories c JOIN post_categories pc ON c.id = pc.category_id WHERE pc.post_id = ?`, p.ID)
+			if err != nil {
+				return "", nil, fmt.Errorf("failed to fetch categories for post %d: %w", p.ID, err)
+			}
+			for catRows.Next() {
+				var cat models.Category
+				if err := catRows.Scan(&cat.ID, &cat.Name); err != nil {
+					catRows.Close()
+					return "", nil, fmt.Errorf("failed to scan category: %w", err)
+				}
+				p.Categories = append(p.Categories, cat)
+			}
+			catRows.Close()
+			posts = append(posts, p)
+		}
+		if err := rows.Err(); err != nil {
+			return "", nil, fmt.Errorf("error iterating posts: %w", err)
+		}
+
+		// Generate CSRF token
 		token, err := csrfStore.GenerateCSRF()
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", err)
 		}
 
 		return "posts.html", map[string]any{
-			"Posts":     posts,
-			"CSRFToken": token,
+			"Posts":          posts,
+			"Categories":     categories,
+			"FilterCategory": categoryIDStr,
+			"FilterType":     filterType,
+			"CSRFToken":      token,
+			"UserID":         userID,
+			"IsAdmin":        isAdmin,
 		}, nil
 	}
 }
-
-//--------------------------------------------------------------------------------------|
-// GetPostByIDHndlr — Retrieves a single post and builds its comment tree
-//--------------------------------------------------------------------------------------|
 
 //--------------------------------------------------------------------------------------|
 // GetPostByIDHndlr — Retrieves a single post and builds its comment tree
@@ -270,75 +266,109 @@ func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.C
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
-
-		postIDStr := strings.TrimPrefix(r.URL.Path, "/posts/")
-		postID, err := strconv.Atoi(postIDStr)
+		idStr := strings.TrimPrefix(r.URL.Path, "/posts/")
+		id, err := strconv.Atoi(idStr)
 		if err != nil {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid post ID"}
 		}
 
-		var post PostView
-		err = db.QueryRowContext(r.Context(), `
-			SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
-			       COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0),
-			       COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0),
-			       GROUP_CONCAT(c.id), GROUP_CONCAT(c.name)
+		// Fetch post with details
+		var post models.PostWithDetails
+		err = db.QueryRowContext(r.Context(),
+			`SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+				COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
 			FROM posts p
 			JOIN users u ON p.user_id = u.id
 			LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
-			LEFT JOIN post_categories pc ON p.id = pc.post_id
-			LEFT JOIN categories c ON pc.category_id = c.id
 			WHERE p.id = ?
-			GROUP BY p.id
-		`, postID).Scan(&post.ID, &post.UserID, &post.Title, &post.Body, &post.CreatedAt,
-			&post.Username, &post.Likes, &post.Dislikes, &sql.NullString{}, &sql.NullString{})
+			GROUP BY p.id`, id).Scan(
+			&post.ID, &post.UserID, &post.Title, &post.Body, &post.CreatedAt, &post.Username,
+			&post.Likes, &post.Dislikes)
 		if err == sql.ErrNoRows {
 			return "", nil, errormsg.HTTPError{Code: http.StatusNotFound, Message: "Post not found"}
 		}
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to load post: %w", err)
+			return "", nil, fmt.Errorf("failed to fetch post: %w", err)
 		}
 
-		var comments []CommentView
-		rows, err := db.QueryContext(r.Context(), `
-			SELECT c.id, c.user_id, c.post_id, c.parent_id, c.content, c.created_at,
-			       u.username,
-			       COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0),
-			       COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0)
+		// Fetch categories
+		rows, err := db.QueryContext(r.Context(),
+			`SELECT c.id, c.name
+			FROM categories c
+			JOIN post_categories pc ON c.id = pc.category_id
+			WHERE pc.post_id = ?`, id)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to fetch categories: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var cat models.Category
+			if err := rows.Scan(&cat.ID, &cat.Name); err != nil {
+				return "", nil, fmt.Errorf("failed to scan category: %w", err)
+			}
+			post.Categories = append(post.Categories, cat)
+		}
+
+		// Fetch comments with details
+		rows, err = db.QueryContext(r.Context(),
+			`SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at, u.username,
+				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+				COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
 			FROM comments c
 			JOIN users u ON c.user_id = u.id
 			LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
 			WHERE c.post_id = ?
 			GROUP BY c.id
-			ORDER BY c.created_at ASC
-		`, postID)
+			ORDER BY c.created_at`, id)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to load comments: %w", err)
+			return "", nil, fmt.Errorf("failed to fetch comments: %w", err)
 		}
 		defer rows.Close()
 
+		var comments []models.CommentWithDetails
+		commentMap := make(map[int]*models.CommentWithDetails)
 		for rows.Next() {
-			var c CommentView
-			if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.ParentID, &c.Content,
-				&c.CreatedAt, &c.Username, &c.Likes, &c.Dislikes); err == nil {
-				// Defensive check: avoid self-reference only if ParentID not nil
-				if c.ParentID == nil || *c.ParentID != c.ID {
-					comments = append(comments, c)
+			var c models.CommentWithDetails
+			if err := rows.Scan(&c.ID, &c.PostID, &c.UserID, &c.ParentID, &c.Content, &c.CreatedAt, &c.Username, &c.Likes, &c.Dislikes); err != nil {
+				return "", nil, fmt.Errorf("failed to scan comment: %w", err)
+			}
+			commentMap[c.ID] = &c
+			if c.ParentID == nil {
+				comments = append(comments, c)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return "", nil, fmt.Errorf("error iterating comments: %w", err)
+		}
+
+		// Build comment hierarchy
+		for _, c := range commentMap {
+			if c.ParentID != nil {
+				if parent, ok := commentMap[*c.ParentID]; ok {
+					parent.Children = append(parent.Children, *c)
 				}
 			}
 		}
 
-		commentTree := buildCommentTree(comments)
-
+		// Generate CSRF token
 		token, err := csrfStore.GenerateCSRF()
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", err)
 		}
 
+		userID, _ := r.Context().Value("user_id").(int)
+		var isAdmin bool
+		if userID != 0 {
+			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
+		}
+
 		return "post.html", map[string]any{
 			"Post":      post,
-			"Comments":  commentTree,
+			"Comments":  comments,
 			"CSRFToken": token,
+			"UserID":    userID,
+			"IsAdmin":   isAdmin,
 		}, nil
 	}
 }
@@ -348,6 +378,7 @@ func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.C
 //--------------------------------------------------------------------------------------|
 
 func buildCommentTree(flat []CommentView) []*CommentView {
+	// Map of comment ID to CommentView pointer
 	byID := make(map[int]*CommentView)
 	var roots []*CommentView
 
@@ -377,4 +408,30 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 	}
 
 	return roots
+}
+
+//--------------------------------------------------------------------------------------|
+//
+//--------------------------------------------------------------------------------------|
+
+func DeletePostHndlr(db *sql.DB) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		if r.Method != http.MethodPost {
+			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+		}
+
+		postIDStr := r.FormValue("post_id")
+		postID, err := strconv.Atoi(postIDStr)
+		if err != nil {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid post ID"}
+		}
+
+		_, err = db.ExecContext(r.Context(), `DELETE FROM posts WHERE id = ?`, postID)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to delete post: %w", err)
+		}
+
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+		return "", nil, nil
+	}
 }

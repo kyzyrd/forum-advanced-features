@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -53,6 +54,7 @@ var (
 
 // ValidateEmail checks email format.
 func ValidateEmail(email string) error {
+	email = strings.TrimSpace(email)
 	if email == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "email is required"}
 	}
@@ -67,6 +69,7 @@ func ValidateEmail(email string) error {
 
 // ValidateUsername checks username length and format.
 func ValidateUsername(usrnm string) error {
+	usrnm = strings.TrimSpace(usrnm)
 	if usrnm == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "username is required"}
 	}
@@ -81,6 +84,7 @@ func ValidateUsername(usrnm string) error {
 
 // ValidatePassword checks password length.
 func ValidatePassword(psswrd string) error {
+	psswrd = strings.TrimSpace(psswrd)
 	if psswrd == "" {
 		return HTTPError{Code: http.StatusBadRequest, Message: "password is required"}
 	}

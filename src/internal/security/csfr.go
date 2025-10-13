@@ -15,19 +15,16 @@ import (
 // Constants and Types
 //--------------------------------------------------------------------------------------|
 
-// CSRFTokenLength is the length of the CSRF token in bytes.
-const CSRFTokenLength = 32
-
-// CSRFTokenTTL is the duration a CSRF token remains valid.
-const CSRFTokenTTL = 1 * time.Hour
-
-// CSRFCleanupInterval is the interval for cleaning up expired CSRF tokens.
-const CSRFCleanupInterval = 1 * time.Hour
+const (
+	CSRFTokenLength     = 32            // in bytes (256 bits)
+	CSRFTokenTTL        = 1 * time.Hour // token time-to-live
+	CSRFCleanupInterval = 1 * time.Hour // cleanup interval
+)
 
 // CSRFStore manages CSRF tokens and their expiration times.
 type CSRFStore struct {
-	tokens map[string]time.Time
-	mu     sync.Mutex
+	tokens map[string]time.Time // map of token to expiration time
+	mu     sync.Mutex           // mutex for concurrent access
 }
 
 //--------------------------------------------------------------------------------------|
@@ -36,7 +33,7 @@ type CSRFStore struct {
 
 func NewCSRFStore() *CSRFStore {
 	return &CSRFStore{
-		tokens: make(map[string]time.Time),
+		tokens: make(map[string]time.Time), // Initialize the token map
 	}
 }
 
@@ -54,7 +51,7 @@ func (s *CSRFStore) GenerateCSRF() (string, error) {
 
 	// Store the token with its expiration time
 	s.mu.Lock()
-	s.tokens[token] = time.Now().Add(CSRFTokenTTL)
+	s.tokens[token] = time.Now().Add(CSRFTokenTTL) // Set expiration time
 	s.mu.Unlock()
 
 	// Return the generated token

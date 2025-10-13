@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -20,6 +22,7 @@ import (
 	"src/internal/middleware"
 	"src/internal/posts"
 	"src/internal/security"
+	"src/internal/users"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -27,11 +30,11 @@ import (
 //--------------------------------------------------------------------------------------|
 
 type Config struct {
-	DB   *sql.DB
-	Tmpl *template.Template
-	Mux  *http.ServeMux
-	Port int
-	Stop chan struct{}
+	DB   *sql.DB            // Database connection
+	Tmpl *template.Template // Parsed HTML templates
+	Mux  *http.ServeMux     // HTTP request multiplexer
+	Port int                // Server port
+	Stop chan struct{}      // Channel to signal shutdown
 }
 
 //--------------------------------------------------------------------------------------|
@@ -39,27 +42,16 @@ type Config struct {
 //--------------------------------------------------------------------------------------|
 
 const (
-	dfltDBPath         = "internal/db/src.db"
-	dfltPort           = 8080
-	dfltTmpltDir       = "internal/web/templates"
-	dfltSttcDir        = "internal/web/static"
-	sessionTTL         = 24 * time.Hour
-	cacheCleanupIntrvl = time.Hour
-	rtLmtAttempts      = 10
-	rtLmtWindow        = 15 * time.Minute
-	rtLmtCleanupIntrvl = time.Hour
+	dfltDBPath         = "internal/db/src.db"     // Default path to SQLite database
+	dfltPort           = 8080                     // Default server port
+	dfltTmpltDir       = "internal/web/templates" // Default path to HTML templates
+	dfltSttcDir        = "internal/web/static"    // Default path to static files
+	sessionTTL         = 24 * time.Hour           // Session time-to-live duration
+	cacheCleanupIntrvl = time.Hour                // Interval for cleaning up expired sessions
+	rtLmtAttempts      = 10                       // Max requests allowed in rate limit window
+	rtLmtWindow        = 15 * time.Minute         // Rate limit time window
+	rtLmtCleanupIntrvl = time.Hour                // Interval for cleaning up old rate limit entries
 )
-
-//--------------------------------------------------------------------------------------|
-// toPageHndlr converts an http.HandlerFunc to a middleware.PageHandler.
-//--------------------------------------------------------------------------------------|
-
-func toPageHndlr(h http.HandlerFunc) middleware.PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		h(w, r)
-		return "", nil, nil
-	}
-}
 
 //--------------------------------------------------------------------------------------|
 // Setup initializes the application configuration, database, templates, and services.
@@ -94,7 +86,7 @@ func Setup() (*Config, error) {
 		tmpltDir = dfltTmpltDir
 	}
 	log.Printf("Loading templates from %s", tmpltDir)
-	tmpl, err := template.ParseGlob(tmpltDir + "/*.html")
+	tmpl, err := template.ParseGlob(filepath.Join(tmpltDir, "*.html"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse templates from %s: %v", tmpltDir, err)
 	}
@@ -121,38 +113,57 @@ func Setup() (*Config, error) {
 		}
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	})
-	mux.HandleFunc("/register", security.RtLmtMddlwr(middleware.WithHTML(tmpl, toPageHndlr(auth.RegisterHndlr(repo, csrfStr))), rl))
-	mux.HandleFunc("/login", security.RtLmtMddlwr(middleware.WithHTML(tmpl, toPageHndlr(auth.LoginHndlr(repo, sessionMngr, csrfStr))), rl))
+	mux.HandleFunc("/register", security.RtLmtMddlwr(auth.RegisterHndlr(repo, csrfStr), rl))
+	mux.HandleFunc("/login", security.RtLmtMddlwr(auth.LoginHndlr(repo, sessionMngr, csrfStr), rl))
 	mux.HandleFunc("/logout", auth.LogoutHndlr(sessionMngr))
-	mux.Handle("/posts", auth.RqrAuthMddlwre(middleware.WithHTML(tmpl, posts.GetPostsHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
-	mux.Handle("/posts/", auth.RqrAuthMddlwre(middleware.WithHTML(tmpl, posts.GetPostByIDHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
-	mux.Handle("/posts/create", auth.RqrAuthMddlwre(middleware.WithHTML(tmpl, posts.CreatePostHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
-	mux.Handle("/categories", auth.RqrAuthMddlwre(middleware.WithHTML(tmpl, categories.GetCategoriesHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
-	mux.Handle("/categories/create", auth.RqrAuthMddlwre(middleware.WithHTML(tmpl, categories.CreateCategoryHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
-	mux.Handle("/categories/", auth.RqrAuthMddlwre(middleware.WithHTML(tmpl, categories.GetPostsByCategoryHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
-	mux.Handle("/comments/create", auth.RqrAuthMddlwre(middleware.WithHTML(tmpl, comments.CreateCommentHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
-	mux.Handle("/likes", auth.RqrAuthMddlwre(likes.ToggleLikeHndlr(dtbs, sessionMngr, csrfStr), sessionMngr))
+	mux.Handle("/posts", security.RtLmtMddlwr(middleware.WithHTML(tmpl, posts.GetPostsHndlr(dtbs, tmpl, csrfStr)), rl))
+	mux.Handle("/posts/", security.RtLmtMddlwr(middleware.WithHTML(tmpl, posts.GetPostByIDHndlr(dtbs, tmpl, csrfStr)), rl))
+	mux.Handle("/categories", security.RtLmtMddlwr(middleware.WithHTML(tmpl, categories.GetCategoriesHndlr(dtbs, tmpl, csrfStr)), rl))
+	mux.Handle("/posts/create", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, posts.CreatePostHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
+	mux.Handle("/categories/create", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, categories.CreateCategoryHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
+	mux.Handle("/categories/", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, categories.GetPostsByCategoryHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
+	mux.Handle("/comments/create", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, comments.CreateCommentHndlr(dtbs, tmpl, csrfStr)), sessionMngr))
+	mux.Handle("/likes", auth.RqrAuthMddlwre(dtbs, likes.ToggleLikeHndlr(dtbs, sessionMngr, csrfStr), sessionMngr))
+	mux.Handle("/posts/delete", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, middleware.AdminMiddleware(dtbs, posts.DeletePostHndlr(dtbs))), sessionMngr))
+	mux.Handle("/comments/delete", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, middleware.AdminMiddleware(dtbs, comments.DeleteCommentHndlr(dtbs))), sessionMngr))
+	mux.Handle("/users", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, users.ListUsersHndlr(dtbs, tmpl)), sessionMngr))
+	mux.Handle("/users/block", auth.RqrAuthMddlwre(dtbs, middleware.WithHTML(tmpl, middleware.AdminMiddleware(dtbs, users.BlockUserHndlr(dtbs))), sessionMngr))
 
 	// Static file server
 	sttcDir := os.Getenv("STATIC_DIR")
 	if sttcDir == "" {
 		sttcDir = dfltSttcDir
 	}
+	if _, err := os.Stat(sttcDir); os.IsNotExist(err) {
+		return nil, fmt.Errorf("static directory %s does not exist", sttcDir)
+	}
 	log.Printf("Serving static files from %s", sttcDir)
 	fs := http.FileServer(http.Dir(sttcDir))
 	mux.Handle("/static/", http.StripPrefix("/static/", fs))
+
+	// Port setup
+	portStr := os.Getenv("PORT")
+	port := dfltPort
+	if portStr != "" {
+		p, err := strconv.Atoi(portStr)
+		if err == nil && p > 0 {
+			port = p
+		} else {
+			log.Printf("Invalid PORT env var %s, using default %d", portStr, dfltPort)
+		}
+	}
 
 	return &Config{
 		DB:   dtbs,
 		Tmpl: tmpl,
 		Mux:  mux,
-		Port: dfltPort,
+		Port: port,
 		Stop: stop,
 	}, nil
 }
 
 //--------------------------------------------------------------------------------------|
-// Close cleans up resources.
+// // Close cleans up resources.
 //--------------------------------------------------------------------------------------|
 
 func (c *Config) Close() {

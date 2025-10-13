@@ -14,11 +14,11 @@ import (
 //--------------------------------------------------------------------------------------|
 
 type RateLimiter struct {
-	attempts map[string]int
-	times    map[string]time.Time
-	limit    int
-	window   time.Duration
-	mutex    sync.Mutex
+	attempts map[string]int       // map of IP addresses to their request counts
+	times    map[string]time.Time // map of IP addresses to their last request time
+	limit    int                  // max requests allowed in the time window
+	window   time.Duration        // time window for rate limiting
+	mutex    sync.Mutex           // mutex to protect shared data
 }
 
 //--------------------------------------------------------------------------------------|
@@ -27,10 +27,10 @@ type RateLimiter struct {
 
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
-		attempts: make(map[string]int),
-		times:    make(map[string]time.Time),
-		limit:    limit,
-		window:   window,
+		attempts: make(map[string]int),       // map of IP addresses to their request counts
+		times:    make(map[string]time.Time), // map of IP addresses to their last request time
+		limit:    limit,                      // max requests allowed in the time window
+		window:   window,                     // time window for rate limiting
 	}
 }
 
@@ -39,9 +39,11 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Allow(ip string) bool {
+	// Lock the mutex to ensure thread safety
 	rl.mutex.Lock()
 	defer rl.mutex.Unlock()
 
+	// Check the number of attempts and the time of the last attempt
 	lastAttempt, exists := rl.times[ip]
 	if !exists || time.Since(lastAttempt) > rl.window {
 		rl.attempts[ip] = 1
@@ -49,12 +51,14 @@ func (rl *RateLimiter) Allow(ip string) bool {
 		return true
 	}
 
+	// Increment the attempt count and check against the limit
 	rl.attempts[ip]++
 	if rl.attempts[ip] > rl.limit {
 		log.Printf("Rate limit exceeded for IP %s: %d attempts in %v", ip, rl.attempts[ip], rl.window)
 		return false
 	}
 
+	// Update the time of the last attempt
 	rl.times[ip] = time.Now()
 	return true
 }
@@ -64,6 +68,7 @@ func (rl *RateLimiter) Allow(ip string) bool {
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
+	// Run cleanup at regular intervals
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -89,6 +94,7 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
 
 func RtLmtMddlwr(next http.Handler, rl *RateLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Get the client's IP address
 		ip := r.RemoteAddr
 		if !rl.Allow(ip) {
 			errormsg.RespondError(w, errormsg.HTTPError{

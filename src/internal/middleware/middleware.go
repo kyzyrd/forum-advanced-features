@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"html/template"
 	"log"
 	"net"
 	"net/http"
+	"src/internal/errormsg"
 	"strings"
 	"time"
 )
@@ -103,4 +105,24 @@ func generateRequestID() string {
 	b := make([]byte, 16)
 	rand.Read(b)
 	return base64.StdEncoding.EncodeToString(b)
+}
+
+//--------------------------------------------------------------------------------------|
+//
+//--------------------------------------------------------------------------------------|
+
+func AdminMiddleware(db *sql.DB, next PageHandler) PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		userID, ok := r.Context().Value("user_id").(int)
+		if !ok || userID == 0 {
+			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Not authenticated"}
+		}
+		var role string
+		err := db.QueryRowContext(r.Context(), `SELECT role FROM users WHERE id = ?`, userID).Scan(&role)
+		if err != nil {
+			log.Printf("Failed to check role for user %d: %v", userID, err)
+			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Admin access required"}
+		}
+		return next(w, r)
+	}
 }

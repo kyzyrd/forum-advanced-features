@@ -17,30 +17,43 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Constants
+//--------------------------------------------------------------------------------------|
+
+const (
+	mxCmmntCntnt = 1250 // Maximum characters for comments content
+)
+
+//--------------------------------------------------------------------------------------|
 // CreateCommentHndlr handles creating new comments on posts.
 //--------------------------------------------------------------------------------------|
 
 func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
 
+		// Ensure user is authenticated
 		userID, ok := r.Context().Value("user_id").(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil
 		}
 
+		// Parse and validate form data
 		if err := r.ParseForm(); err != nil {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"}
 		}
 
+		// Validate CSRF token
 		token := r.FormValue("csrf_token")
 		if token == "" || !csrfStore.ValidateCSRF(token) {
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 
+		// Sanitize and validate inputs
 		postID := web.Sanitize(r.FormValue("post_id"))
 		content := strings.TrimSpace(web.Sanitize(r.FormValue("content")))
 		parentID := web.Sanitize(r.FormValue("parent_id"))
@@ -48,10 +61,11 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 		if postID == "" || content == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Post ID and comment content required"}
 		}
-		if len([]rune(content)) > 1250 {
+		if len([]rune(content)) > mxCmmntCntnt {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Comment too long (max 1250 chars)"}
 		}
 
+		// Convert postID to int
 		postIDInt, err := strconv.Atoi(postID)
 		if err != nil {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid post_id"}
@@ -73,6 +87,7 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 			}
 			parentIDInt = sql.NullInt64{Int64: int64(pid), Valid: true}
 
+			// Verify parent comment exists and belongs to the same post
 			var count int
 			err = db.QueryRowContext(r.Context(),
 				`SELECT COUNT(*) FROM comments WHERE id = ? AND post_id = ?`,
@@ -99,7 +114,36 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 			return "", nil, fmt.Errorf("failed to save comment: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database insertion failed"})
 		}
 
+		// Redirect back to the post page
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postIDInt), http.StatusSeeOther)
+		return "", nil, nil
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+//
+//--------------------------------------------------------------------------------------|
+
+func DeleteCommentHndlr(db *sql.DB) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		if r.Method != http.MethodPost {
+			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+		}
+		commentIDStr := r.FormValue("comment_id")
+		commentID, err := strconv.Atoi(commentIDStr)
+		if err != nil {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid comment ID"}
+		}
+		var postID int
+		err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
+		if err != nil {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Comment not found"}
+		}
+		_, err = db.ExecContext(r.Context(), `DELETE FROM comments WHERE id = ?`, commentID)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to delete comment: %w", err)
+		}
+		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 		return "", nil, nil
 	}
 }

@@ -20,6 +20,8 @@ type User struct {
 	Email        string    `db:"email" json:"email"`
 	PasswordHash string    `db:"password_hash" json:"-"`
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`
+	Role         string    `db:"role" json:"role"`
+	Blocked      bool      `db:"blocked" json:"blocked"`
 }
 
 func (User) Table() string { return "users" }
@@ -71,6 +73,25 @@ type Comment struct {
 }
 
 func (Comment) Table() string { return "comments" }
+
+//--------------------------------------------------------------------------------------|
+// CommentWithDetails represents a comment with additional details.
+//--------------------------------------------------------------------------------------|
+
+type CommentWithDetails struct {
+	ID        int                  `db:"id" json:"id"`
+	PostID    int                  `db:"post_id" json:"post_id"`
+	UserID    int                  `db:"user_id" json:"user_id"`
+	ParentID  *int                 `db:"parent_id" json:"parent_id,omitempty"`
+	Children  []CommentWithDetails `json:"children"`
+	Content   string               `db:"content" json:"content"`
+	CreatedAt time.Time            `db:"created_at" json:"created_at"`
+	Username  string               `db:"username" json:"username"`
+	Likes     int                  `db:"likes" json:"likes"`
+	Dislikes  int                  `db:"dislikes" json:"dislikes"`
+}
+
+func (CommentWithDetails) Table() string { return "comments" }
 
 //--------------------------------------------------------------------------------------|
 // Like represents a like or dislike on a post or comment.

@@ -6,7 +6,10 @@ import (
 	"os"
 )
 
+//--------------------------------------------------------------------------------------|
 // Migrate applies the database schema from schema.sql to the provided database.
+//--------------------------------------------------------------------------------------|
+
 func Migrate(db *sql.DB) error {
 	// Enable foreign key constraints
 	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {

@@ -1,6 +1,7 @@
 /* ==================== */
 /* Body and Layout      */
 /* ==================== */
+
 body {
   font-family: "Verdana", "Geneva", "Lucida", sans-serif;
   font-size: 14px;
@@ -13,6 +14,7 @@ body {
 /* ==================== */
 /* Header and Navigation */
 /* ==================== */
+
 header {
   background: #1a1a1a;
   color: #eee;
@@ -49,6 +51,7 @@ nav a:hover {
 /* ==================== */
 /* Main Content         */
 /* ==================== */
+
 main {
   width: 100%;
   max-width: 1200px;
@@ -64,6 +67,7 @@ main {
 /* ==================== */
 /* Responsive Design    */
 /* ==================== */
+
 @media (max-width: 600px) {
   body {
     padding: 0.25rem 0.5rem;

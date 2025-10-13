@@ -1,0 +1,83 @@
+package users
+
+import (
+	"database/sql"
+	"fmt"
+	"html/template"
+	"net/http"
+	"strconv"
+
+	"src/internal/errormsg"
+	"src/internal/middleware"
+)
+
+//--------------------------------------------------------------------------------------|
+//
+//--------------------------------------------------------------------------------------|
+
+func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		if r.Method != http.MethodPost {
+			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+		}
+		userIDStr := r.FormValue("user_id")
+		userID, err := strconv.Atoi(userIDStr)
+		if err != nil {
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid user ID"}
+		}
+		_, err = db.ExecContext(r.Context(), `UPDATE users SET blocked = true WHERE id = ?`, userID)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to block user: %w", err)
+		}
+		http.Redirect(w, r, "/users", http.StatusSeeOther)
+		return "", nil, nil
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+//
+//--------------------------------------------------------------------------------------|
+
+func ListUsersHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		if r.Method != http.MethodGet {
+			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+		}
+		rows, err := db.QueryContext(r.Context(), `SELECT id, username, email, blocked FROM users`)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to load users: %w", err)
+		}
+		defer rows.Close()
+		var users []struct {
+			ID       int
+			Username string
+			Email    string
+			Blocked  bool
+		}
+		for rows.Next() {
+			var u struct {
+				ID       int
+				Username string
+				Email    string
+				Blocked  bool
+			}
+			if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Blocked); err != nil {
+				return "", nil, fmt.Errorf("failed to scan user: %w", err)
+			}
+			users = append(users, u)
+		}
+		if err := rows.Err(); err != nil {
+			return "", nil, fmt.Errorf("error iterating users: %w", err)
+		}
+		userID, _ := r.Context().Value("user_id").(int)
+		var isAdmin bool
+		if userID != 0 {
+			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
+		}
+		return "users.html", map[string]any{
+			"Users":   users,
+			"UserID":  userID,
+			"IsAdmin": isAdmin,
+		}, nil
+	}
+}

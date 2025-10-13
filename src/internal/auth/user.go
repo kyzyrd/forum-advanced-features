@@ -15,7 +15,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Types and Constants
+// Repository defines methods for user authentication and registration.
 //--------------------------------------------------------------------------------------|
 
 type Repository interface {
@@ -27,7 +27,10 @@ type DBRepo struct {
 	db *sql.DB
 }
 
+//--------------------------------------------------------------------------------------|
 // NewDBRepo creates a new DBRepo instance.
+//--------------------------------------------------------------------------------------|
+
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
@@ -37,7 +40,6 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
-	// Validate inputs
 	if err := errormsg.ValidateEmail(email); err != nil {
 		return nil, fmt.Errorf("invalid email: %w", err)
 	}
@@ -47,18 +49,14 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 	if err := errormsg.ValidatePassword(password); err != nil {
 		return nil, fmt.Errorf("invalid password: %w", err)
 	}
-
-	// Hash password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost+2)
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Hashing error"})
 	}
-
-	// Insert new user
 	now := time.Now()
 	res, err := r.db.ExecContext(ctx,
-		`INSERT INTO users (username, email, password_hash, created_at) VALUES (?, ?, ?, ?)`,
-		username, email, hashedPassword, now)
+		`INSERT INTO users (username, email, password_hash, created_at, role, blocked) VALUES (?, ?, ?, ?, ?, ?)`,
+		username, email, hashedPassword, now, "user", false)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed: users.email") {
 			return nil, errormsg.ErrDuplicateEmail
@@ -68,20 +66,18 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		}
 		return nil, fmt.Errorf("failed to create user: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: err.Error()})
 	}
-
-	// Get inserted user ID
 	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user ID: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database error"})
 	}
-
-	// Return created user
 	return &models.User{
 		ID:           int(id),
 		Username:     username,
 		Email:        email,
 		PasswordHash: string(hashedPassword),
 		CreatedAt:    now,
+		Role:         "user",
+		Blocked:      false,
 	}, nil
 }
 
@@ -90,30 +86,24 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
-	// Validate inputs
 	if err := errormsg.ValidateEmail(email); err != nil {
 		return nil, fmt.Errorf("invalid email: %w", err)
 	}
 	if err := errormsg.ValidatePassword(password); err != nil {
 		return nil, fmt.Errorf("invalid password: %w", err)
 	}
-
-	// Fetch user by email
 	var user models.User
 	err := r.db.QueryRowContext(ctx,
-		`SELECT id, username, email, password_hash, created_at FROM users WHERE email = ?`,
-		email).Scan(&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.CreatedAt)
+		`SELECT id, username, email, password_hash, created_at, role, blocked FROM users WHERE email = ?`,
+		email).Scan(&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.Role, &user.Blocked)
 	if err == sql.ErrNoRows {
 		return nil, errormsg.ErrInvalidLogin
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch user: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
 	}
-
-	// Compare password
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
 		return nil, errormsg.ErrInvalidLogin
 	}
-
 	return &user, nil
 }

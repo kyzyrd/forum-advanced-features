@@ -15,28 +15,39 @@
         <h1>FORUM</h1>
         <nav>
             <a href="/posts">Posts</a>
+            {{ if .UserID }}
             <a href="/posts/create">Create Post</a>
+            {{ end }}
             <a href="/categories">Categories</a>
+            {{ if .IsAdmin }}
+            <a href="/users">Users</a>
+            {{ end }}
+            {{ if .UserID }}
             <a href="/logout">Logout</a>
+            {{ else }}
+            <a href="/login">Login</a>
+            {{ end }}
         </nav>
     </header>
-
     <main>
         <h2>{{.Post.Title}}</h2>
+        {{ if .IsAdmin }}
+        <form method="POST" action="/posts/delete">
+            <input type="hidden" name="post_id" value="{{.Post.ID}}">
+            <button type="submit" aria-label="Delete post">Delete Post</button>
+        </form>
+        {{ end }}
         <p>
-            By <a href="/profile/{{.Post.Username}}">{{.Post.Username}}</a>
+            By {{.Post.Username}}
             on {{.Post.CreatedAt.Format "2006-01-02 15:04"}}
         </p>
-
         <p class="post-body">{{.Post.Body}}</p>
-
         <p>
             Categories:
             {{range .Post.Categories}}{{.Name}}, {{else}}None{{end}}
         </p>
-
         <p>Likes: {{.Post.Likes}} | Dislikes: {{.Post.Dislikes}}</p>
-
+        {{ if .UserID }}
         <div class="like-dislike-container">
             <form method="POST" action="/likes" class="like-dislike">
                 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -53,10 +64,9 @@
                 <button type="submit" aria-label="Dislike post">👎 Dislike</button>
             </form>
         </div>
-
+        {{ end }}
         <h3>Comments</h3>
-
-        <!-- Root comment form -->
+        {{ if .UserID }}
         <form method="POST" action="/comments/create" class="comment-form">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
             <input type="hidden" name="post_id" value="{{.Post.ID}}">
@@ -64,17 +74,27 @@
             <textarea name="content" id="content" required aria-label="Comment content"></textarea>
             <button type="submit" aria-label="Add comment">Comment</button>
         </form>
-
-        <!-- Recursive comment rendering -->
+        {{ end }}
+        {{ range .Comments }}
+            {{ template "comment" . }}
+        {{ else }}
+            <p>No comments yet.</p>
+        {{ end }}
         {{ define "comment" }}
         <div class="comment">
             <p>
-                <strong><a href="/profile/{{.Username}}">{{.Username}}</a></strong>
+                <strong>{{.Username}}</strong>
                 on {{.CreatedAt.Format "2006-01-02 15:04"}}:
             </p>
             <p>{{.Content}}</p>
             <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
-
+            {{ if $.IsAdmin }}
+            <form method="POST" action="/comments/delete">
+                <input type="hidden" name="comment_id" value="{{.ID}}">
+                <button type="submit" aria-label="Delete comment">Delete Comment</button>
+            </form>
+            {{ end }}
+            {{ if $.UserID }}
             <div class="like-dislike-container">
                 <form method="POST" action="/likes" class="like-dislike">
                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
@@ -91,34 +111,22 @@
                     <button type="submit" aria-label="Dislike comment">👎 Dislike</button>
                 </form>
             </div>
-
-            <!-- Reply form -->
             <form method="POST" action="/comments/create" class="reply-form">
                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                <input type="hidden" name="post_id" value="{{.PostID}}">
+                <input type="hidden" name="post_id" value="{{$.Post.ID}}">
                 <input type="hidden" name="parent_id" value="{{.ID}}">
-                <textarea name="content" required placeholder="Reply..." aria-label="Reply content"></textarea>
-                <button type="submit" aria-label="Reply to comment">Reply</button>
+                <label for="content-{{.ID}}">Reply:</label>
+                <textarea name="content" id="content-{{.ID}}" required aria-label="Reply content"></textarea>
+                <button type="submit" aria-label="Reply">Reply</button>
             </form>
-
-            <!-- Nested replies -->
-            {{ if .Children }}
-                <div class="comment-children">
-                    {{ range .Children }}
-                        {{ template "comment" . }}
-                    {{ end }}
-                </div>
             {{ end }}
+            <div class="comment-children">
+                {{ range .Children }}
+                {{ template "comment" . }}
+                {{ end }}
+            </div>
         </div>
         {{ end }}
-
-        <!-- Render all root comments -->
-        {{ range .Comments }}
-            {{ template "comment" . }}
-        {{ else }}
-            <p>No comments yet.</p>
-        {{ end }}
-
         <p>
             <a href="/posts">Back to Posts</a> |
             <a href="/categories">Categories</a>

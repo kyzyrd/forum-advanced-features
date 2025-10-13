@@ -1,6 +1,7 @@
 /* ==================== */
 /* Forms and Inputs     */
 /* ==================== */
+
 form {
   margin: 1.5em 0;
   background: #121212;
@@ -46,6 +47,7 @@ textarea {
 /* ==================== */
 /* Comment Form         */
 /* ==================== */
+
 form.comment-form textarea {
   max-width: 100%;
 }
@@ -53,6 +55,7 @@ form.comment-form textarea {
 /* ==================== */
 /* Fieldset for Categories */
 /* ==================== */
+
 fieldset {
   margin: 0.75em 0;
   padding: 10px;
@@ -84,6 +87,7 @@ fieldset input[type="checkbox"] {
 /* ==================== */
 /* Categories Grid      */
 /* ==================== */
+
 .categories-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -93,6 +97,7 @@ fieldset input[type="checkbox"] {
 /* ==================== */
 /* Like/Dislike Buttons */
 /* ==================== */
+
 .like-dislike-container {
   display: flex;
   align-items: center;
@@ -120,17 +125,15 @@ form.like-dislike button {
   border-radius: 0;
 }
 
-/* Rounded edges only on the outer sides */
 form.like-dislike button:first-child {
   border-radius: 4px 0 0 4px;
 }
 
 form.like-dislike button:last-child {
   border-radius: 0 4px 4px 0;
-  margin-left: -1px; /* remove double border */
+  margin-left: -1px; 
 }
 
-/* Hover + active states */
 form.like-dislike button:hover {
   background: #fe9d3d;
   color: #0d0d0d;
@@ -144,6 +147,7 @@ form.like-dislike button:active {
 /* ==================== */
 /* Buttons              */
 /* ==================== */
+
 button {
   background: #fe9d3d;
   color: #0d0d0d;
@@ -164,6 +168,7 @@ button:hover {
 /* ==================== */
 /* Error Messages       */
 /* ==================== */
+
 .error {
   background: #e74c3c;
   color: #fff;
@@ -179,6 +184,7 @@ button:hover {
 /* ==================== */
 /* Responsive Design    */
 /* ==================== */
+
 @media (max-width: 600px) {
   form, fieldset {
     margin: 0.5rem;

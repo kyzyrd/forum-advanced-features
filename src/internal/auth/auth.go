@@ -2,9 +2,11 @@ package auth
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"src/internal/errormsg"
@@ -15,7 +17,7 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Repository defines methods for user authentication and registration.
+// SessionService defines methods for session management.
 //--------------------------------------------------------------------------------------|
 
 type SessionService interface {
@@ -30,27 +32,25 @@ type SessionService interface {
 
 func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
-			// Generate CSRF token
 			token, err := csrfStore.GenerateCSRF()
-			// Check for errors
 			if err != nil {
 				log.Printf("Failed to generate CSRF token: %v", err)
 				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 				return
 			}
-			// Render registration template with CSRF token
 			web.RndrTmplt(w, "register.html", map[string]any{"CSRFToken": token})
 			return
 		case http.MethodPost:
-			// Parse form data
 			if err := r.ParseForm(); err != nil {
 				log.Printf("Failed to parse form: %v", err)
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render registration template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Invalid form data",
 					"CSRFToken": token,
@@ -58,23 +58,27 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 				return
 			}
 
-			// Validate CSRF token
 			token := r.FormValue("csrf_token")
 			if token == "" {
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render registration template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "CSRF token missing",
 					"CSRFToken": token,
 				})
 				return
 			}
-			// Check if CSRF token is valid
 			if !csrfStore.ValidateCSRF(token) {
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render registration template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Invalid or expired CSRF token",
 					"CSRFToken": token,
@@ -82,13 +86,17 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 				return
 			}
 
-			// Sanitize and validate inputs
 			email := web.Sanitize(r.FormValue("email"))
 			username := web.Sanitize(r.FormValue("username"))
 			password := r.FormValue("password")
 
 			if email == "" || username == "" || password == "" {
-				token, _ := csrfStore.GenerateCSRF()
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Email, username, and password required",
 					"CSRFToken": token,
@@ -96,13 +104,11 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 				return
 			}
 
-			// Register user
 			ctx := r.Context()
 			_, err := repo.Register(ctx, email, username, password)
 			if err != nil {
 				log.Printf("Registration failed for email %s: %v", email, err)
 				var errorMsg string
-				// Determine specific error message
 				switch {
 				case errors.Is(err, errormsg.ErrDuplicateEmail):
 					errorMsg = "Email already used"
@@ -118,9 +124,12 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render registration template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     errorMsg,
 					"CSRFToken": token,
@@ -128,7 +137,6 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 				return
 			}
 
-			// Redirect to login page after successful registration
 			log.Printf("User registered successfully: email %s", email)
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 		default:
@@ -143,26 +151,25 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 
 func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Handle GET and POST methods
 		switch r.Method {
 		case http.MethodGet:
-			// Generate CSRF token
 			token, err := csrfStore.GenerateCSRF()
-			// Check for errors
 			if err != nil {
 				log.Printf("Failed to generate CSRF token: %v", err)
 				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 				return
 			}
-			// Render login template with CSRF token
 			web.RndrTmplt(w, "login.html", map[string]any{"CSRFToken": token})
 			return
 		case http.MethodPost:
 			if err := r.ParseForm(); err != nil {
 				log.Printf("Failed to parse form: %v", err)
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render login template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Invalid form data",
 					"CSRFToken": token,
@@ -170,12 +177,14 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				return
 			}
 
-			// Validate CSRF token
 			token := r.FormValue("csrf_token")
 			if token == "" {
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render login template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "CSRF token missing",
 					"CSRFToken": token,
@@ -183,9 +192,12 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				return
 			}
 			if !csrfStore.ValidateCSRF(token) {
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render login template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Invalid or expired CSRF token",
 					"CSRFToken": token,
@@ -193,12 +205,16 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				return
 			}
 
-			// Sanitize and validate inputs
 			email := web.Sanitize(r.FormValue("email"))
 			password := r.FormValue("password")
 
 			if email == "" || password == "" {
-				token, _ := csrfStore.GenerateCSRF()
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Email and password required",
 					"CSRFToken": token,
@@ -206,7 +222,6 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				return
 			}
 
-			// Authenticate user
 			ctx := r.Context()
 			user, err := repo.Login(ctx, email, password)
 			if err != nil {
@@ -218,9 +233,12 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				// Generate new CSRF token
-				token, _ := csrfStore.GenerateCSRF()
-				// Render login template with error message and CSRF token
+				token, err := csrfStore.GenerateCSRF()
+				if err != nil {
+					log.Printf("Failed to generate CSRF token: %v", err)
+					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+					return
+				}
 				web.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     errorMsg,
 					"CSRFToken": token,
@@ -228,7 +246,6 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				return
 			}
 
-			// Create session
 			session, err := sessions.CreateSession(ctx, user.ID, middleware.ClientIP(r), r.UserAgent())
 			if err != nil {
 				log.Printf("Session creation failed for user %d: %v", user.ID, err)
@@ -236,7 +253,6 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				return
 			}
 
-			// Set session cookie
 			http.SetCookie(w, &http.Cookie{
 				Name:     "session_id",
 				Value:    session.ID,
@@ -285,19 +301,26 @@ func LogoutHndlr(sessions SessionService) http.HandlerFunc {
 // RqrAuthMddlwre is middleware that requires authentication for protected routes.
 //--------------------------------------------------------------------------------------|
 
-func RqrAuthMddlwre(next http.Handler, sessions SessionService) http.HandlerFunc {
+type ctxKeyUserID struct{}
+
+func RqrAuthMddlwre(db *sql.DB, next http.Handler, sessions SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/posts") || r.URL.Path == "/categories") {
+			ctx := context.WithValue(r.Context(), ctxKeyUserID{}, 0)
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
 		cookie, err := r.Cookie("session_id")
 		if err != nil || cookie.Value == "" {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-
-		// Validate session
 		session, err := sessions.GetSession(r.Context(), cookie.Value)
 		if err != nil || session.ExpiresAt.Before(time.Now()) {
 			if err != nil {
 				log.Printf("Failed to get session %s: %v", cookie.Value, err)
+			} else {
+				log.Printf("Session %s expired for user %d", cookie.Value, session.UserID)
 			}
 			http.SetCookie(w, &http.Cookie{
 				Name:     "session_id",
@@ -312,9 +335,23 @@ func RqrAuthMddlwre(next http.Handler, sessions SessionService) http.HandlerFunc
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-
-		// Add user ID to context
-		ctx := context.WithValue(r.Context(), "user_id", session.UserID)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		var blocked bool
+		err = db.QueryRowContext(r.Context(), `SELECT blocked FROM users WHERE id = ?`, session.UserID).Scan(&blocked)
+		if err == sql.ErrNoRows {
+			log.Printf("User ID %d not found in database", session.UserID)
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if err != nil {
+			log.Printf("Failed to check blocked status for user %d: %v", session.UserID, err)
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if blocked {
+			log.Printf("Blocked user %d attempted access", session.UserID)
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			ctx := context.WithValue(r.Context(), ctxKeyUserID{}, session.UserID)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		}
 	}
 }
