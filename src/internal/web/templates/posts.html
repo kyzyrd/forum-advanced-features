@@ -58,8 +58,14 @@
                 </p>
                 <p class="post-body">{{.Body}}</p>
                 <p>
-                    Categories: 
-                    {{range .Categories}}{{.Name}}, {{else}}None{{end}}
+                    Categories:
+                    {{ if .Categories }}
+                        {{ range $i, $c := .Categories }}
+                            {{ if $i }}, {{ end }}{{ $c.Name }}
+                        {{ end }}
+                    {{ else }}
+                        None
+                    {{ end }}
                 </p>
                 <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
                 <div class="like-dislike-container">
@@ -79,6 +85,7 @@
                     </form>
                     {{ if $.IsAdmin }}
                     <form method="POST" action="/posts/delete">
+                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                         <input type="hidden" name="post_id" value="{{.ID}}">
                         <button type="submit" aria-label="Delete post">Delete Post</button>
                     </form>

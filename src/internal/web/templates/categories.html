@@ -15,7 +15,9 @@
         <h1>FORUM</h1>
         <nav>
             <a href="/posts">Posts</a>
+            {{ if .UserID }}
             <a href="/posts/create">Create Post</a>
+            {{ end }}
             <a href="/categories">Categories</a>
             <a href="/logout">Logout</a>
         </nav>

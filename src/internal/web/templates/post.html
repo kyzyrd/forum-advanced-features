@@ -44,7 +44,13 @@
         <p class="post-body">{{.Post.Body}}</p>
         <p>
             Categories:
-            {{range .Post.Categories}}{{.Name}}, {{else}}None{{end}}
+            {{ if .Post.Categories }}
+                {{ range $i, $c := .Post.Categories }}
+                    {{ if $i }}, {{ end }}{{ $c.Name }}
+                {{ end }}
+            {{ else }}
+                None
+            {{ end }}
         </p>
         <p>Likes: {{.Post.Likes}} | Dislikes: {{.Post.Dislikes}}</p>
         {{ if .UserID }}
@@ -121,9 +127,11 @@
             </form>
             {{ end }}
             <div class="comment-children">
+            {{ if lt .Depth 3 }}
                 {{ range .Children }}
-                {{ template "comment" . }}
+                    {{ template "comment" . }}
                 {{ end }}
+            {{ end }}
             </div>
         </div>
         {{ end }}

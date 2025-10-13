@@ -12,7 +12,8 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-//
+// BlockUserHndlr handles blocking a user via POST "user_id" and updates the database.
+// On success, redirects to "/users".
 //--------------------------------------------------------------------------------------|
 
 func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
@@ -35,7 +36,7 @@ func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
 }
 
 //--------------------------------------------------------------------------------------|
-//
+// ListUsersHndlr returns a PageHandler that renders a user list for admins via GET.
 //--------------------------------------------------------------------------------------|
 
 func ListUsersHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler {

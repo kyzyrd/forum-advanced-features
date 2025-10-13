@@ -1,3 +1,9 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 /* ==================== */
 /* Body and Layout      */
 /* ==================== */
@@ -9,6 +15,10 @@ body {
   color: #eee;
   background: #0d0d0d;
   padding: 0.5rem 1rem;
+}
+
+section, article, h2, h3 {
+  scroll-margin-top: 1.5rem;
 }
 
 /* ==================== */
@@ -69,6 +79,10 @@ main {
 /* ==================== */
 
 @media (max-width: 600px) {
+  nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
   body {
     padding: 0.25rem 0.5rem;
     font-size: 15px;
@@ -78,3 +92,4 @@ main {
     margin: 0.5rem;
   }
 }
+

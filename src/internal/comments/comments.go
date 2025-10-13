@@ -21,7 +21,7 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const (
-	mxCmmntCntnt = 1250 // Maximum characters for comments content
+	mxCmmntCntnt = 1250 // maximum allowed length for comment content
 )
 
 //--------------------------------------------------------------------------------------|
@@ -121,7 +121,8 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 }
 
 //--------------------------------------------------------------------------------------|
-//
+// DeleteCommentHndlr handles POST requests to delete a comment by ID.
+// Redirects to the post page or returns an error if invalid.
 //--------------------------------------------------------------------------------------|
 
 func DeleteCommentHndlr(db *sql.DB) middleware.PageHandler {

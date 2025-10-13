@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"fmt"
 	"html/template"
 	"log"
 	"net"
@@ -58,9 +59,7 @@ func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
 				status = http.StatusInternalServerError
 			}
 			w.WriteHeader(status)
-			_ = tmpl.ExecuteTemplate(w, "base", struct {
-				Error string
-			}{Error: err.Error()})
+			fmt.Fprint(w, "Error: "+err.Error())
 
 			log.Printf("[RequestID: %s] [%s] %s -> %d (%v) error: %v",
 				requestID, r.Method, r.URL.Path, status, time.Since(start), err)
@@ -108,7 +107,8 @@ func generateRequestID() string {
 }
 
 //--------------------------------------------------------------------------------------|
-//
+// AdminMiddleware ensures the user is authenticated and has an "admin" role before
+// calling the next PageHandler. Returns HTTPError if unauthorized or forbidden.
 //--------------------------------------------------------------------------------------|
 
 func AdminMiddleware(db *sql.DB, next PageHandler) PageHandler {

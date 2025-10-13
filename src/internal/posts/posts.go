@@ -69,10 +69,16 @@ func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 				return "", nil, fmt.Errorf("failed to generate CSRF token: %w", err)
 			}
 
-			userID, _ := r.Context().Value("user_id").(int)
+			userID, ok := r.Context().Value("user_id").(int)
+			if !ok {
+				userID = 0
+			}
 			var isAdmin bool
 			if userID != 0 {
-				db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
+				err := db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
+				if err != nil {
+					return "", nil, fmt.Errorf("failed to check admin role: %w", err)
+				}
 			}
 
 			return "create_post.html", map[string]any{
@@ -326,30 +332,26 @@ func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.C
 		}
 		defer rows.Close()
 
-		var comments []models.CommentWithDetails
-		commentMap := make(map[int]*models.CommentWithDetails)
+		var flatComments []CommentView
 		for rows.Next() {
-			var c models.CommentWithDetails
-			if err := rows.Scan(&c.ID, &c.PostID, &c.UserID, &c.ParentID, &c.Content, &c.CreatedAt, &c.Username, &c.Likes, &c.Dislikes); err != nil {
+			var c CommentView
+			var parentID sql.NullInt64
+			if err := rows.Scan(&c.ID, &c.PostID, &c.UserID, &parentID, &c.Content, &c.CreatedAt, &c.Username, &c.Likes, &c.Dislikes); err != nil {
 				return "", nil, fmt.Errorf("failed to scan comment: %w", err)
 			}
-			commentMap[c.ID] = &c
-			if c.ParentID == nil {
-				comments = append(comments, c)
+			if parentID.Valid {
+				c.ParentID = &c.ID // Set ParentID if valid
+			} else {
+				c.ParentID = nil
 			}
+			flatComments = append(flatComments, c)
 		}
 		if err := rows.Err(); err != nil {
 			return "", nil, fmt.Errorf("error iterating comments: %w", err)
 		}
 
-		// Build comment hierarchy
-		for _, c := range commentMap {
-			if c.ParentID != nil {
-				if parent, ok := commentMap[*c.ParentID]; ok {
-					parent.Children = append(parent.Children, *c)
-				}
-			}
-		}
+		// Build rooted comment tree
+		comments := buildCommentTree(flatComments)
 
 		// Generate CSRF token
 		token, err := csrfStore.GenerateCSRF()
@@ -411,7 +413,8 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 }
 
 //--------------------------------------------------------------------------------------|
-//
+// DeletePostHndlr handles POST requests to delete a post by "post_id".
+// Only POST is allowed; errors for invalid ID or DB failure.
 //--------------------------------------------------------------------------------------|
 
 func DeletePostHndlr(db *sql.DB) middleware.PageHandler {

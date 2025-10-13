@@ -50,13 +50,35 @@
   border-left: 2px solid #555;
 }
 
+.user {
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  background-color: #0d0d0d;
+  color: #ccc;
+}
+
+.user p {
+  font-size: 14px;
+  color: #ccc;
+  margin-bottom: 4px;
+}
+
+.user:hover {
+  border-color: #fe9d3d;
+  transition: border-color 0.2s ease-in-out;
+}
+
 /* ==================== */
 /* Spinner Animation    */
 /* ==================== */
 
 .spinner-container {
-  text-align: center;
-  margin: 0.75rem 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 1rem 0;
 }
 
 .spinner {

@@ -7,3 +7,20 @@
   padding: 0;
   box-sizing: border-box;
 }
+
+html, body {
+  height: 100%;
+  font-family: "Verdana", "Geneva", "Lucida", sans-serif;
+  color: #eee;
+  background: #0d0d0d;
+}
+
+img, picture, video, canvas, svg {
+  display: block;
+  max-width: 100%;
+}
+
+input, button, textarea, select {
+  font: inherit;
+  color: inherit;
+}
