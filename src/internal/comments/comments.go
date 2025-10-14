@@ -31,6 +31,7 @@ const (
 
 func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+
 		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
@@ -54,6 +55,7 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 
+		// Initialize TemplateStore
 		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
 		if err != nil {
 			log.Fatalf("Failed to initialize TemplateStore: %v", err)
@@ -133,23 +135,34 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 
 func DeleteCommentHndlr(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Check if the request method is POST
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
-		commentIDStr := r.FormValue("comment_id")
-		commentID, err := strconv.Atoi(commentIDStr)
+
+		// Parse the form
+		commentIDStr := r.FormValue("comment_id")    // comment_id is the name of the input field
+		commentID, err := strconv.Atoi(commentIDStr) // convert string to int
 		if err != nil {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid comment ID"}
 		}
+
+		// Get the post ID
 		var postID int
+
+		// Verify comment exists
 		err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
 		if err != nil {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Comment not found"}
 		}
+
+		// Delete the comment
 		_, err = db.ExecContext(r.Context(), `DELETE FROM comments WHERE id = ?`, commentID)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to delete comment: %w", err)
 		}
+
+		// Redirect to the post page
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 		return "", nil, nil
 	}

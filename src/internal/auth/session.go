@@ -23,9 +23,9 @@ const SessionTTL = 24 * time.Hour
 //--------------------------------------------------------------------------------------|
 
 type SessionStrg interface {
-	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
-	GetSession(ctx context.Context, id string) (*models.Session, error)
-	DeleteSession(ctx context.Context, id string) error
+	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error) // Creates a new session
+	GetSession(ctx context.Context, id string) (*models.Session, error)                           // Retrieves a session
+	DeleteSession(ctx context.Context, id string) error                                           // Deletes a session
 }
 
 //--------------------------------------------------------------------------------------|
@@ -62,12 +62,15 @@ func NewSessionID() (string, error) {
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStrg) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
+
+	// Generate a new session ID
 	id, err := NewSessionID()
 	if err != nil {
 		return nil, err
 	}
 	expiresAt := time.Now().Add(SessionTTL)
 
+	// Insert the session into the database
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
@@ -76,6 +79,7 @@ func (s *DBSessionStrg) CreateSession(ctx context.Context, userID int, ip, ua st
 		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
+	// Return the new session
 	return &models.Session{
 		ID:        id,
 		UserID:    userID,
@@ -91,6 +95,7 @@ func (s *DBSessionStrg) CreateSession(ctx context.Context, userID int, ip, ua st
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStrg) GetSession(ctx context.Context, id string) (*models.Session, error) {
+	// Retrieve the session from the database
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at FROM sessions WHERE id = ?`,
@@ -107,6 +112,7 @@ func (s *DBSessionStrg) GetSession(ctx context.Context, id string) (*models.Sess
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStrg) DeleteSession(ctx context.Context, id string) error {
+	// Delete the session from the database
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete session: %w", err)
@@ -119,9 +125,9 @@ func (s *DBSessionStrg) DeleteSession(ctx context.Context, id string) error {
 //--------------------------------------------------------------------------------------|
 
 type SessionMngr struct {
-	cache   *lruCache
-	storage SessionStrg
-	ttl     time.Duration
+	cache   *lruCache     // LRU cache
+	storage SessionStrg   // Persistent storage
+	ttl     time.Duration // Session TTL
 }
 
 //--------------------------------------------------------------------------------------|
@@ -129,10 +135,10 @@ type SessionMngr struct {
 //--------------------------------------------------------------------------------------|
 
 type lruCache struct {
-	cache   map[string]models.Session
-	keys    []string
-	maxSize int
-	mutex   sync.Mutex
+	cache   map[string]models.Session // Cache
+	keys    []string                  // List of keys
+	maxSize int                       // Maximum size
+	mutex   sync.Mutex                // Mutex
 }
 
 //--------------------------------------------------------------------------------------|
@@ -141,9 +147,9 @@ type lruCache struct {
 
 func NewLRUCache(maxSize int) *lruCache {
 	return &lruCache{
-		cache:   make(map[string]models.Session),
-		keys:    make([]string, 0, maxSize),
-		maxSize: maxSize,
+		cache:   make(map[string]models.Session), // Initialize the cache
+		keys:    make([]string, 0, maxSize),      // Initialize the keys
+		maxSize: maxSize,                         // Set the maximum size
 	}
 }
 
@@ -152,9 +158,11 @@ func NewLRUCache(maxSize int) *lruCache {
 //--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Store(key string, value models.Session) {
+	// Add the session to the cache
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
+	// Evict the oldest session if the cache is full
 	if len(c.cache) >= c.maxSize {
 		delete(c.cache, c.keys[0])
 		c.keys = c.keys[1:]
@@ -197,8 +205,8 @@ func (c *lruCache) Delete(key string) {
 func NewSessionMngr(storage SessionStrg, ttl time.Duration) *SessionMngr {
 	return &SessionMngr{
 		cache:   NewLRUCache(1000), // Configurable size
-		storage: storage,
-		ttl:     ttl,
+		storage: storage,           // Persistent storage
+		ttl:     ttl,               // Session TTL
 	}
 }
 
@@ -220,18 +228,23 @@ func (sm *SessionMngr) CreateSession(ctx context.Context, userID int, ip, ua str
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionMngr) GetSession(ctx context.Context, id string) (*models.Session, error) {
+	// Check if the session is in cache
 	if s, ok := sm.cache.Load(id); ok && s.ExpiresAt.After(time.Now()) {
 		return &s, nil
 	}
 
+	// Retrieve the session from storage
 	s, err := sm.storage.GetSession(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
+	// Store the session in cache
 	if s.ExpiresAt.After(time.Now()) {
 		sm.cache.Store(id, *s)
 	}
+
+	// Return the session
 	return s, nil
 }
 
@@ -240,7 +253,7 @@ func (sm *SessionMngr) GetSession(ctx context.Context, id string) (*models.Sessi
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionMngr) DeleteSession(ctx context.Context, id string) error {
-	sm.cache.Delete(id)
+	sm.cache.Delete(id) // Remove the session from cache
 	return sm.storage.DeleteSession(ctx, id)
 }
 

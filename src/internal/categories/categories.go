@@ -6,10 +6,12 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
+	"context"
+
+	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
@@ -18,83 +20,63 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// CreateCategoryHndlr handles creating new categories.
+// Constants and Types
 //--------------------------------------------------------------------------------------|
 
-func CreateCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		// Handle GET request
-		if r.Method == http.MethodGet {
-			// Generate CSRF token for form
-			token, err := csrfStore.GenerateCSRF()
-			// Handle error
-			if err != nil {
-				log.Printf("Failed to generate CSRF token: %v", err)
-				return "category_create.html", map[string]any{"Error": "Failed to generate CSRF token"}, nil
-			}
-			return "category_create.html", map[string]any{"CSRFToken": token}, nil
-		}
+// Repository interface
+type Repository interface {
+	GetCategories(ctx context.Context) ([]models.Category, error)                                                            // Fetches categories
+	GetPostsByCategory(ctx context.Context, categoryID, userID int, filter string, limit, offset int) ([]models.Post, error) // Fetches posts
+	CreateCategory(ctx context.Context, name string) (*models.Category, error)                                               // Creates a new category
+}
 
-		// Handle POST request
+//--------------------------------------------------------------------------------------|
+// CreateCategoryHndlr function for creating a new category handler function
+//--------------------------------------------------------------------------------------|
+
+func CreateCategoryHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Check if the request method is POST
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
 
-		// Parse form data
+		// Parse the form
 		if err := r.ParseForm(); err != nil {
-			return "category_create.html", map[string]any{"Error": "Invalid form data"}, nil
+			log.Printf("Failed to parse form: %v", err)
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"}
 		}
 
-		// Validate CSRF token
+		// Validate the CSRF token
 		token := r.FormValue("csrf_token")
-		if token == "" {
-			return "category_create.html", map[string]any{"Error": "CSRF token missing"}, nil
-		}
-		if !csrfStore.ValidateCSRF(token) {
-			return "category_create.html", map[string]any{"Error": "Invalid or expired CSRF token"}, nil
+		if token == "" || !csrfStore.ValidateCSRF(token) {
+			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 
-		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
-		if err != nil {
-			log.Fatalf("Failed to initialize TemplateStore: %v", err)
-		}
-
-		// Sanitize and validate category name
+		// Get the category name
 		name := ts.Sanitize(r.FormValue("name"))
 		if name == "" {
-			return "category_create.html", map[string]any{"Error": "Name required"}, nil
+			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Category name required"}
 		}
 
-		// Check for duplicate category name
-		var exists bool
-		err = db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM categories WHERE name = ?)`, name).Scan(&exists)
+		// Create the category
+		repo := auth.NewDBRepo(db)
+		_, err := repo.CreateCategory(r.Context(), name)
 		if err != nil {
-			log.Printf("Failed to check category %s existence: %v", name, err)
-			return "", nil, fmt.Errorf("failed to check category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+			log.Printf("Failed to create category: %v", err)
+			return "", nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to create category"}
 		}
-		if exists {
-			return "category_create.html", map[string]any{"Error": "Category name already exists"}, nil
-		}
-
-		// Insert new category
-		_, err = db.ExecContext(r.Context(), `INSERT INTO categories (name) VALUES (?)`, name)
-		if err != nil {
-			log.Printf("Failed to create category %s: %v", name, err)
-			return "", nil, fmt.Errorf("failed to create category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database insertion failed"})
-		}
-
-		// Redirect to categories list
-		http.Redirect(w, r, "/categories", http.StatusSeeOther)
 		return "", nil, nil
 	}
 }
 
 //--------------------------------------------------------------------------------------|
-// GetCategoriesHndlr retrieves and displays all categories.
+// GetCategoriesHndlr - Get all categories and display them on the categories page
 //--------------------------------------------------------------------------------------|
 
 func GetCategoriesHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Check if the request method is GET
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
@@ -145,6 +127,7 @@ func GetCategoriesHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 
 func GetPostsByCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Check if the request method is GET
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
@@ -197,6 +180,8 @@ func GetPostsByCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *sec
 			ORDER BY p.created_at DESC
 			LIMIT ? OFFSET ?
 		`
+
+		// Execute query
 		rows, err := db.QueryContext(r.Context(), query, categoryID, limit, offset)
 		if err != nil {
 			log.Printf("Failed to load posts for category %s: %v", categoryID, err)
@@ -207,6 +192,7 @@ func GetPostsByCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *sec
 		// Scan posts into slice
 		var posts []models.PostWithDetails
 		for rows.Next() {
+			// Scan post
 			var p models.PostWithDetails
 			var catIDs, catNames sql.NullString
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt,

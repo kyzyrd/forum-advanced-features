@@ -18,9 +18,12 @@ import (
 
 func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Check if the request method is POST
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
+
+		// Parse the form
 		userIDStr := r.FormValue("user_id")
 		userID, err := strconv.Atoi(userIDStr)
 		if err != nil {
@@ -30,6 +33,8 @@ func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to block user: %w", err)
 		}
+
+		// Redirect to the users page
 		http.Redirect(w, r, "/users", http.StatusSeeOther)
 		return "", nil, nil
 	}
@@ -41,14 +46,19 @@ func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
 
 func ListUsersHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Check if the request method is GET
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
+
+		// Get the list of users
 		rows, err := db.QueryContext(r.Context(), `SELECT id, username, email, blocked FROM users`)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to load users: %w", err)
 		}
 		defer rows.Close()
+
+		// Scan users into slice
 		var users []struct {
 			ID       int
 			Username string
@@ -70,11 +80,15 @@ func ListUsersHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler 
 		if err := rows.Err(); err != nil {
 			return "", nil, fmt.Errorf("error iterating users: %w", err)
 		}
+
+		// Get the current user ID
 		userID, _ := r.Context().Value("user_id").(int)
 		var isAdmin bool
 		if userID != 0 {
 			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
 		}
+
+		// Render the template
 		return "users.html", map[string]any{
 			"Users":   users,
 			"UserID":  userID,

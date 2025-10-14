@@ -12,7 +12,6 @@ import (
 //--------------------------------------------------------------------------------------|
 
 func main() {
-	// Initialize configuration, database, templates, and services
 	cfg, err := config.Setup()
 	if err != nil {
 		log.Fatalf("Failed to setup application: %v", err)

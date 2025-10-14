@@ -1,17 +1,11 @@
 package middleware
 
 import (
-	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
-	"fmt"
-	"html/template"
-	"log"
-	"net"
 	"net/http"
+	"src/internal/auth"
 	"src/internal/errormsg"
-	"strings"
-	"time"
+	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -23,12 +17,18 @@ type HTTPError struct {
 	Message string
 }
 
+type AuthMiddleware struct{}
+
+func NewAuthMiddleware() *AuthMiddleware {
+	return &AuthMiddleware{}
+}
+
 //--------------------------------------------------------------------------------------|
 // PageHandler defines a function type for handling HTTP requests and returning
 // template name, data, and error.
 //--------------------------------------------------------------------------------------|
 
-type PageHandler func(w http.ResponseWriter, r *http.Request) (string, any, error)
+type PageHandler func(http.ResponseWriter, *http.Request) (string, any, error)
 
 //--------------------------------------------------------------------------------------|
 // Error implements the error interface for HTTPError.
@@ -41,39 +41,60 @@ func (e HTTPError) Error() string { return e.Message }
 // logging and error handling.
 //--------------------------------------------------------------------------------------|
 
-func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
+func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Start the request timer
-		start := time.Now()
-		requestID := generateRequestID()
-
-		// Log the incoming request
-		name, data, err := h(w, r)
-		status := http.StatusOK
-
-		// Handle errors from the handler
+		// Call the PageHandler
+		tmplName, data, err := h(w, r)
 		if err != nil {
-			if he, ok := err.(HTTPError); ok {
-				status = he.Code
-			} else {
-				status = http.StatusInternalServerError
+			if httpErr, ok := err.(errormsg.HTTPError); ok {
+				errormsg.RespondError(w, httpErr)
+				return
 			}
-			w.WriteHeader(status)
-			fmt.Fprint(w, "Error: "+err.Error())
-
-			log.Printf("[RequestID: %s] [%s] %s -> %d (%v) error: %v",
-				requestID, r.Method, r.URL.Path, status, time.Since(start), err)
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Internal server error"})
 			return
 		}
 
-		// Render the template if a name is provided
-		if name != "" {
-			_ = tmpl.ExecuteTemplate(w, name, data)
+		// Check if the template name is empty
+		if tmplName == "" {
+			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			return
 		}
 
-		// Log the completed request
-		log.Printf("[RequestID: %s] [%s] %s -> %d (%v)",
-			requestID, r.Method, r.URL.Path, status, time.Since(start))
+		// Render the template
+		if err := ts.RndrTmplt(w, tmplName, data); err != nil {
+			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: err.Error()})
+		}
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+// AdminMiddleware ensures the user is authenticated and has an "admin" role before
+// calling the next PageHandler. Returns HTTPError if unauthorized or forbidden.
+//--------------------------------------------------------------------------------------|
+
+func AdminMiddleware(db *sql.DB, next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userID, ok := r.Context().Value(auth.CtxKeyUserID{}).(int)
+		if !ok || userID == 0 {
+			errormsg.RespondError(w, errormsg.HTTPError{
+				Code:    http.StatusUnauthorized,
+				Message: "Unauthorized",
+			})
+			return
+		}
+
+		var isAdmin bool
+		err := db.QueryRowContext(r.Context(),
+			`SELECT is_admin FROM users WHERE id = ?`, userID).Scan(&isAdmin)
+		if err != nil || !isAdmin {
+			errormsg.RespondError(w, errormsg.HTTPError{
+				Code:    http.StatusForbidden,
+				Message: "Admin access required",
+			})
+			return
+		}
+
+		next.ServeHTTP(w, r)
 	}
 }
 
@@ -82,47 +103,10 @@ func WithHTML(tmpl *template.Template, h PageHandler) http.HandlerFunc {
 //--------------------------------------------------------------------------------------|
 
 func ClientIP(r *http.Request) string {
-	// Check X-Forwarded-For header for the original client IP
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		return strings.TrimSpace(parts[0])
+
+	// Check if the request is coming from a proxy
+	if ip := r.Header.Get("X-Forwarded-For"); ip != "" {
+		return ip
 	}
-
-	// Fallback to RemoteAddr
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
-
-//--------------------------------------------------------------------------------------|
-// generateRequestID creates a unique request ID for tracking purposes.
-//--------------------------------------------------------------------------------------|
-
-func generateRequestID() string {
-	b := make([]byte, 16)
-	rand.Read(b)
-	return base64.StdEncoding.EncodeToString(b)
-}
-
-//--------------------------------------------------------------------------------------|
-// AdminMiddleware ensures the user is authenticated and has an "admin" role before
-// calling the next PageHandler. Returns HTTPError if unauthorized or forbidden.
-//--------------------------------------------------------------------------------------|
-
-func AdminMiddleware(db *sql.DB, next PageHandler) PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		userID, ok := r.Context().Value("user_id").(int)
-		if !ok || userID == 0 {
-			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Not authenticated"}
-		}
-		var role string
-		err := db.QueryRowContext(r.Context(), `SELECT role FROM users WHERE id = ?`, userID).Scan(&role)
-		if err != nil {
-			log.Printf("Failed to check role for user %d: %v", userID, err)
-			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Admin access required"}
-		}
-		return next(w, r)
-	}
+	return r.RemoteAddr
 }
