@@ -33,6 +33,7 @@ type SessionService interface {
 func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
+		//--------------------- GET — Show form ---------------------//
 		case http.MethodGet:
 			token, err := csrfStore.GenerateCSRF()
 			if err != nil {
@@ -42,6 +43,7 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 			}
 			web.RndrTmplt(w, "register.html", map[string]any{"CSRFToken": token})
 			return
+		//--------------------- POST — Handle submission ---------------------//
 		case http.MethodPost:
 			if err := r.ParseForm(); err != nil {
 				log.Printf("Failed to parse form: %v", err)
@@ -58,6 +60,7 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 				return
 			}
 
+			// Validate CSRF token
 			token := r.FormValue("csrf_token")
 			if token == "" {
 				token, err := csrfStore.GenerateCSRF()
@@ -177,6 +180,7 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				return
 			}
 
+			// Validate CSRF token
 			token := r.FormValue("csrf_token")
 			if token == "" {
 				token, err := csrfStore.GenerateCSRF()

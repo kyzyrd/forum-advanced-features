@@ -14,17 +14,18 @@ import (
 	"src/internal/middleware"
 	"src/internal/models"
 	"src/internal/security"
+	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 // Constants and Types
 //--------------------------------------------------------------------------------------|
 
-const (
-	maxTitleLength = 200  // Maximum characters for post title
-	maxBodyLength  = 3000 // Maximum chracters for post body
-	maxPostsAtOnce = 20   // limit for post pagination
-)
+// const (
+// maxTitleLength = 200  // Maximum characters for post title
+// maxBodyLength  = 3000 // Maximum chracters for post body
+// maxPostsAtOnce = 20   // limit for post pagination
+// )
 
 type PostView struct {
 	models.Post                   // Embeds the base Post model
@@ -97,13 +98,15 @@ func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"}
 		}
 
+		// Validate CSRF token
 		token := r.FormValue("csrf_token")
 		if !csrfStore.ValidateCSRF(token) {
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid CSRF token"}
 		}
 
-		title := r.FormValue("title")
-		body := r.FormValue("body")
+		//
+		title := web.Sanitize(r.FormValue("title"))
+		body := web.Sanitize(r.FormValue("body"))
 		if title == "" || body == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Title and body are required"}
 		}
