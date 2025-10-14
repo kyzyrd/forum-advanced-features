@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -32,6 +33,11 @@ type SessionService interface {
 
 func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+		if err != nil {
+			log.Fatalf("Failed to initialize TemplateStore: %v", err)
+		}
+
 		switch r.Method {
 		//--------------------- GET — Show form ---------------------//
 		case http.MethodGet:
@@ -41,7 +47,7 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 				return
 			}
-			web.RndrTmplt(w, "register.html", map[string]any{"CSRFToken": token})
+			ts.RndrTmplt(w, "register.html", map[string]any{"CSRFToken": token})
 			return
 		//--------------------- POST — Handle submission ---------------------//
 		case http.MethodPost:
@@ -53,7 +59,7 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "register.html", map[string]any{
+				ts.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Invalid form data",
 					"CSRFToken": token,
 				})
@@ -69,7 +75,7 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "register.html", map[string]any{
+				ts.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "CSRF token missing",
 					"CSRFToken": token,
 				})
@@ -82,15 +88,15 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "register.html", map[string]any{
+				ts.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Invalid or expired CSRF token",
 					"CSRFToken": token,
 				})
 				return
 			}
 
-			email := web.Sanitize(r.FormValue("email"))
-			username := web.Sanitize(r.FormValue("username"))
+			email := ts.Sanitize(r.FormValue("email"))
+			username := ts.Sanitize(r.FormValue("username"))
 			password := r.FormValue("password")
 
 			if email == "" || username == "" || password == "" {
@@ -100,7 +106,7 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "register.html", map[string]any{
+				ts.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     "Email, username, and password required",
 					"CSRFToken": token,
 				})
@@ -133,7 +139,7 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "register.html", map[string]any{
+				ts.RndrTmplt(w, "register.html", map[string]any{
 					"Error":     errorMsg,
 					"CSRFToken": token,
 				})
@@ -154,6 +160,10 @@ func RegisterHndlr(repo Repository, csrfStore *security.CSRFStore) http.HandlerF
 
 func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+		if err != nil {
+			log.Fatalf("Failed to initialize TemplateStore: %v", err)
+		}
 		switch r.Method {
 		case http.MethodGet:
 			token, err := csrfStore.GenerateCSRF()
@@ -162,7 +172,7 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 				return
 			}
-			web.RndrTmplt(w, "login.html", map[string]any{"CSRFToken": token})
+			ts.RndrTmplt(w, "login.html", map[string]any{"CSRFToken": token})
 			return
 		case http.MethodPost:
 			if err := r.ParseForm(); err != nil {
@@ -173,7 +183,7 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "login.html", map[string]any{
+				ts.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Invalid form data",
 					"CSRFToken": token,
 				})
@@ -189,7 +199,7 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "login.html", map[string]any{
+				ts.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "CSRF token missing",
 					"CSRFToken": token,
 				})
@@ -202,14 +212,14 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "login.html", map[string]any{
+				ts.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Invalid or expired CSRF token",
 					"CSRFToken": token,
 				})
 				return
 			}
 
-			email := web.Sanitize(r.FormValue("email"))
+			email := ts.Sanitize(r.FormValue("email"))
 			password := r.FormValue("password")
 
 			if email == "" || password == "" {
@@ -219,7 +229,7 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "login.html", map[string]any{
+				ts.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     "Email and password required",
 					"CSRFToken": token,
 				})
@@ -243,7 +253,7 @@ func LoginHndlr(repo Repository, sessions SessionService, csrfStore *security.CS
 					http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 					return
 				}
-				web.RndrTmplt(w, "login.html", map[string]any{
+				ts.RndrTmplt(w, "login.html", map[string]any{
 					"Error":     errorMsg,
 					"CSRFToken": token,
 				})

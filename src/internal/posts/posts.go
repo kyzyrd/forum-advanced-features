@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -104,9 +106,13 @@ func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid CSRF token"}
 		}
 
-		//
-		title := web.Sanitize(r.FormValue("title"))
-		body := web.Sanitize(r.FormValue("body"))
+		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+		if err != nil {
+			log.Fatalf("Failed to initialize TemplateStore: %v", err)
+		}
+
+		title := ts.Sanitize(r.FormValue("title"))
+		body := ts.Sanitize(r.FormValue("body"))
 		if title == "" || body == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Title and body are required"}
 		}
@@ -156,110 +162,149 @@ func CreatePostHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CS
 
 func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		if r.Method != http.MethodGet {
-			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
-		}
-
-		// Parse query parameters for filtering
-		query := r.URL.Query()
-		categoryIDStr := query.Get("category")
-		filterType := query.Get("filter")
 		userID, _ := r.Context().Value("user_id").(int)
-		var isAdmin bool
-		if userID != 0 {
-			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
-		}
+		filter := r.URL.Query().Get("filter")
+		categoryIDStr := r.URL.Query().Get("category")
+		limit, offset := web.GetLimitOffset(r)
 
-		// Fetch categories for filter dropdown
-		rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories`)
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to fetch categories: %w", err)
-		}
-		defer rows.Close()
-		var categories []models.Category
-		for rows.Next() {
-			var cat models.Category
-			if err := rows.Scan(&cat.ID, &cat.Name); err != nil {
-				return "", nil, fmt.Errorf("failed to scan category: %w", err)
-			}
-			categories = append(categories, cat)
-		}
-
-		// Build query for posts
-		querySQL := `
-			SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
-				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-				COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
-			FROM posts p
-			JOIN users u ON p.user_id = u.id
-			LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'`
-		args := []interface{}{}
-		conditions := []string{}
+		var query string
+		var args []interface{}
 		if categoryIDStr != "" {
 			categoryID, err := strconv.Atoi(categoryIDStr)
-			if err == nil {
-				conditions = append(conditions, "p.id IN (SELECT post_id FROM post_categories WHERE category_id = ?)")
-				args = append(args, categoryID)
+			if err != nil {
+				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid category ID"}
 			}
+			query = `
+                     SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+                            COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
+                            COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes,
+                            GROUP_CONCAT(c.id) AS category_ids,
+                            GROUP_CONCAT(c.name) AS category_names
+                     FROM posts p
+                     JOIN users u ON p.user_id = u.id
+                     JOIN post_categories pc ON p.id = pc.post_id
+                     JOIN categories c ON pc.category_id = c.id
+                     LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+                     WHERE pc.category_id = ?
+                     GROUP BY p.id
+                     ORDER BY p.created_at DESC
+                     LIMIT ? OFFSET ?
+                 `
+			args = []interface{}{categoryID, limit, offset}
+		} else if filter == "created" && userID != 0 {
+			query = `
+                     SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+                            COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
+                            COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes,
+                            GROUP_CONCAT(c.id) AS category_ids,
+                            GROUP_CONCAT(c.name) AS category_names
+                     FROM posts p
+                     JOIN users u ON p.user_id = u.id
+                     LEFT JOIN post_categories pc ON p.id = pc.post_id
+                     LEFT JOIN categories c ON pc.category_id = c.id
+                     LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+                     WHERE p.user_id = ?
+                     GROUP BY p.id
+                     ORDER BY p.created_at DESC
+                     LIMIT ? OFFSET ?
+                 `
+			args = []interface{}{userID, limit, offset}
+		} else if filter == "liked" && userID != 0 {
+			query = `
+                     SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+                            COALESCE(SUM(CASE WHEN l2.value = 1 THEN 1 END), 0) AS likes,
+                            COALESCE(SUM(CASE WHEN l2.value = -1 THEN 1 END), 0) AS dislikes,
+                            GROUP_CONCAT(c.id) AS category_ids,
+                            GROUP_CONCAT(c.name) AS category_names
+                     FROM posts p
+                     JOIN users u ON p.user_id = u.id
+                     JOIN likes l ON l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? AND l.value = 1
+                     LEFT JOIN post_categories pc ON p.id = pc.post_id
+                     LEFT JOIN categories c ON pc.category_id = c.id
+                     LEFT JOIN likes l2 ON l2.target_id = p.id AND l2.target_type = 'post'
+                     GROUP BY p.id
+                     ORDER BY p.created_at DESC
+                     LIMIT ? OFFSET ?
+                 `
+			args = []interface{}{userID, limit, offset}
+		} else {
+			query = `
+                     SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+                            COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
+                            COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes,
+                            GROUP_CONCAT(c.id) AS category_ids,
+                            GROUP_CONCAT(c.name) AS category_names
+                     FROM posts p
+                     JOIN users u ON p.user_id = u.id
+                     LEFT JOIN post_categories pc ON p.id = pc.post_id
+                     LEFT JOIN categories c ON pc.category_id = c.id
+                     LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+                     GROUP BY p.id
+                     ORDER BY p.created_at DESC
+                     LIMIT ? OFFSET ?
+                 `
+			args = []interface{}{limit, offset}
 		}
-		if filterType == "created" && userID != 0 {
-			conditions = append(conditions, "p.user_id = ?")
-			args = append(args, userID)
-		}
-		if filterType == "liked" && userID != 0 {
-			conditions = append(conditions, "p.id IN (SELECT target_id FROM likes WHERE user_id = ? AND target_type = 'post' AND value = 1)")
-			args = append(args, userID)
-		}
-		if len(conditions) > 0 {
-			querySQL += " WHERE " + strings.Join(conditions, " AND ")
-		}
-		querySQL += " GROUP BY p.id ORDER BY p.created_at DESC"
 
-		// Fetch posts
-		rows, err = db.QueryContext(r.Context(), querySQL, args...)
+		rows, err := db.QueryContext(r.Context(), query, args...)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to fetch posts: %w", err)
+			return "", nil, fmt.Errorf("failed to load posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
 		}
 		defer rows.Close()
+
 		var posts []models.PostWithDetails
 		for rows.Next() {
 			var p models.PostWithDetails
-			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes); err != nil {
-				return "", nil, fmt.Errorf("failed to scan post: %w", err)
+			var catIDs, catNames sql.NullString
+			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
+				return "", nil, fmt.Errorf("failed to scan post: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
 			}
-			// Fetch categories for each post
-			catRows, err := db.QueryContext(r.Context(),
-				`SELECT c.id, c.name FROM categories c JOIN post_categories pc ON c.id = pc.category_id WHERE pc.post_id = ?`, p.ID)
-			if err != nil {
-				return "", nil, fmt.Errorf("failed to fetch categories for post %d: %w", p.ID, err)
-			}
-			for catRows.Next() {
-				var cat models.Category
-				if err := catRows.Scan(&cat.ID, &cat.Name); err != nil {
-					catRows.Close()
-					return "", nil, fmt.Errorf("failed to scan category: %w", err)
+			if catIDs.Valid && catNames.Valid {
+				ids := strings.Split(catIDs.String, ",")
+				names := strings.Split(catNames.String, ",")
+				for i, id := range ids {
+					if id != "" {
+						catID, _ := strconv.Atoi(id)
+						p.Categories = append(p.Categories, models.Category{ID: catID, Name: names[i]})
+					}
 				}
-				p.Categories = append(p.Categories, cat)
 			}
-			catRows.Close()
 			posts = append(posts, p)
 		}
 		if err := rows.Err(); err != nil {
-			return "", nil, fmt.Errorf("error iterating posts: %w", err)
+			return "", nil, fmt.Errorf("failed to iterate posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
 		}
 
-		// Generate CSRF token
+		var categories []models.Category
+		rows, err = db.QueryContext(r.Context(), `SELECT id, name FROM categories`)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to load categories: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c models.Category
+			if err := rows.Scan(&c.ID, &c.Name); err != nil {
+				return "", nil, fmt.Errorf("failed to scan category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
+			}
+			categories = append(categories, c)
+		}
+
 		token, err := csrfStore.GenerateCSRF()
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", err)
+			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
+		}
+
+		isAdmin := false
+		if userID != 0 {
+			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
 		}
 
 		return "posts.html", map[string]any{
 			"Posts":          posts,
 			"Categories":     categories,
-			"FilterCategory": categoryIDStr,
-			"FilterType":     filterType,
 			"CSRFToken":      token,
+			"FilterType":     filter,
+			"FilterCategory": categoryIDStr,
 			"UserID":         userID,
 			"IsAdmin":        isAdmin,
 		}, nil
@@ -439,5 +484,146 @@ func DeletePostHndlr(db *sql.DB) middleware.PageHandler {
 
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 		return "", nil, nil
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+// GetCreatedPostsHndlr handles GET requests to filter posts created by
+// the logged-in user
+//--------------------------------------------------------------------------------------|
+
+func GetCreatedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		userID, ok := r.Context().Value("user_id").(int)
+		if !ok || userID == 0 {
+			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Not authenticated"}
+		}
+
+		limit, offset := web.GetLimitOffset(r)
+		query := `
+                 SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+                        COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
+                        COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes,
+                        GROUP_CONCAT(c.id) AS category_ids,
+                        GROUP_CONCAT(c.name) AS category_names
+                 FROM posts p
+                 JOIN users u ON p.user_id = u.id
+                 LEFT JOIN post_categories pc ON p.id = pc.post_id
+                 LEFT JOIN categories c ON pc.category_id = c.id
+                 LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+                 WHERE p.user_id = ?
+                 GROUP BY p.id
+                 ORDER BY p.created_at DESC
+                 LIMIT ? OFFSET ?
+             `
+		rows, err := db.QueryContext(r.Context(), query, userID, limit, offset)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to load created posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+		}
+		defer rows.Close()
+
+		var posts []models.PostWithDetails
+		for rows.Next() {
+			var p models.PostWithDetails
+			var catIDs, catNames sql.NullString
+			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
+				return "", nil, fmt.Errorf("failed to scan post: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
+			}
+			if catIDs.Valid && catNames.Valid {
+				ids := strings.Split(catIDs.String, ",")
+				names := strings.Split(catNames.String, ",")
+				for i, id := range ids {
+					if id != "" {
+						catID, _ := strconv.Atoi(id)
+						p.Categories = append(p.Categories, models.Category{ID: catID, Name: names[i]})
+					}
+				}
+			}
+			posts = append(posts, p)
+		}
+		if err := rows.Err(); err != nil {
+			return "", nil, fmt.Errorf("failed to iterate posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
+		}
+
+		token, err := csrfStore.GenerateCSRF()
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
+		}
+
+		return "posts.html", map[string]any{
+			"Posts":     posts,
+			"CSRFToken": token,
+			"Filter":    "created",
+		}, nil
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+// GetLikedPostsHndlr handles GET requests to filter posts liked by the logged-in user
+//--------------------------------------------------------------------------------------|
+
+func GetLikedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		userID, ok := r.Context().Value("user_id").(int)
+		if !ok || userID == 0 {
+			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Not authenticated"}
+		}
+
+		limit, offset := web.GetLimitOffset(r)
+		query := `
+                 SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+                        COALESCE(SUM(CASE WHEN l2.value = 1 THEN 1 END), 0) AS likes,
+                        COALESCE(SUM(CASE WHEN l2.value = -1 THEN 1 END), 0) AS dislikes,
+                        GROUP_CONCAT(c.id) AS category_ids,
+                        GROUP_CONCAT(c.name) AS category_names
+                 FROM posts p
+                 JOIN users u ON p.user_id = u.id
+                 JOIN likes l ON l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? AND l.value = 1
+                 LEFT JOIN post_categories pc ON p.id = pc.post_id
+                 LEFT JOIN categories c ON pc.category_id = c.id
+                 LEFT JOIN likes l2 ON l2.target_id = p.id AND l2.target_type = 'post'
+                 GROUP BY p.id
+                 ORDER BY p.created_at DESC
+                 LIMIT ? OFFSET ?
+             `
+		rows, err := db.QueryContext(r.Context(), query, userID, limit, offset)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to load liked posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+		}
+		defer rows.Close()
+
+		var posts []models.PostWithDetails
+		for rows.Next() {
+			var p models.PostWithDetails
+			var catIDs, catNames sql.NullString
+			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
+				return "", nil, fmt.Errorf("failed to scan post: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
+			}
+			if catIDs.Valid && catNames.Valid {
+				ids := strings.Split(catIDs.String, ",")
+				names := strings.Split(catNames.String, ",")
+				for i, id := range ids {
+					if id != "" {
+						catID, _ := strconv.Atoi(id)
+						p.Categories = append(p.Categories, models.Category{ID: catID, Name: names[i]})
+					}
+				}
+			}
+			posts = append(posts, p)
+		}
+		if err := rows.Err(); err != nil {
+			return "", nil, fmt.Errorf("failed to iterate posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
+		}
+
+		token, err := csrfStore.GenerateCSRF()
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
+		}
+
+		return "posts.html", map[string]any{
+			"Posts":     posts,
+			"CSRFToken": token,
+			"Filter":    "liked",
+		}, nil
 	}
 }

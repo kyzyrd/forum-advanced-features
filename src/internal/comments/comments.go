@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -53,10 +54,15 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 
+		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+		if err != nil {
+			log.Fatalf("Failed to initialize TemplateStore: %v", err)
+		}
+
 		// Sanitize and validate inputs
-		postID := web.Sanitize(r.FormValue("post_id"))
-		content := strings.TrimSpace(web.Sanitize(r.FormValue("content")))
-		parentID := web.Sanitize(r.FormValue("parent_id"))
+		postID := ts.Sanitize(r.FormValue("post_id"))
+		content := strings.TrimSpace(ts.Sanitize(r.FormValue("content")))
+		parentID := ts.Sanitize(r.FormValue("parent_id"))
 
 		if postID == "" || content == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Post ID and comment content required"}

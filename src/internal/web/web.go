@@ -5,55 +5,44 @@ import (
 	"html"
 	"log"
 	"net/http"
-	"os"
 	"path/filepath"
+	"strconv"
 	"text/template"
 )
 
-//--------------------------------------------------------------------------------------|
-// Constants and Variables
-//--------------------------------------------------------------------------------------|
-
-// tmplts holds the parsed HTML templates.
-var tmplts *template.Template
-
-//--------------------------------------------------------------------------------------|
-// Initialization
-//--------------------------------------------------------------------------------------|
-
-func init() {
-	// Determine the template directory from the environment variable or use the default path.
-	tmpltDir := os.Getenv("TEMPLATE_DIR")
-	if tmpltDir == "" {
-		tmpltDir = "./internal/web/templates"
-	}
-
-	// Parse all HTML templates in the specified directory.
-	var err error
-	tmplts, err = template.ParseGlob(filepath.Join(tmpltDir, "*.html"))
-	if err != nil {
-		log.Fatalf("Failed to load templates: %v", err)
-	}
+type TemplateStore struct {
+	tmpl *template.Template
 }
 
-//--------------------------------------------------------------------------------------|
-// Sanitize escapes special HTML characters in the input string to prevent XSS attacks.
-//--------------------------------------------------------------------------------------|
+func NewTemplateStore(templateDir string) (*TemplateStore, error) {
+	tmpl, err := template.ParseGlob(filepath.Join(templateDir, "*.html"))
+	if err != nil {
+		return nil, fmt.Errorf("failed to load templates: %v", err)
+	}
+	return &TemplateStore{tmpl: tmpl}, nil
+}
 
-func Sanitize(input string) string {
+func (ts *TemplateStore) Sanitize(input string) string {
 	return html.EscapeString(input)
 }
 
-//--------------------------------------------------------------------------------------|
-// RndrTmplt renders the specified template with the provided data and
-// writes it to the response writer.
-//--------------------------------------------------------------------------------------|
-
-func RndrTmplt(w http.ResponseWriter, name string, data any) {
-	// Execute the specified template within the base layout.
-	err := tmplts.ExecuteTemplate(w, name, data)
+func (ts *TemplateStore) RndrTmplt(w http.ResponseWriter, name string, data any) error {
+	err := ts.tmpl.ExecuteTemplate(w, name, data)
 	if err != nil {
 		log.Printf("Template rendering failed for %s: %v", name, err)
-		http.Error(w, fmt.Sprintf("Template rendering error: %v", err), http.StatusInternalServerError)
+		return fmt.Errorf("template rendering error: %v", err)
 	}
+	return nil
+}
+
+func GetLimitOffset(r *http.Request) (int, int) {
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit <= 0 {
+		limit = 10 // Default limit
+	}
+	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
+	if err != nil || offset < 0 {
+		offset = 0 // Default offset
+	}
+	return limit, offset
 }

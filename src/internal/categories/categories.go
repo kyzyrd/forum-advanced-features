@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -53,15 +54,20 @@ func CreateCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *securit
 			return "category_create.html", map[string]any{"Error": "Invalid or expired CSRF token"}, nil
 		}
 
+		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+		if err != nil {
+			log.Fatalf("Failed to initialize TemplateStore: %v", err)
+		}
+
 		// Sanitize and validate category name
-		name := web.Sanitize(r.FormValue("name"))
+		name := ts.Sanitize(r.FormValue("name"))
 		if name == "" {
 			return "category_create.html", map[string]any{"Error": "Name required"}, nil
 		}
 
 		// Check for duplicate category name
 		var exists bool
-		err := db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM categories WHERE name = ?)`, name).Scan(&exists)
+		err = db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM categories WHERE name = ?)`, name).Scan(&exists)
 		if err != nil {
 			log.Printf("Failed to check category %s existence: %v", name, err)
 			return "", nil, fmt.Errorf("failed to check category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})

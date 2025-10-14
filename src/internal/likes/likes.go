@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 
 	"src/internal/auth"
@@ -49,10 +50,15 @@ func ToggleLikeHndlr(db *sql.DB, sessions auth.SessionService, csrfStore *securi
 			return
 		}
 
+		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+		if err != nil {
+			log.Fatalf("Failed to initialize TemplateStore: %v", err)
+		}
+
 		// Sanitize and validate inputs
-		targetID := web.Sanitize(r.FormValue("target_id"))
-		targetType := web.Sanitize(r.FormValue("target_type"))
-		value := web.Sanitize(r.FormValue("value"))
+		targetID := ts.Sanitize(r.FormValue("target_id"))
+		targetType := ts.Sanitize(r.FormValue("target_type"))
+		value := ts.Sanitize(r.FormValue("value"))
 
 		if targetID == "" || targetType == "" || value == "" {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "target_id, target_type, and value are required"})
