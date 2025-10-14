@@ -1,9 +1,7 @@
 package middleware
 
 import (
-	"database/sql"
 	"net/http"
-	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/web"
 )
@@ -64,37 +62,6 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 		if err := ts.RndrTmplt(w, tmplName, data); err != nil {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: err.Error()})
 		}
-	}
-}
-
-//--------------------------------------------------------------------------------------|
-// AdminMiddleware ensures the user is authenticated and has an "admin" role before
-// calling the next PageHandler. Returns HTTPError if unauthorized or forbidden.
-//--------------------------------------------------------------------------------------|
-
-func AdminMiddleware(db *sql.DB, next http.Handler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := r.Context().Value(auth.CtxKeyUserID{}).(int)
-		if !ok || userID == 0 {
-			errormsg.RespondError(w, errormsg.HTTPError{
-				Code:    http.StatusUnauthorized,
-				Message: "Unauthorized",
-			})
-			return
-		}
-
-		var isAdmin bool
-		err := db.QueryRowContext(r.Context(),
-			`SELECT is_admin FROM users WHERE id = ?`, userID).Scan(&isAdmin)
-		if err != nil || !isAdmin {
-			errormsg.RespondError(w, errormsg.HTTPError{
-				Code:    http.StatusForbidden,
-				Message: "Admin access required",
-			})
-			return
-		}
-
-		next.ServeHTTP(w, r)
 	}
 }
 

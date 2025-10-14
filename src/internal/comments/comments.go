@@ -3,7 +3,6 @@ package comments
 import (
 	"database/sql"
 	"fmt"
-	"html/template"
 	"log"
 	"net/http"
 	"os"
@@ -29,7 +28,7 @@ const (
 // CreateCommentHndlr handles creating new comments on posts.
 //--------------------------------------------------------------------------------------|
 
-func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func CreateCommentHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 
 		// Only allow POST requests
@@ -51,7 +50,7 @@ func CreateCommentHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 
 		// Validate CSRF token
 		token := r.FormValue("csrf_token")
-		if token == "" || !csrfStore.ValidateCSRF(token) {
+		if token == "" || !csrfStore.ValidateCSRF(r,token) {
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 

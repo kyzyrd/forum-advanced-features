@@ -96,33 +96,33 @@
             <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
             {{ if $.IsAdmin }}
             <form method="POST" action="/comments/delete">
-                <input type="hidden" name="comment_id" value="{{.ID}}">
+                <input type="hidden" name="comment_id" value="{{ .ID }}">
                 <button type="submit" aria-label="Delete comment">Delete Comment</button>
             </form>
             {{ end }}
             {{ if $.UserID }}
             <div class="like-dislike-container">
                 <form method="POST" action="/likes" class="like-dislike">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                    <input type="hidden" name="target_id" value="{{.ID}}">
+                    <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                    <input type="hidden" name="target_id" value="{{ .ID }}">
                     <input type="hidden" name="target_type" value="comment">
                     <input type="hidden" name="value" value="1">
                     <button type="submit" aria-label="Like comment">👍 Like</button>
                 </form>
                 <form method="POST" action="/likes" class="like-dislike">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                    <input type="hidden" name="target_id" value="{{.ID}}">
+                    <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                    <input type="hidden" name="target_id" value="{{ .ID }}">
                     <input type="hidden" name="target_type" value="comment">
                     <input type="hidden" name="value" value="-1">
                     <button type="submit" aria-label="Dislike comment">👎 Dislike</button>
                 </form>
             </div>
             <form method="POST" action="/comments/create" class="reply-form">
-                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                <input type="hidden" name="post_id" value="{{$.Post.ID}}">
-                <input type="hidden" name="parent_id" value="{{.ID}}">
-                <label for="content-{{.ID}}">Reply:</label>
-                <textarea name="content" id="content-{{.ID}}" required aria-label="Reply content"></textarea>
+                <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                <input type="hidden" name="post_id" value="{{ $.Post .ID }}">
+                <input type="hidden" name="parent_id" value="{{ .ID }}">
+                <label for="content-{{ .ID }}">Reply:</label>
+                <textarea name="content" id="content-{{ .ID }}" required aria-label="Reply content"></textarea>
                 <button type="submit" aria-label="Reply">Reply</button>
             </form>
             {{ end }}

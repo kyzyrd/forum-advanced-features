@@ -3,12 +3,12 @@ package users
 import (
 	"database/sql"
 	"fmt"
-	"html/template"
 	"net/http"
 	"strconv"
 
 	"src/internal/errormsg"
 	"src/internal/middleware"
+	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -44,7 +44,7 @@ func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
 // ListUsersHndlr returns a PageHandler that renders a user list for admins via GET.
 //--------------------------------------------------------------------------------------|
 
-func ListUsersHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler {
+func ListUsersHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Check if the request method is GET
 		if r.Method != http.MethodGet {

@@ -37,6 +37,27 @@ type DBSessionStrg struct {
 }
 
 //--------------------------------------------------------------------------------------|
+// SessionMngr manages sessions with caching and persistent storage.
+//--------------------------------------------------------------------------------------|
+
+type SessionMngr struct {
+	cache   *lruCache     // LRU cache
+	storage SessionStrg   // Persistent storage
+	ttl     time.Duration // Session TTL
+}
+
+//--------------------------------------------------------------------------------------|
+// lruCache is a simple LRU cache for sessions.
+//--------------------------------------------------------------------------------------|
+
+type lruCache struct {
+	cache   map[string]models.Session // Cache
+	keys    []string                  // List of keys
+	maxSize int                       // Maximum size
+	mutex   sync.Mutex                // Mutex
+}
+
+//--------------------------------------------------------------------------------------|
 // NewDBSessionStrg creates a new DBSessionStrg.
 //--------------------------------------------------------------------------------------|
 
@@ -118,27 +139,6 @@ func (s *DBSessionStrg) DeleteSession(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to delete session: %w", err)
 	}
 	return nil
-}
-
-//--------------------------------------------------------------------------------------|
-// SessionMngr manages sessions with caching and persistent storage.
-//--------------------------------------------------------------------------------------|
-
-type SessionMngr struct {
-	cache   *lruCache     // LRU cache
-	storage SessionStrg   // Persistent storage
-	ttl     time.Duration // Session TTL
-}
-
-//--------------------------------------------------------------------------------------|
-// lruCache is a simple LRU cache for sessions.
-//--------------------------------------------------------------------------------------|
-
-type lruCache struct {
-	cache   map[string]models.Session // Cache
-	keys    []string                  // List of keys
-	maxSize int                       // Maximum size
-	mutex   sync.Mutex                // Mutex
 }
 
 //--------------------------------------------------------------------------------------|

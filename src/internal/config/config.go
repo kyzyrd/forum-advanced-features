@@ -1,12 +1,16 @@
 package config
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"strconv"
+	"time"
+
 	"src/internal/auth"
 	"src/internal/categories"
 	"src/internal/comments"
@@ -17,8 +21,6 @@ import (
 	"src/internal/security"
 	"src/internal/users"
 	"src/internal/web"
-	"strconv"
-	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -27,215 +29,247 @@ import (
 // Constants and Types
 //--------------------------------------------------------------------------------------|
 
-// Config holds the configuration for the application
+const (
+	dfltDBPath        = "internal/db/src.db"     // Default SQLite database path
+	dfltPort          = 8080                     // Default server port
+	DfltTmpltDir      = "internal/web/templates" // Default template directory
+	dfltSttcDir       = "internal/web/static"    // Default static directory
+	dfltSessionTTL    = 24 * time.Hour           // Default session TTL
+	dfltCacheIntrvl   = time.Hour                // Default cache cleanup interval
+	dfltCSRFTokenTTL  = time.Hour                // Default CSRF token TTL
+	dfltRtLmtAttempts = 10                       // Rate limit attempts
+	dfltRtLmtWindow   = 15 * time.Minute         // Rate limit window
+	dfltRtLmtIntrvl   = time.Hour                // Rate limit cleanup interval
+)
+
+// Config holds the configuration for the application.
 type Config struct {
-	DB                 *sql.DB            // database
-	Tmpl               *web.TemplateStore // template store
-	Mux                *http.ServeMux     // ServeMux
-	Port               int                // port
-	Stop               chan struct{}      // stop channel
-	SessionTTL         time.Duration      // session TTL
-	CacheCleanupIntrvl time.Duration      // cache cleanup interval
+	DB                 *sql.DB            // Database
+	Tmpl               *web.TemplateStore // Template store
+	Mux                *http.ServeMux     // HTTP multiplexer
+	Port               int                // Server port
+	SessionTTL         time.Duration      // Session TTL
+	CacheCleanupIntrvl time.Duration      // Cache cleanup interval
 	CSRFTokenTTL       time.Duration      // CSRF token TTL
-	RtLmtAttempts      int                // rate limit attempts
-	RtLmtWindow        time.Duration      // rate limit window
-	RtLmtCleanupIntrvl time.Duration      // rate limit cleanup interval
+	RtLmtAttempts      int                // Rate limit attempts
+	RtLmtWindow        time.Duration      // Rate limit window
+	RtLmtCleanupIntrvl time.Duration      // Rate limit cleanup interval
+	Ctx                context.Context    // Context
+	Cancel             context.CancelFunc // Context cancel function
+}
+
+// Dependencies holds shared components for handlers.
+type Dependencies struct {
+	DB          *sql.DB               // Database
+	Tmpl        *web.TemplateStore    // Template store
+	Sessions    *auth.SessionMngr     // Session manager
+	CSRF        *security.CSRFStore   // CSRF store
+	RateLimiter *security.RateLimiter // Rate limiter
 }
 
 //--------------------------------------------------------------------------------------|
-// Functions
-//--------------------------------------------------------------------------------------|
-
-//--------------------------------------------------------------------------------------|
-// Setup sets up the configuration for the application by initializing the
-// TemplateStore, database connection, ServeMux, and various middlewares.
-// It returns a pointer to the Config struct which contains the initialized
-// values, and an error if any of the initialization steps fail.
-// The function also starts goroutines for cleaning up expired sessions, CSRF
-// tokens, and rate limiting attempts.
+// Setup initializes and wires all application components.
 //--------------------------------------------------------------------------------------|
 
 func Setup() (*Config, error) {
-	// Initialize TemplateStore
-	ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+	ctx, cancel := context.WithCancel(context.Background())
+
+	tmplDir := getenv("TEMPLATE_DIR", DfltTmpltDir)
+	ts, err := web.NewTemplateStore(tmplDir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize TemplateStore: %v", err)
+		cancel()
+		return nil, fmt.Errorf("init template store: %w", err)
 	}
 
-	// Initialize database
-	dtbs, err := sql.Open("sqlite3", os.Getenv("DB_PATH"))
+	dbPath := getenv("DB_PATH", dfltDBPath)
+	dtbs, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %v", err)
+		cancel()
+		return nil, fmt.Errorf("open database: %w", err)
 	}
-
-	// Ping database
 	if err := dtbs.Ping(); err != nil {
-		return nil, fmt.Errorf("failed to ping database: %v", err)
+		cancel()
+		return nil, fmt.Errorf("ping database: %w", err)
 	}
-
-	// Migrate database
 	if err := db.Migrate(dtbs); err != nil {
-		return nil, fmt.Errorf("failed to migrate database: %v", err)
+		cancel()
+		return nil, fmt.Errorf("migrate database: %w", err)
 	}
 
-	// Initialize authentication middleware wrapper
-	am := middleware.NewAuthMiddleware()
+	sessionTTL := getDurationEnv("SESSION_TTL", dfltSessionTTL)
+	cacheCleanupIntrvl := getDurationEnv("CACHE_CLEANUP_INTERVAL", dfltCacheIntrvl)
+	csrfTokenTTL := getDurationEnv("CSRF_TOKEN_TTL", dfltCSRFTokenTTL)
+	rtLmtAttempts := getIntEnv("RATE_LIMIT_ATTEMPTS", dfltRtLmtAttempts)
+	rtLmtWindow := getDurationEnv("RATE_LIMIT_WINDOW", dfltRtLmtWindow)
+	rtLmtCleanupIntrvl := getDurationEnv("RATE_LIMIT_CLEANUP_INTERVAL", dfltRtLmtIntrvl)
 
-	// Initialize middlewares
-	stop := make(chan struct{})
-	sessionTTL := getDurationEnv("SESSION_TTL", 24*time.Hour)
-	cacheCleanupIntrvl := getDurationEnv("CACHE_CLEANUP_INTERVAL", time.Hour)
-	csrfTokenTTL := getDurationEnv("CSRF_TOKEN_TTL", time.Hour)
-	rtLmtAttempts := getIntEnv("RATE_LIMIT_ATTEMPTS", 10)
-	rtLmtWindow := getDurationEnv("RATE_LIMIT_WINDOW", 15*time.Minute)
-	rtLmtCleanupIntrvl := getDurationEnv("RATE_LIMIT_CLEANUP_INTERVAL", time.Hour)
-
-	// Initialize SessionMngr
 	sessionMngr := auth.NewSessionMngr(auth.NewDBSessionStrg(dtbs), sessionTTL)
-	go sessionMngr.Cleanup(cacheCleanupIntrvl, stop)
+	go sessionMngr.Cleanup(cacheCleanupIntrvl, ctx.Done())
+
 	csrfStr := security.NewCSRFStore()
-	go csrfStr.Cleanup(csrfTokenTTL, stop)
+	go csrfStr.Cleanup(csrfTokenTTL, ctx.Done())
+
 	rateLimiter := security.NewRateLimiter(rtLmtAttempts, rtLmtWindow)
-	go rateLimiter.Cleanup(rtLmtCleanupIntrvl, stop)
+	go rateLimiter.Cleanup(rtLmtCleanupIntrvl, ctx.Done())
+
+	deps := Dependencies{
+		DB:          dtbs,
+		Tmpl:        ts,
+		Sessions:    sessionMngr,
+		CSRF:        csrfStr,
+		RateLimiter: rateLimiter,
+	}
 
 	mux := http.NewServeMux()
-	// --- Public routes ---
-	mux.Handle("/register",
-		security.CSRFMddlwr(
-			auth.RegisterHndlr(auth.NewDBRepo(dtbs), csrfStr),
-			csrfStr,
-		),
-	)
-	mux.Handle("/login",
-		security.CSRFMddlwr(
-			auth.LoginHndlr(auth.NewDBRepo(dtbs), sessionMngr, csrfStr),
-			csrfStr,
-		),
-	)
-	mux.Handle("/logout", auth.LogoutHndlr(sessionMngr))
-	mux.Handle("/posts",
-		middleware.WithHTML(ts,
-			posts.GetPostsHndlr(dtbs, ts, csrfStr),
-		),
-	)
-	mux.Handle("/posts/",
-		security.RtLmtMddlwr(
-			middleware.WithHTML(ts, posts.GetPostByIDHndlr(dtbs, ts, csrfStr)),
-			rateLimiter,
-		),
-	)
-	mux.Handle("/categories",
-		security.RtLmtMddlwr(
-			middleware.WithHTML(ts, categories.GetCategoriesHndlr(dtbs, ts, csrfStr)),
-			rateLimiter,
-		),
-	)
-	// --- Auth-only routes ---
-	mux.Handle("/posts/create",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.WithHTML(ts, posts.CreatePostHndlr(dtbs, ts, csrfStr)),
-			sessionMngr,
-		),
-	)
-	mux.Handle("/categories/create",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.WithHTML(ts, categories.CreateCategoryHndlr(dtbs, ts, csrfStr)),
-			sessionMngr,
-		),
-	)
-	mux.Handle("/categories/",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.WithHTML(ts, categories.GetPostsByCategoryHndlr(dtbs, ts, csrfStr)),
-			sessionMngr,
-		),
-	)
-	mux.Handle("/comments/create",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.WithHTML(ts, comments.CreateCommentHndlr(dtbs, ts, csrfStr)),
-			sessionMngr,
-		),
-	)
-	mux.Handle("/likes",
-		auth.RqrAuthMddlwre(dtbs,
-			likes.ToggleLikeHndlr(dtbs, sessionMngr, csrfStr),
-			sessionMngr,
-		),
-	)
-	mux.Handle("/users",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.WithHTML(ts, users.ListUsersHndlr(dtbs, ts)),
-			sessionMngr,
-		),
-	)
-	// --- Admin routes ---
-	mux.Handle("/posts/delete",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.AdminMiddleware(dtbs,
-				middleware.WithHTML(ts, posts.DeletePostHndlr(dtbs)),
-			),
-			sessionMngr,
-		),
-	)
-	mux.Handle("/comments/delete",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.AdminMiddleware(dtbs,
-				middleware.WithHTML(ts, comments.DeleteCommentHndlr(dtbs)),
-			),
-			sessionMngr,
-		),
-	)
-	mux.Handle("/users/block",
-		auth.RqrAuthMddlwre(dtbs,
-			middleware.AdminMiddleware(dtbs,
-				middleware.WithHTML(ts, users.BlockUserHndlr(dtbs)),
-			),
-			sessionMngr,
-		),
-	)
+	registerPublicRoutes(mux, deps)
+	registerAuthRoutes(mux, deps)
+	registerAdminRoutes(mux, deps)
 
-	// serve static files
-	sttcDir := os.Getenv("STATIC_DIR")
-	if sttcDir == "" {
-		sttcDir = "internal/web/static"
-	}
-	// check if static directory exists
+	sttcDir := getenv("STATIC_DIR", dfltSttcDir)
 	if _, err := os.Stat(sttcDir); os.IsNotExist(err) {
-		return nil, fmt.Errorf("static directory %s does not exist", sttcDir)
+		cancel()
+		return nil, fmt.Errorf("static directory %s not found: %w", sttcDir, err)
 	}
 
-	log.Printf("Serving static files from %s", sttcDir)
-	fs := http.FileServer(http.Dir(sttcDir))
-	mux.Handle("/static/", http.StripPrefix("/static/", fs))
+	log.Printf("[server] Serving static files from %s", sttcDir)
+	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir(sttcDir))))
 
-	// start server
-	portStr := os.Getenv("PORT")
-	port := 8080
-	if portStr != "" {
-		p, err := strconv.Atoi(portStr)
-		if err == nil && p > 0 {
-			port = p
-		} else {
-			log.Printf("Invalid PORT env var %s, using default %d", portStr, port)
-		}
-	}
+	port := getIntEnv("PORT", dfltPort)
 
 	return &Config{
 		DB:                 dtbs,
 		Tmpl:               ts,
 		Mux:                mux,
 		Port:               port,
-		Stop:               stop,
 		SessionTTL:         sessionTTL,
 		CacheCleanupIntrvl: cacheCleanupIntrvl,
 		CSRFTokenTTL:       csrfTokenTTL,
 		RtLmtAttempts:      rtLmtAttempts,
 		RtLmtWindow:        rtLmtWindow,
 		RtLmtCleanupIntrvl: rtLmtCleanupIntrvl,
+		Ctx:                ctx,
+		Cancel:             cancel,
 	}, nil
 }
 
 //--------------------------------------------------------------------------------------|
-// getDurationEnv returns a time.Duration from an environment variable.
+// Route Registration
+//--------------------------------------------------------------------------------------|
+
+// registerPublicRoutes registers the public routes.
+func registerPublicRoutes(mux *http.ServeMux, d Dependencies) {
+	mux.Handle("/register",
+		security.CSRFMddlwr(
+			auth.RegisterHndlr(auth.NewDBRepo(d.DB), d.CSRF),
+			d.CSRF,
+		),
+	)
+	mux.Handle("/login",
+		security.CSRFMddlwr(
+			auth.LoginHndlr(auth.NewDBRepo(d.DB), d.Sessions, d.CSRF),
+			d.CSRF,
+		),
+	)
+	mux.Handle("/logout", auth.LogoutHndlr(d.Sessions))
+	mux.Handle("/posts", middleware.WithHTML(d.Tmpl, posts.GetPostsHndlr(d.DB, d.Tmpl, d.CSRF)))
+	mux.Handle("/posts/",
+		security.RtLmtMddlwr(
+			middleware.WithHTML(d.Tmpl, posts.GetPostByIDHndlr(d.DB, d.Tmpl, d.CSRF)),
+			d.RateLimiter,
+		),
+	)
+	mux.Handle("/categories",
+		security.RtLmtMddlwr(
+			middleware.WithHTML(d.Tmpl, categories.GetCategoriesHndlr(d.DB, d.Tmpl, d.CSRF)),
+			d.RateLimiter,
+		),
+	)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+// Route Registration
+func registerAuthRoutes(mux *http.ServeMux, d Dependencies) {
+	mux.Handle("/posts/create",
+		auth.RqrAuthMddlwre(d.DB,
+			middleware.WithHTML(d.Tmpl, posts.CreatePostHndlr(d.DB, d.Tmpl, d.CSRF)),
+			d.Sessions,
+		),
+	)
+	mux.Handle("/categories/create",
+		auth.RqrAuthMddlwre(d.DB,
+			middleware.WithHTML(d.Tmpl, categories.CreateCategoryHndlr(d.DB, d.Tmpl, d.CSRF)),
+			d.Sessions,
+		),
+	)
+	mux.Handle("/categories/",
+		auth.RqrAuthMddlwre(d.DB,
+			middleware.WithHTML(d.Tmpl, categories.GetPostsByCategoryHndlr(d.DB, d.Tmpl, d.CSRF)),
+			d.Sessions,
+		),
+	)
+	mux.Handle("/comments/create",
+		auth.RqrAuthMddlwre(d.DB,
+			middleware.WithHTML(d.Tmpl, comments.CreateCommentHndlr(d.DB, d.Tmpl, d.CSRF)),
+			d.Sessions,
+		),
+	)
+	mux.Handle("/likes",
+		auth.RqrAuthMddlwre(d.DB,
+			likes.ToggleLikeHndlr(d.DB, d.Sessions, d.CSRF),
+			d.Sessions,
+		),
+	)
+}
+
+//--------------------------------------------------------------------------------------|
+
+// Admin routes
+func registerAdminRoutes(mux *http.ServeMux, d Dependencies) {
+	mux.Handle("/posts/delete",
+		auth.RqrAuthMddlwre(d.DB,
+			auth.AdminMiddleware(d.DB,
+				middleware.WithHTML(d.Tmpl, posts.DeletePostHndlr(d.DB))),
+			d.Sessions,
+		),
+	)
+	mux.Handle("/comments/delete",
+		auth.RqrAuthMddlwre(d.DB,
+			auth.AdminMiddleware(d.DB,
+				middleware.WithHTML(d.Tmpl, comments.DeleteCommentHndlr(d.DB))),
+			d.Sessions,
+		),
+	)
+	mux.Handle("/users",
+		auth.RqrAuthMddlwre(d.DB,
+			auth.AdminMiddleware(d.DB,
+				middleware.WithHTML(d.Tmpl, users.ListUsersHndlr(d.DB, d.Tmpl))),
+			d.Sessions,
+		),
+	)
+	mux.Handle("/users/block",
+		auth.RqrAuthMddlwre(d.DB,
+			auth.AdminMiddleware(d.DB,
+				middleware.WithHTML(d.Tmpl, users.BlockUserHndlr(d.DB))),
+			d.Sessions,
+		),
+	)
+}
+
+//--------------------------------------------------------------------------------------|
+// Utility functions
+//--------------------------------------------------------------------------------------|
+
+func getenv(key, defaultVal string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return defaultVal
+}
+
 //--------------------------------------------------------------------------------------|
 
 func getDurationEnv(key string, defaultVal time.Duration) time.Duration {
@@ -248,8 +282,6 @@ func getDurationEnv(key string, defaultVal time.Duration) time.Duration {
 }
 
 //--------------------------------------------------------------------------------------|
-// getIntEnv returns an int from an environment variable.
-//--------------------------------------------------------------------------------------|
 
 func getIntEnv(key string, defaultVal int) int {
 	if val := os.Getenv(key); val != "" {
@@ -261,32 +293,39 @@ func getIntEnv(key string, defaultVal int) int {
 }
 
 //--------------------------------------------------------------------------------------|
-// Close closes the database connection and the stop channel.
+// Cleanup and Server Startup
 //--------------------------------------------------------------------------------------|
 
 func (c *Config) Close() {
-	if c.DB != nil {
-		if err := c.DB.Close(); err != nil {
-			log.Printf("Failed to close database: %v", err)
-		}
-	}
-	if c.Stop != nil {
-		close(c.Stop)
+	c.Cancel()
+	if err := c.DB.Close(); err != nil {
+		log.Printf("[error] closing database: %v", err)
 	}
 }
 
 //--------------------------------------------------------------------------------------|
-// StartServer starts the server on the specified port.
-//--------------------------------------------------------------------------------------|
 
-func StartServer(mux *http.ServeMux, port int) {
-	addr := fmt.Sprintf(":%d", port)
+func StartServer(cfg *Config) {
+	addr := fmt.Sprintf(":%d", cfg.Port)
 	lstnr, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Fatalf("Failed to listen on port %d: %v", port, err)
+		log.Fatalf("[fatal] listen on port %d: %v", cfg.Port, err)
 	}
-	log.Printf("Server running at http://localhost:%d", port)
-	if err := http.Serve(lstnr, mux); err != nil {
-		log.Fatalf("Server failed: %v", err)
+
+	srv := &http.Server{Addr: addr, Handler: cfg.Mux}
+
+	go func() {
+		<-cfg.Ctx.Done()
+		log.Println("[server] shutting down gracefully...")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(ctx); err != nil {
+			log.Printf("[error] server shutdown: %v", err)
+		}
+	}()
+
+	log.Printf("[server] running at http://localhost:%d", cfg.Port)
+	if err := srv.Serve(lstnr); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("[fatal] server failed: %v", err)
 	}
 }

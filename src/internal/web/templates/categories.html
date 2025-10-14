@@ -30,14 +30,14 @@
             <p class="error">{{.Error}}</p>
         {{end}}
         <form method="POST" action="/categories/create">
-            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
             <label for="name">New Category:</label>
             <input type="text" name="name" id="name" required aria-label="Category name">
             <button type="submit" aria-label="Create category">Create</button>
         </form>
         <ul>
             {{range .Categories}}
-                <li><a href="/categories/{{.ID}}" aria-label="Category: {{.Name}}">{{.Name}}</a></li>
+                <li><a href="/categories/{{ .ID }}" aria-label="Category: {{ .Name }}">{{.Name}}</a></li>
             {{else}}
                 <li>No categories found.</li>
             {{end}}

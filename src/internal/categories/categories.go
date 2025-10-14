@@ -3,7 +3,6 @@ package categories
 import (
 	"database/sql"
 	"fmt"
-	"html/template"
 	"log"
 	"net/http"
 	"strconv"
@@ -11,7 +10,6 @@ import (
 
 	"context"
 
-	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
@@ -28,6 +26,16 @@ type Repository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)                                                            // Fetches categories
 	GetPostsByCategory(ctx context.Context, categoryID, userID int, filter string, limit, offset int) ([]models.Post, error) // Fetches posts
 	CreateCategory(ctx context.Context, name string) (*models.Category, error)                                               // Creates a new category
+}
+
+// DBRepo struct
+type DBRepo struct {
+	db *sql.DB
+}
+
+// NewDBRepo function for creating a new DBRepo
+func NewDBRepo(db *sql.DB) *DBRepo {
+	return &DBRepo{db: db}
 }
 
 //--------------------------------------------------------------------------------------|
@@ -49,18 +57,19 @@ func CreateCategoryHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.
 
 		// Validate the CSRF token
 		token := r.FormValue("csrf_token")
-		if token == "" || !csrfStore.ValidateCSRF(token) {
+		if token == "" || !csrfStore.ValidateCSRF(r,token) {
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 
 		// Get the category name
 		name := ts.Sanitize(r.FormValue("name"))
+		name = strings.TrimSpace(name)
 		if name == "" {
 			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Category name required"}
 		}
 
 		// Create the category
-		repo := auth.NewDBRepo(db)
+		repo := NewDBRepo(db)
 		_, err := repo.CreateCategory(r.Context(), name)
 		if err != nil {
 			log.Printf("Failed to create category: %v", err)
@@ -74,7 +83,7 @@ func CreateCategoryHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.
 // GetCategoriesHndlr - Get all categories and display them on the categories page
 //--------------------------------------------------------------------------------------|
 
-func GetCategoriesHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetCategoriesHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Check if the request method is GET
 		if r.Method != http.MethodGet {
@@ -107,7 +116,7 @@ func GetCategoriesHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 		}
 
 		// Generate CSRF token for forms
-		token, err := csrfStore.GenerateCSRF()
+		token, err := csrfStore.GenerateCSRF(w,r)
 		if err != nil {
 			log.Printf("Failed to generate CSRF token: %v", err)
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
@@ -125,7 +134,7 @@ func GetCategoriesHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 // GetPostsByCategoryHndlr retrieves posts for a specific category.
 //--------------------------------------------------------------------------------------|
 
-func GetPostsByCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetPostsByCategoryHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Check if the request method is GET
 		if r.Method != http.MethodGet {
@@ -223,7 +232,7 @@ func GetPostsByCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *sec
 		}
 
 		// Generate CSRF token for forms
-		token, err := csrfStore.GenerateCSRF()
+		token, err := csrfStore.GenerateCSRF(w,r)
 		if err != nil {
 			log.Printf("Failed to generate CSRF token for category %s: %v", categoryID, err)
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
@@ -235,4 +244,40 @@ func GetPostsByCategoryHndlr(db *sql.DB, tmpl *template.Template, csrfStore *sec
 			"CSRFToken": token,
 		}, nil
 	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
+	// Trim and validate
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("category name cannot be empty: %w",
+			errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Category name cannot be empty"})
+	}
+
+	// Execute insert
+	res, err := r.db.ExecContext(ctx,
+		`INSERT INTO categories (name) VALUES (?)`, name)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			return nil, fmt.Errorf("category already exists: %w",
+				errormsg.HTTPError{Code: http.StatusConflict, Message: "Category already exists"})
+		}
+		return nil, fmt.Errorf("failed to insert category: %w",
+			errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database insert failed"})
+	}
+
+	// Get last inserted ID
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("failed to retrieve last insert ID: %w",
+			errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database error"})
+	}
+
+	// Return created category
+	return &models.Category{
+		ID:   int(id),
+		Name: name,
+	}, nil
 }

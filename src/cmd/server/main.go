@@ -18,5 +18,5 @@ func main() {
 	}
 	defer cfg.Close()
 
-	config.StartServer(cfg.Mux, cfg.Port)
+	config.StartServer(cfg)
 }

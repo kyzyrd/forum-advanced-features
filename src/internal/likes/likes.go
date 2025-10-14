@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	"src/internal/auth"
 	"src/internal/errormsg"
@@ -20,6 +21,12 @@ import (
 
 func ToggleLikeHndlr(db *sql.DB, sessions auth.SessionService, csrfStore *security.CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Initialize TemplateStore
+		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
+		if err != nil {
+			log.Fatalf("Failed to initialize TemplateStore: %v", err)
+		}
+
 		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"})
@@ -45,20 +52,20 @@ func ToggleLikeHndlr(db *sql.DB, sessions auth.SessionService, csrfStore *securi
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusForbidden, Message: "CSRF token missing"})
 			return
 		}
-		if !csrfStore.ValidateCSRF(token) {
+		if !csrfStore.ValidateCSRF(r, token) {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or expired CSRF token"})
 			return
-		}
-
-		ts, err := web.NewTemplateStore(os.Getenv("TEMPLATE_DIR"))
-		if err != nil {
-			log.Fatalf("Failed to initialize TemplateStore: %v", err)
 		}
 
 		// Sanitize and validate inputs
 		targetID := ts.Sanitize(r.FormValue("target_id"))
 		targetType := ts.Sanitize(r.FormValue("target_type"))
 		value := ts.Sanitize(r.FormValue("value"))
+
+		// Remove leading and trailing spaces
+		targetID = strings.TrimSpace(targetID)
+		targetType = strings.TrimSpace(targetType)
+		value = strings.TrimSpace(value)
 
 		if targetID == "" || targetType == "" || value == "" {
 			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "target_id, target_type, and value are required"})
@@ -111,6 +118,7 @@ func ToggleLikeHndlr(db *sql.DB, sessions auth.SessionService, csrfStore *securi
 			}
 		}
 
+		// Redirect back to the post or comment page
 		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 	}
 }

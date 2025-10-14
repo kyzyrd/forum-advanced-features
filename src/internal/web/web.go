@@ -23,11 +23,12 @@ type TemplateStore struct {
 
 func NewTemplateStore(templateDir string) (*TemplateStore, error) {
 	// Load templates
-	tmpl, err := template.ParseGlob(filepath.Join(templateDir, "*.html"))
+	tmpl := filepath.Join(templateDir, "*.html")
+	t, err := template.ParseGlob(tmpl)
 	if err != nil {
-		return nil, fmt.Errorf("failed to load templates: %v", err)
+		return nil, err
 	}
-	return &TemplateStore{tmpl: tmpl}, nil
+	return &TemplateStore{tmpl: t}, nil
 }
 
 //--------------------------------------------------------------------------------------|

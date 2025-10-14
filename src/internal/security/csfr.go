@@ -41,20 +41,26 @@ func NewCSRFStore() *CSRFStore {
 // GenerateCSRF creates a new CSRF token, stores it, and returns it.
 //--------------------------------------------------------------------------------------|
 
-func (s *CSRFStore) GenerateCSRF() (string, error) {
-	// Generate a random token
+func (s *CSRFStore) GenerateCSRF(w http.ResponseWriter, r *http.Request) (string, error) {
 	b := make([]byte, CSRFTokenLength)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("failed to generate CSRF token: %w", err)
 	}
 	token := base64.URLEncoding.EncodeToString(b)
 
-	// Store the token with its expiration time
 	s.mu.Lock()
-	s.tokens[token] = time.Now().Add(CSRFTokenTTL) // Set expiration time
+	s.tokens[token] = time.Now().Add(CSRFTokenTTL)
 	s.mu.Unlock()
 
-	// Return the generated token
+	http.SetCookie(w, &http.Cookie{
+		Name:     "csrf_token",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   false, // set to true in production with HTTPS
+	})
+
 	return token, nil
 }
 
@@ -62,21 +68,34 @@ func (s *CSRFStore) GenerateCSRF() (string, error) {
 // ValidateCSRF checks if the provided CSRF token is valid and not expired.
 //--------------------------------------------------------------------------------------|
 
-func (s *CSRFStore) ValidateCSRF(token string) bool {
-	// Check if the token exists and is not expired
+func (s *CSRFStore) ValidateCSRF(r *http.Request, formToken string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Validate the token
-	exp, exists := s.tokens[token]
-	if !exists || exp.Before(time.Now()) {
-		if exists {
-			log.Printf("Expired or invalid CSRF token: %s", token)
-			delete(s.tokens, token)
-		}
+	// Get CSRF token from cookie
+	cookie, err := r.Cookie("csrf_token")
+	if err != nil {
+		log.Println("CSRF cookie not found")
 		return false
 	}
-	delete(s.tokens, token)
+
+	cookieToken := cookie.Value
+	if cookieToken != formToken {
+		log.Printf("CSRF token mismatch: cookie=%s form=%s", cookieToken, formToken)
+		return false
+	}
+
+	exp, exists := s.tokens[cookieToken]
+	if !exists || exp.Before(time.Now()) {
+		if exists {
+			delete(s.tokens, cookieToken)
+		}
+		log.Printf("Expired or invalid CSRF token: %s", cookieToken)
+		return false
+	}
+
+	// Remove token after successful validation
+	delete(s.tokens, cookieToken)
 	return true
 }
 
@@ -113,7 +132,6 @@ func (s *CSRFStore) Cleanup(interval time.Duration, stop <-chan struct{}) {
 
 func CSRFMddlwr(next http.HandlerFunc, store *CSRFStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Only validate CSRF token for POST requests
 		if r.Method == http.MethodPost {
 			if err := r.ParseForm(); err != nil {
 				errormsg.RespondError(w, errormsg.HTTPError{
@@ -123,7 +141,6 @@ func CSRFMddlwr(next http.HandlerFunc, store *CSRFStore) http.HandlerFunc {
 				return
 			}
 
-			// Extract CSRF token from form data
 			token := r.FormValue("csrf_token")
 			if token == "" {
 				errormsg.RespondError(w, errormsg.HTTPError{
@@ -133,8 +150,7 @@ func CSRFMddlwr(next http.HandlerFunc, store *CSRFStore) http.HandlerFunc {
 				return
 			}
 
-			// Validate the CSRF token
-			if !store.ValidateCSRF(token) {
+			if !store.ValidateCSRF(r, token) {
 				errormsg.RespondError(w, errormsg.HTTPError{
 					Code:    http.StatusForbidden,
 					Message: "Invalid or expired CSRF token",

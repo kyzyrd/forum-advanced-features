@@ -30,10 +30,6 @@ type DBRepo struct {
 	checkUsernameStmt *sql.Stmt // Check username statement
 }
 
-func (r *DBRepo) CreateCategory(context context.Context, name string) (any, any) {
-	panic("unimplemented")
-}
-
 //--------------------------------------------------------------------------------------|
 // NewDBRepo creates a new DBRepo instance.
 //--------------------------------------------------------------------------------------|

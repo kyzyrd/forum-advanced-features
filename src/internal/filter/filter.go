@@ -152,7 +152,7 @@ func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRF
 		}
 
 		// Generate a CSRF token
-		token, err := csrfStore.GenerateCSRF()
+		token, err := csrfStore.GenerateCSRF(w,r)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
 		}
@@ -238,7 +238,7 @@ func GetCreatedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *securi
 		}
 
 		// Generate a CSRF token
-		token, err := csrfStore.GenerateCSRF()
+		token, err := csrfStore.GenerateCSRF(w,r)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
 		}
@@ -313,7 +313,7 @@ func GetLikedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 		}
 
 		// Generate a CSRF token
-		token, err := csrfStore.GenerateCSRF()
+		token, err := csrfStore.GenerateCSRF(w,r)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
 		}

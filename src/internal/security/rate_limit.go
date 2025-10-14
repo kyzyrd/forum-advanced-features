@@ -67,10 +67,10 @@ func (rl *RateLimiter) Allow(ip string) bool {
 // Cleanup removes old entries from the rate limiter.
 //--------------------------------------------------------------------------------------|
 
-func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
-	// Run cleanup at regular intervals
+func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+
 	for {
 		select {
 		case <-ticker.C:
@@ -82,6 +82,7 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop chan struct{}) {
 				}
 			}
 			rl.mutex.Unlock()
+
 		case <-stop:
 			return
 		}

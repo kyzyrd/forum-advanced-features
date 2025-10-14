@@ -36,7 +36,7 @@
             <select name="category" id="category" aria-label="Select category">
                 <option value="">All Categories</option>
                 {{ range .Categories }}
-                <option value="{{.ID}}" {{ if eq .ID $.FilterCategory }}selected{{ end }}>{{.Name}}</option>
+                <option value="{{ .ID }}" {{ if eq .ID $.FilterCategory }}selected{{ end }}>{{.Name}}</option>
                 {{ end }}
             </select>
             {{ if .UserID }}
@@ -51,9 +51,9 @@
         </form>     
         {{range .Posts}}
             <div class="post">
-                <h3><a href="/posts/{{.ID}}" aria-label="Post: {{.Title}}">{{.Title}}</a></h3>
+                <h3><a href="/posts/{{ .ID }}" aria-label="Post: {{ .Title }}">{{.Title}}</a></h3>
                 <p>
-                    By <a href="/profile/{{.Username}}">{{.Username}}</a> 
+                    By <a href="/profile/{{ .Username }}">{{.Username}}</a> 
                     on {{.CreatedAt.Format "2006-01-02 15:04"}}
                 </p>
                 <p class="post-body">{{.Body}}</p>
@@ -70,23 +70,23 @@
                 <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
                 <div class="like-dislike-container">
                     <form method="POST" action="/likes" class="like-dislike">
-                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                        <input type="hidden" name="target_id" value="{{.ID}}">
+                        <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                        <input type="hidden" name="target_id" value="{{ .ID }}">
                         <input type="hidden" name="target_type" value="post">
                         <input type="hidden" name="value" value="1">
                         <button type="submit" aria-label="Like post">👍 Like</button>
                     </form>
                     <form method="POST" action="/likes" class="like-dislike">
-                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                        <input type="hidden" name="target_id" value="{{.ID}}">
+                        <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                        <input type="hidden" name="target_id" value="{{ .ID }}">
                         <input type="hidden" name="target_type" value="post">
                         <input type="hidden" name="value" value="-1">
                         <button type="submit" aria-label="Dislike post">👎 Dislike</button>
                     </form>
                     {{ if $.IsAdmin }}
                     <form method="POST" action="/posts/delete">
-                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                        <input type="hidden" name="post_id" value="{{.ID}}">
+                        <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                        <input type="hidden" name="post_id" value="{{ .ID }}">
                         <button type="submit" aria-label="Delete post">Delete Post</button>
                     </form>
                     {{ end }}

@@ -4,14 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"html/template"
 	"log"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
-	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
@@ -57,6 +56,16 @@ type Repository interface {
 	DeletePost(ctx context.Context, id int) error                                                               // Deletes a post
 }
 
+type DBRepo struct {
+	db *sql.DB
+}
+
+func NewDBRepo(db *sql.DB) *DBRepo {
+	return &DBRepo{db: db}
+}
+
+var _ Repository = (*DBRepo)(nil)
+
 // GetPostsHndlr handles the "/posts" route
 func GetPostsHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
@@ -68,7 +77,7 @@ func GetPostsHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFSt
 		limit, offset := web.GetLimitOffset(r)
 
 		// Fetch posts
-		repo := auth.NewDBRepo(db)
+		repo := NewDBRepo(db)
 		posts, err := repo.GetPosts(ctx, userID, filter, limit, offset)
 		if err != nil {
 			log.Printf("Failed to get posts: %v", err)
@@ -76,7 +85,7 @@ func GetPostsHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFSt
 		}
 
 		// Generate CSRF token
-		token, err := csrfStore.GenerateCSRF()
+		token, err := csrfStore.GenerateCSRF(w, r)
 		if err != nil {
 			log.Printf("Failed to generate CSRF token: %v", err)
 			return "", nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"}
@@ -111,7 +120,7 @@ func CreatePostHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRF
 
 		// Validate the CSRF token
 		token := r.FormValue("csrf_token")
-		if token == "" || !csrfStore.ValidateCSRF(token) {
+		if token == "" || !csrfStore.ValidateCSRF(r, token) {
 			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
 		}
 
@@ -139,7 +148,7 @@ func CreatePostHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRF
 		}
 
 		// Create the post
-		repo := auth.NewDBRepo(db)
+		repo := NewDBRepo(db)
 		_, err := repo.CreatePost(r.Context(), userID, title, content, categoryIDs)
 		if err != nil {
 			log.Printf("Failed to create post: %v", err)
@@ -184,7 +193,7 @@ func DeletePostHndlr(db *sql.DB) middleware.PageHandler {
 // GetPostByIDHndlr — Retrieves a single post and builds its comment tree
 //--------------------------------------------------------------------------------------|
 
-func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Check if the request method is GET
 		if r.Method != http.MethodGet {
@@ -263,7 +272,8 @@ func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.C
 				return "", nil, fmt.Errorf("failed to scan comment: %w", err)
 			}
 			if parentID.Valid {
-				c.ParentID = &c.ID
+				pid := int(parentID.Int64)
+				c.ParentID = &pid
 			} else {
 				c.ParentID = nil
 			}
@@ -279,7 +289,7 @@ func GetPostByIDHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.C
 		comments := buildCommentTree(flatComments)
 
 		// Generate CSRF token
-		token, err := csrfStore.GenerateCSRF()
+		token, err := csrfStore.GenerateCSRF(w,r)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", err)
 		}
@@ -337,4 +347,143 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 	}
 
 	return roots
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, limit, offset int) ([]models.Post, error) {
+	query := `
+		SELECT p.id, p.user_id, p.title, p.body, p.created_at,
+		       u.username,
+		       COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+		       COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
+		FROM posts p
+		JOIN users u ON p.user_id = u.id
+		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+	`
+
+	var args []any
+	var whereClauses []string
+
+	switch filter {
+	case "mine":
+		whereClauses = append(whereClauses, "p.user_id = ?")
+		args = append(args, userID)
+	case "liked":
+		whereClauses = append(whereClauses, `
+			p.id IN (
+				SELECT target_id FROM likes WHERE target_type = 'post' AND user_id = ? AND value = 1
+			)
+		`)
+		args = append(args, userID)
+	case "popular":
+		// no WHERE; sort by like count
+	default:
+		// no WHERE
+	}
+
+	if len(whereClauses) > 0 {
+		query += " WHERE " + strings.Join(whereClauses, " AND ")
+	}
+
+	query += `
+		GROUP BY p.id
+		ORDER BY p.created_at DESC
+		LIMIT ? OFFSET ?
+	`
+	args = append(args, limit, offset)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var posts []models.Post
+	for rows.Next() {
+		var p models.Post
+		var username string
+		var likes, dislikes int
+
+		err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &username, &likes, &dislikes)
+		if err != nil {
+			return nil, err
+		}
+		posts = append(posts, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return posts, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, datetime('now'))`,
+		userID, title, content)
+	if err != nil {
+		return nil, fmt.Errorf("insert post: %w", err)
+	}
+
+	postID, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("get last insert id: %w", err)
+	}
+
+	// Insert into post_categories if categories provided
+	if len(categoryIDs) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`)
+		if err != nil {
+			return nil, fmt.Errorf("prepare post_categories: %w", err)
+		}
+		defer stmt.Close()
+
+		for _, catID := range categoryIDs {
+			if _, err := stmt.ExecContext(ctx, postID, catID); err != nil {
+				return nil, fmt.Errorf("insert post_category: %w", err)
+			}
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit tx: %w", err)
+	}
+
+	return &models.Post{
+		ID:        int(postID),
+		UserID:    userID,
+		Title:     title,
+		Body:      content,
+		CreatedAt: time.Now(),
+	}, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) {
+	var p models.Post
+	err := r.db.QueryRowContext(ctx, `SELECT id, user_id, title, body, created_at FROM posts WHERE id = ?`, id).
+		Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
+	return err
 }
