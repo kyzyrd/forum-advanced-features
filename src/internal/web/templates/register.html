@@ -24,7 +24,6 @@
             <p class="error">{{.Error}}</p>
         {{end}}
         <form method="POST" action="/register">
-            <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
             <label for="email">Email:</label>
             <input type="email" name="email" id="email" required aria-label="Email">
             <label for="username">Username:</label>

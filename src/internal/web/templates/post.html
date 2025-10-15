@@ -1,144 +1,105 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{.Post.Title}}</title>
-    <link rel="stylesheet" href="/static/reset.css">
-    <link rel="stylesheet" href="/static/layout.css">
-    <link rel="stylesheet" href="/static/typography.css">
-    <link rel="stylesheet" href="/static/components.css">
-    <link rel="stylesheet" href="/static/forms.css">
-</head>
-<body>
-    <header>
-        <h1>FORUM</h1>
-        <nav>
-            <a href="/posts">Posts</a>
-            {{ if .UserID }}
-                <a href="/posts/create">Create Post</a>
-            {{ end }}
-            <a href="/categories">Categories</a>
-            {{ if .IsAdmin }}
-                <a href="/users">Users</a>
-            {{ end }}
-            {{ if .UserID }}
-                <a href="/logout">Logout</a>
-            {{ else }}
-                <a href="/login">Login</a>
-            {{ end }}
-        </nav>
-    </header>
-    <main>
-        <h2>{{.Post.Title}}</h2>
-        {{ if .IsAdmin }}
-        <form method="POST" action="/posts/delete">
-            <input type="hidden" name="post_id" value="{{.Post.ID}}">
-            <button type="submit" aria-label="Delete post">Delete Post</button>
+{{ define "content" }}
+<h2>{{.Post.Title}}</h2>
+{{ if .IsAdmin }}
+<form method="POST" action="/posts/delete">
+    <input type="hidden" name="post_id" value="{{.Post.ID}}">
+    <button type="submit" aria-label="Delete post">Delete Post</button>
+</form>
+{{ end }}
+<p>
+    By {{.Post.Username}}
+    on {{.Post.CreatedAt.Format "2006-01-02 15:04"}}
+</p>
+<p class="post-body">{{.Post.Body}}</p>
+<p>
+    Categories:
+    {{ if .Post.Categories }}
+        {{ range $i, $c := .Post.Categories }}
+            {{ if $i }}, {{ end }}{{ $c.Name }}
+        {{ end }}
+    {{ else }}
+        None
+    {{ end }}
+</p>
+<p>Likes: {{.Post.Likes}} | Dislikes: {{.Post.Dislikes}}</p>
+{{ if .UserID }}
+<div class="like-dislike-container">
+    <form method="POST" action="/likes" class="like-dislike">
+        <input type="hidden" name="target_id" value="{{.Post.ID}}">
+        <input type="hidden" name="target_type" value="post">
+        <input type="hidden" name="value" value="1">
+        <button type="submit" aria-label="Like post">👍 Like</button>
+    </form>
+    <form method="POST" action="/likes" class="like-dislike">
+        <input type="hidden" name="target_id" value="{{.Post.ID}}">
+        <input type="hidden" name="target_type" value="post">
+        <input type="hidden" name="value" value="-1">
+        <button type="submit" aria-label="Dislike post">👎 Dislike</button>
+    </form>
+</div>
+{{ end }}
+<h3>Comments</h3>
+{{ if .UserID }}
+<form method="POST" action="/comments/create" class="comment-form">
+    <input type="hidden" name="post_id" value="{{.Post.ID}}">
+    <label for="content">Add Comment:</label>
+    <textarea name="content" id="content" required aria-label="Comment content"></textarea>
+    <button type="submit" aria-label="Add comment">Comment</button>
+</form>
+{{ end }}
+{{ range .Comments }}
+    {{ template "comment" . }}
+{{ else }}
+    <p>No comments yet.</p>
+{{ end }}
+{{ define "comment" }}
+<div class="comment">
+    <p>
+        <strong>{{.Username}}</strong>
+        on {{.CreatedAt.Format "2006-01-02 15:04"}}:
+    </p>
+    <p>{{.Content}}</p>
+    <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
+    {{ if $.IsAdmin }}
+    <form method="POST" action="/comments/delete">
+        <input type="hidden" name="comment_id" value="{{ .ID }}">
+        <button type="submit" aria-label="Delete comment">Delete Comment</button>
+    </form>
+    {{ end }}
+    {{ if $.UserID }}
+    <div class="like-dislike-container">
+        <form method="POST" action="/likes" class="like-dislike">
+            <input type="hidden" name="target_id" value="{{ .ID }}">
+            <input type="hidden" name="target_type" value="comment">
+            <input type="hidden" name="value" value="1">
+            <button type="submit" aria-label="Like comment">👍 Like</button>
         </form>
-        {{ end }}
-        <p>
-            By {{.Post.Username}}
-            on {{.Post.CreatedAt.Format "2006-01-02 15:04"}}
-        </p>
-        <p class="post-body">{{.Post.Body}}</p>
-        <p>
-            Categories:
-            {{ if .Post.Categories }}
-                {{ range $i, $c := .Post.Categories }}
-                    {{ if $i }}, {{ end }}{{ $c.Name }}
-                {{ end }}
-            {{ else }}
-                None
-            {{ end }}
-        </p>
-        <p>Likes: {{.Post.Likes}} | Dislikes: {{.Post.Dislikes}}</p>
-        {{ if .UserID }}
-        <div class="like-dislike-container">
-            <form method="POST" action="/likes" class="like-dislike">
-                <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-                <input type="hidden" name="target_id" value="{{.Post.ID}}">
-                <input type="hidden" name="target_type" value="post">
-                <input type="hidden" name="value" value="1">
-                <button type="submit" aria-label="Like post">👍 Like</button>
-            </form>
-            <form method="POST" action="/likes" class="like-dislike">
-                <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-                <input type="hidden" name="target_id" value="{{.Post.ID}}">
-                <input type="hidden" name="target_type" value="post">
-                <input type="hidden" name="value" value="-1">
-                <button type="submit" aria-label="Dislike post">👎 Dislike</button>
-            </form>
-        </div>
-        {{ end }}
-        <h3>Comments</h3>
-        {{ if .UserID }}
-        <form method="POST" action="/comments/create" class="comment-form">
-            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-            <input type="hidden" name="post_id" value="{{.Post.ID}}">
-            <label for="content">Add Comment:</label>
-            <textarea name="content" id="content" required aria-label="Comment content"></textarea>
-            <button type="submit" aria-label="Add comment">Comment</button>
+        <form method="POST" action="/likes" class="like-dislike">
+            <input type="hidden" name="target_id" value="{{ .ID }}">
+            <input type="hidden" name="target_type" value="comment">
+            <input type="hidden" name="value" value="-1">
+            <button type="submit" aria-label="Dislike comment">👎 Dislike</button>
         </form>
-        {{ end }}
-        {{ range .Comments }}
+    </div>
+    <form method="POST" action="/comments/create" class="reply-form">
+        <input type="hidden" name="post_id" value="{{ $.Post.ID }}">
+        <input type="hidden" name="parent_id" value="{{ .ID }}">
+        <label for="content-{{ .ID }}">Reply:</label>
+        <textarea name="content" id="content-{{ .ID }}" required aria-label="Reply content"></textarea>
+        <button type="submit" aria-label="Reply">Reply</button>
+    </form>
+    {{ end }}
+    <div class="comment-children">
+    {{ if lt .Depth 3 }}
+        {{ range .Children }}
             {{ template "comment" . }}
-        {{ else }}
-            <p>No comments yet.</p>
         {{ end }}
-        {{ define "comment" }}
-        <div class="comment">
-            <p>
-                <strong>{{.Username}}</strong>
-                on {{.CreatedAt.Format "2006-01-02 15:04"}}:
-            </p>
-            <p>{{.Content}}</p>
-            <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
-            {{ if $.IsAdmin }}
-            <form method="POST" action="/comments/delete">
-                <input type="hidden" name="comment_id" value="{{ .ID }}">
-                <button type="submit" aria-label="Delete comment">Delete Comment</button>
-            </form>
-            {{ end }}
-            {{ if $.UserID }}
-            <div class="like-dislike-container">
-                <form method="POST" action="/likes" class="like-dislike">
-                    <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
-                    <input type="hidden" name="target_id" value="{{ .ID }}">
-                    <input type="hidden" name="target_type" value="comment">
-                    <input type="hidden" name="value" value="1">
-                    <button type="submit" aria-label="Like comment">👍 Like</button>
-                </form>
-                <form method="POST" action="/likes" class="like-dislike">
-                    <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
-                    <input type="hidden" name="target_id" value="{{ .ID }}">
-                    <input type="hidden" name="target_type" value="comment">
-                    <input type="hidden" name="value" value="-1">
-                    <button type="submit" aria-label="Dislike comment">👎 Dislike</button>
-                </form>
-            </div>
-            <form method="POST" action="/comments/create" class="reply-form">
-                <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
-                <input type="hidden" name="post_id" value="{{ $.Post .ID }}">
-                <input type="hidden" name="parent_id" value="{{ .ID }}">
-                <label for="content-{{ .ID }}">Reply:</label>
-                <textarea name="content" id="content-{{ .ID }}" required aria-label="Reply content"></textarea>
-                <button type="submit" aria-label="Reply">Reply</button>
-            </form>
-            {{ end }}
-            <div class="comment-children">
-            {{ if lt .Depth 3 }}
-                {{ range .Children }}
-                    {{ template "comment" . }}
-                {{ end }}
-            {{ end }}
-            </div>
-        </div>
-        {{ end }}
-        <p>
-            <a href="/posts">Back to Posts</a> |
-            <a href="/categories">Categories</a>
-        </p>
-    </main>
-</body>
-</html>
+    {{ end }}
+    </div>
+</div>
+{{ end }}
+<p>
+    <a href="/posts">Back to Posts</a> |
+    <a href="/categories">Categories</a>
+</p>
+{{ end }}

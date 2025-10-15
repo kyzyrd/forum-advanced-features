@@ -38,7 +38,6 @@
             <p>Blocked: {{ .Blocked }}</p>
             {{ if $.IsAdmin }}
             <form method="POST" action="/users/block">
-                <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
                 <input type="hidden" name="user_id" value="{{ .ID }}">
                 {{ if .Blocked }}
                     <button type="submit" aria-label="Unblock user">Unblock User</button>

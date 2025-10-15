@@ -19,249 +19,158 @@ import (
 	"src/internal/middleware"
 	"src/internal/posts"
 	"src/internal/security"
+	"src/internal/sessions"
 	"src/internal/users"
+	"src/internal/utils"
 	"src/internal/web"
 
 	_ "github.com/mattn/go-sqlite3"
 )
 
-//--------------------------------------------------------------------------------------|
-// Constants and Types
-//--------------------------------------------------------------------------------------|
-
 const (
-	dfltDBPath        = "internal/db/src.db"     // Default SQLite database path
-	dfltPort          = 8080                     // Default server port
-	DfltTmpltDir      = "internal/web/templates" // Default template directory
-	dfltSttcDir       = "internal/web/static"    // Default static directory
-	dfltSessionTTL    = 24 * time.Hour           // Default session TTL
-	dfltCacheIntrvl   = time.Hour                // Default cache cleanup interval
-	dfltCSRFTokenTTL  = time.Hour                // Default CSRF token TTL
-	dfltRtLmtAttempts = 10                       // Rate limit attempts
-	dfltRtLmtWindow   = 15 * time.Minute         // Rate limit window
-	dfltRtLmtIntrvl   = time.Hour                // Rate limit cleanup interval
+	defaultPort        = 8080
+	defaultCacheIntrvl = time.Hour
+	defaultSttcDir     = "internal/web/static"
+	defaultDBPath      = "internal/db/src.db"
 )
 
-// Config holds the configuration for the application.
+const (
+	defaultRtLmtAttempts = 10
+	defaultRtLmtWindow   = 15 * time.Minute
+	defaultRtLmtIntrvl   = time.Hour
+)
+
 type Config struct {
-	DB                 *sql.DB            // Database
-	Tmpl               *web.TemplateStore // Template store
-	Mux                *http.ServeMux     // HTTP multiplexer
-	Port               int                // Server port
-	SessionTTL         time.Duration      // Session TTL
-	CacheCleanupIntrvl time.Duration      // Cache cleanup interval
-	CSRFTokenTTL       time.Duration      // CSRF token TTL
-	RtLmtAttempts      int                // Rate limit attempts
-	RtLmtWindow        time.Duration      // Rate limit window
-	RtLmtCleanupIntrvl time.Duration      // Rate limit cleanup interval
-	Ctx                context.Context    // Context
-	Cancel             context.CancelFunc // Context cancel function
+	DB                 *sql.DB
+	Tmpl               *web.TemplateStore
+	Mux                *http.ServeMux
+	Port               int
+	CacheCleanupIntrvl time.Duration
+	Ctx                context.Context
+	Cancel             context.CancelFunc
 }
 
-// Dependencies holds shared components for handlers.
 type Dependencies struct {
-	DB          *sql.DB               // Database
-	Tmpl        *web.TemplateStore    // Template store
-	Sessions    *auth.SessionMngr     // Session manager
-	CSRF        *security.CSRFStore   // CSRF store
-	RateLimiter *security.RateLimiter // Rate limiter
+	DB          *sql.DB
+	Tmpl        *web.TemplateStore
+	Sessions    *sessions.SessionMngr
+	RateLimiter *security.RateLimiter
 }
-
-//--------------------------------------------------------------------------------------|
-// Setup initializes and wires all application components.
-//--------------------------------------------------------------------------------------|
 
 func Setup() (*Config, error) {
+	dbPath := getenv("DB_PATH", defaultDBPath)
+	database, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open db %s: %v", dbPath, err)
+	}
+
+	if err := db.Migrate(database); err != nil {
+		return nil, fmt.Errorf("migrate db: %v", err)
+	}
+
+	tmpl, err := web.NewTemplateStore()
+	if err != nil {
+		return nil, fmt.Errorf("init template store: %v", err)
+	}
+
+	port := utils.GetIntEnv("PORT", defaultPort)
+	cacheIntrvl := utils.GetDurationEnv("CACHE_CLEANUP_INTERVAL", defaultCacheIntrvl)
+
 	ctx, cancel := context.WithCancel(context.Background())
-
-	tmplDir := getenv("TEMPLATE_DIR", DfltTmpltDir)
-	ts, err := web.NewTemplateStore(tmplDir)
-	if err != nil {
-		cancel()
-		return nil, fmt.Errorf("init template store: %w", err)
-	}
-
-	dbPath := getenv("DB_PATH", dfltDBPath)
-	dtbs, err := sql.Open("sqlite3", dbPath)
-	if err != nil {
-		cancel()
-		return nil, fmt.Errorf("open database: %w", err)
-	}
-	if err := dtbs.Ping(); err != nil {
-		cancel()
-		return nil, fmt.Errorf("ping database: %w", err)
-	}
-	if err := db.Migrate(dtbs); err != nil {
-		cancel()
-		return nil, fmt.Errorf("migrate database: %w", err)
-	}
-
-	sessionTTL := getDurationEnv("SESSION_TTL", dfltSessionTTL)
-	cacheCleanupIntrvl := getDurationEnv("CACHE_CLEANUP_INTERVAL", dfltCacheIntrvl)
-	csrfTokenTTL := getDurationEnv("CSRF_TOKEN_TTL", dfltCSRFTokenTTL)
-	rtLmtAttempts := getIntEnv("RATE_LIMIT_ATTEMPTS", dfltRtLmtAttempts)
-	rtLmtWindow := getDurationEnv("RATE_LIMIT_WINDOW", dfltRtLmtWindow)
-	rtLmtCleanupIntrvl := getDurationEnv("RATE_LIMIT_CLEANUP_INTERVAL", dfltRtLmtIntrvl)
-
-	sessionMngr := auth.NewSessionMngr(auth.NewDBSessionStrg(dtbs), sessionTTL)
-	go sessionMngr.Cleanup(cacheCleanupIntrvl, ctx.Done())
-
-	csrfStr := security.NewCSRFStore()
-	go csrfStr.Cleanup(csrfTokenTTL, ctx.Done())
-
-	rateLimiter := security.NewRateLimiter(rtLmtAttempts, rtLmtWindow)
-	go rateLimiter.Cleanup(rtLmtCleanupIntrvl, ctx.Done())
-
-	deps := Dependencies{
-		DB:          dtbs,
-		Tmpl:        ts,
-		Sessions:    sessionMngr,
-		CSRF:        csrfStr,
-		RateLimiter: rateLimiter,
-	}
-
-	mux := http.NewServeMux()
-	registerPublicRoutes(mux, deps)
-	registerAuthRoutes(mux, deps)
-	registerAdminRoutes(mux, deps)
-
-	sttcDir := getenv("STATIC_DIR", dfltSttcDir)
-	if _, err := os.Stat(sttcDir); os.IsNotExist(err) {
-		cancel()
-		return nil, fmt.Errorf("static directory %s not found: %w", sttcDir, err)
-	}
-
-	log.Printf("[server] Serving static files from %s", sttcDir)
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir(sttcDir))))
-
-	port := getIntEnv("PORT", dfltPort)
-
-	return &Config{
-		DB:                 dtbs,
-		Tmpl:               ts,
-		Mux:                mux,
+	cfg := &Config{
+		DB:                 database,
+		Tmpl:               tmpl,
+		Mux:                http.NewServeMux(),
 		Port:               port,
-		SessionTTL:         sessionTTL,
-		CacheCleanupIntrvl: cacheCleanupIntrvl,
-		CSRFTokenTTL:       csrfTokenTTL,
-		RtLmtAttempts:      rtLmtAttempts,
-		RtLmtWindow:        rtLmtWindow,
-		RtLmtCleanupIntrvl: rtLmtCleanupIntrvl,
+		CacheCleanupIntrvl: cacheIntrvl,
 		Ctx:                ctx,
 		Cancel:             cancel,
-	}, nil
+	}
+
+	d := Dependencies{
+		DB:          database,
+		Tmpl:        tmpl,
+		Sessions:    sessions.NewSessionMngr(sessions.NewDBSessionStrg(database), defaultRtLmtIntrvl),
+		RateLimiter: security.NewRateLimiter(defaultRtLmtAttempts, defaultRtLmtWindow),
+	}
+
+	registerRoutes(cfg.Mux, d)
+	return cfg, nil
 }
 
-//--------------------------------------------------------------------------------------|
-// Route Registration
-//--------------------------------------------------------------------------------------|
+func registerRoutes(mux *http.ServeMux, d Dependencies) {
+	routeGroups := []struct {
+		routes []struct {
+			path    string
+			handler middleware.PageHandler
+		}
+		middlewares []func(middleware.PageHandler) middleware.PageHandler
+	}{
+		{
+			routes: []struct {
+				path    string
+				handler middleware.PageHandler
+			}{
+				{"/register", middleware.FormMiddleware(d.Tmpl, auth.RegisterHndlr(users.NewDBRepo(d.DB), d.Tmpl))},
+				{"/login", middleware.FormMiddleware(d.Tmpl, auth.LoginHndlr(users.NewDBRepo(d.DB), d.Tmpl, d.Sessions))},
+				{"/posts", posts.GetPostsHndlr(d.DB, d.Tmpl)},
+				{"/posts/", posts.GetPostHndlr(d.DB, d.Tmpl)},
+				{"/categories", categories.GetCategoriesHndlr(d.DB, d.Tmpl)},
+			},
+			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
+				security.RateLimitMiddleware(d.RateLimiter),
+			},
+		},
+		{
+			routes: []struct {
+				path    string
+				handler middleware.PageHandler
+			}{
+				{"/posts/create", middleware.FormMiddleware(d.Tmpl, posts.CreatePostHndlr(d.DB, d.Tmpl))},
+				{"/categories/create", middleware.FormMiddleware(d.Tmpl, categories.CreateCategoryHndlr(d.DB, d.Tmpl))},
+				{"/comments/create", middleware.FormMiddleware(d.Tmpl, comments.CreateCommentHndlr(d.DB, d.Tmpl))},
+				{"/likes", middleware.FormMiddleware(d.Tmpl, likes.ToggleLikeHndlr(d.DB, d.Tmpl, d.Sessions))},
+				{"/logout", auth.LogoutHndlr(d.Sessions)},
+			},
+			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
+				auth.RqrAuthMddlwre(d.DB, d.Sessions),
+				security.RateLimitMiddleware(d.RateLimiter),
+			},
+		},
+		{
+			routes: []struct {
+				path    string
+				handler middleware.PageHandler
+			}{
+				{"/posts/delete", middleware.FormMiddleware(d.Tmpl, posts.DeletePostHndlr(d.DB))},
+				{"/comments/delete", middleware.FormMiddleware(d.Tmpl, comments.DeleteCommentHndlr(d.DB))},
+				{"/users", users.GetUsersHndlr(d.DB, d.Tmpl)},
+				{"/users/block", middleware.FormMiddleware(d.Tmpl, users.BlockUserHndlr(d.DB))},
+			},
+			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
+				auth.RqrAuthMddlwre(d.DB, d.Sessions),
+				auth.AdminMiddleware(d.DB),
+				security.RateLimitMiddleware(d.RateLimiter),
+			},
+		},
+	}
 
-// registerPublicRoutes registers the public routes.
-func registerPublicRoutes(mux *http.ServeMux, d Dependencies) {
-	mux.Handle("/register",
-		security.CSRFMddlwr(
-			auth.RegisterHndlr(auth.NewDBRepo(d.DB), d.CSRF),
-			d.CSRF,
-		),
-	)
-	mux.Handle("/login",
-		security.CSRFMddlwr(
-			auth.LoginHndlr(auth.NewDBRepo(d.DB), d.Sessions, d.CSRF),
-			d.CSRF,
-		),
-	)
-	mux.Handle("/logout", auth.LogoutHndlr(d.Sessions))
-	mux.Handle("/posts", middleware.WithHTML(d.Tmpl, posts.GetPostsHndlr(d.DB, d.Tmpl, d.CSRF)))
-	mux.Handle("/posts/",
-		security.RtLmtMddlwr(
-			middleware.WithHTML(d.Tmpl, posts.GetPostByIDHndlr(d.DB, d.Tmpl, d.CSRF)),
-			d.RateLimiter,
-		),
-	)
-	mux.Handle("/categories",
-		security.RtLmtMddlwr(
-			middleware.WithHTML(d.Tmpl, categories.GetCategoriesHndlr(d.DB, d.Tmpl, d.CSRF)),
-			d.RateLimiter,
-		),
-	)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/posts", http.StatusSeeOther)
-	})
+	for _, group := range routeGroups {
+		for _, route := range group.routes {
+			mux.Handle(route.path, middleware.WithHTML(d.Tmpl, chainPageMiddleware(route.handler, group.middlewares...)))
+		}
+	}
+
+	fileServer := http.FileServer(http.Dir(getenv("STATIC_DIR", defaultSttcDir)))
+	mux.Handle("/static/", http.StripPrefix("/static/", fileServer))
 }
 
-//--------------------------------------------------------------------------------------|
-
-// Route Registration
-func registerAuthRoutes(mux *http.ServeMux, d Dependencies) {
-	mux.Handle("/posts/create",
-		auth.RqrAuthMddlwre(d.DB,
-			middleware.WithHTML(d.Tmpl, posts.CreatePostHndlr(d.DB, d.Tmpl, d.CSRF)),
-			d.Sessions,
-		),
-	)
-	mux.Handle("/categories/create",
-		auth.RqrAuthMddlwre(d.DB,
-			middleware.WithHTML(d.Tmpl, categories.CreateCategoryHndlr(d.DB, d.Tmpl, d.CSRF)),
-			d.Sessions,
-		),
-	)
-	mux.Handle("/categories/",
-		auth.RqrAuthMddlwre(d.DB,
-			middleware.WithHTML(d.Tmpl, categories.GetPostsByCategoryHndlr(d.DB, d.Tmpl, d.CSRF)),
-			d.Sessions,
-		),
-	)
-	mux.Handle("/comments/create",
-		auth.RqrAuthMddlwre(d.DB,
-			middleware.WithHTML(d.Tmpl, comments.CreateCommentHndlr(d.DB, d.Tmpl, d.CSRF)),
-			d.Sessions,
-		),
-	)
-	mux.Handle("/likes",
-		auth.RqrAuthMddlwre(d.DB,
-			likes.ToggleLikeHndlr(d.DB, d.Sessions, d.CSRF),
-			d.Sessions,
-		),
-	)
+func chainPageMiddleware(h middleware.PageHandler, middlewares ...func(middleware.PageHandler) middleware.PageHandler) middleware.PageHandler {
+	for _, m := range middlewares {
+		h = m(h)
+	}
+	return h
 }
-
-//--------------------------------------------------------------------------------------|
-
-// Admin routes
-func registerAdminRoutes(mux *http.ServeMux, d Dependencies) {
-	mux.Handle("/posts/delete",
-		auth.RqrAuthMddlwre(d.DB,
-			auth.AdminMiddleware(d.DB,
-				middleware.WithHTML(d.Tmpl, posts.DeletePostHndlr(d.DB))),
-			d.Sessions,
-		),
-	)
-	mux.Handle("/comments/delete",
-		auth.RqrAuthMddlwre(d.DB,
-			auth.AdminMiddleware(d.DB,
-				middleware.WithHTML(d.Tmpl, comments.DeleteCommentHndlr(d.DB))),
-			d.Sessions,
-		),
-	)
-	mux.Handle("/users",
-		auth.RqrAuthMddlwre(d.DB,
-			auth.AdminMiddleware(d.DB,
-				middleware.WithHTML(d.Tmpl, users.ListUsersHndlr(d.DB, d.Tmpl))),
-			d.Sessions,
-		),
-	)
-	mux.Handle("/users/block",
-		auth.RqrAuthMddlwre(d.DB,
-			auth.AdminMiddleware(d.DB,
-				middleware.WithHTML(d.Tmpl, users.BlockUserHndlr(d.DB))),
-			d.Sessions,
-		),
-	)
-}
-
-//--------------------------------------------------------------------------------------|
-// Utility functions
-//--------------------------------------------------------------------------------------|
 
 func getenv(key, defaultVal string) string {
 	if val := os.Getenv(key); val != "" {
@@ -269,8 +178,6 @@ func getenv(key, defaultVal string) string {
 	}
 	return defaultVal
 }
-
-//--------------------------------------------------------------------------------------|
 
 func getDurationEnv(key string, defaultVal time.Duration) time.Duration {
 	if val := os.Getenv(key); val != "" {
@@ -281,8 +188,6 @@ func getDurationEnv(key string, defaultVal time.Duration) time.Duration {
 	return defaultVal
 }
 
-//--------------------------------------------------------------------------------------|
-
 func getIntEnv(key string, defaultVal int) int {
 	if val := os.Getenv(key); val != "" {
 		if i, err := strconv.Atoi(val); err == nil {
@@ -292,9 +197,12 @@ func getIntEnv(key string, defaultVal int) int {
 	return defaultVal
 }
 
-//--------------------------------------------------------------------------------------|
-// Cleanup and Server Startup
-//--------------------------------------------------------------------------------------|
+func chainMiddleware(h http.Handler, middlewares ...func(http.Handler) http.Handler) http.Handler {
+	for _, m := range middlewares {
+		h = m(h)
+	}
+	return h
+}
 
 func (c *Config) Close() {
 	c.Cancel()
@@ -302,8 +210,6 @@ func (c *Config) Close() {
 		log.Printf("[error] closing database: %v", err)
 	}
 }
-
-//--------------------------------------------------------------------------------------|
 
 func StartServer(cfg *Config) {
 	addr := fmt.Sprintf(":%d", cfg.Port)

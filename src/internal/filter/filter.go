@@ -4,34 +4,34 @@ import (
 	"database/sql"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
+	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
-	"src/internal/security"
+	"src/internal/posts"
 	"src/internal/web"
 	"strconv"
 	"strings"
 )
 
-//--------------------------------------------------------------------------------------|
-// GetPostsHndlr — Retrieves posts with pagination and optional filters
-//--------------------------------------------------------------------------------------|
-
-func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetPostsHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		userID, _ := r.Context().Value("user_id").(int) // Get user ID
-		filter := r.URL.Query().Get("filter")           // Get filter
-		categoryIDStr := r.URL.Query().Get("category")  // Get category ID
-		limit, offset := web.GetLimitOffset(r)          // Get limit and offset
+		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
+		filter := r.URL.Query().Get("filter")
+		categoryIDStr := r.URL.Query().Get("category")
+		limit, offset := web.GetLimitOffset(r)
 
-		// Build the query
 		var query string
 		var args []interface{}
 		if categoryIDStr != "" {
 			categoryID, err := strconv.Atoi(categoryIDStr)
 			if err != nil {
-				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid category ID"}
+				return "", nil, errormsg.HTTPError{
+					Code:    http.StatusBadRequest,
+					Message: "Invalid category ID",
+				}
 			}
 			query = `
                      SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
@@ -105,20 +105,18 @@ func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRF
 			args = []interface{}{limit, offset}
 		}
 
-		// Execute the query
 		rows, err := db.QueryContext(r.Context(), query, args...)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to load posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to load posts")
 		}
 		defer rows.Close()
 
-		// Fetch the posts
 		var posts []models.PostWithDetails
 		for rows.Next() {
 			var p models.PostWithDetails
 			var catIDs, catNames sql.NullString
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
-				return "", nil, fmt.Errorf("failed to scan post: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
+				return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post")
 			}
 			if catIDs.Valid && catNames.Valid {
 				ids := strings.Split(catIDs.String, ",")
@@ -133,64 +131,28 @@ func GetPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRF
 			posts = append(posts, p)
 		}
 		if err := rows.Err(); err != nil {
-			return "", nil, fmt.Errorf("failed to iterate posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to iterate posts")
 		}
 
-		// Load categories
-		var categories []models.Category
-		rows, err = db.QueryContext(r.Context(), `SELECT id, name FROM categories`)
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to load categories: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var c models.Category
-			if err := rows.Scan(&c.ID, &c.Name); err != nil {
-				return "", nil, fmt.Errorf("failed to scan category: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
-			}
-			categories = append(categories, c)
-		}
-
-		// Generate a CSRF token
-		token, err := csrfStore.GenerateCSRF(w,r)
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
-		}
-
-		// Check if the user is an admin
-		isAdmin := false
-		if userID != 0 {
-			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
-		}
-
-		// Pass the data to the template
 		return "posts.html", map[string]any{
-			"Posts":          posts,
-			"Categories":     categories,
-			"CSRFToken":      token,
-			"FilterType":     filter,
-			"FilterCategory": categoryIDStr,
-			"UserID":         userID,
-			"IsAdmin":        isAdmin,
+			"Posts":  posts,
+			"Filter": filter,
 		}, nil
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// GetCreatedPostsHndlr handles GET requests to filter posts created by
-// the logged-in user
-//--------------------------------------------------------------------------------------|
-
-func GetCreatedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetCreatedPostsHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		userID, ok := r.Context().Value("user_id").(int) // get the user_id from the context
+		userID, ok := r.Context().Value("user_id").(int)
 		if !ok || userID == 0 {
-			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Not authenticated"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusUnauthorized,
+				Message: "Not authenticated",
+			}
 		}
 
-		limit, offset := web.GetLimitOffset(r) // get the limit and offset from the request
+		limit, offset := web.GetLimitOffset(r)
 
-		// Query the database
 		query := `
                  SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
                         COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
@@ -209,17 +171,22 @@ func GetCreatedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *securi
              `
 		rows, err := db.QueryContext(r.Context(), query, userID, limit, offset)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to load created posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+			return "", nil, fmt.Errorf("failed to load created posts: %w", errormsg.HTTPError{
+				Code:    http.StatusInternalServerError,
+				Message: "Database query failed",
+			})
 		}
 		defer rows.Close()
 
-		// Load posts
 		var posts []models.PostWithDetails
 		for rows.Next() {
 			var p models.PostWithDetails
 			var catIDs, catNames sql.NullString
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
-				return "", nil, fmt.Errorf("failed to scan post: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
+				return "", nil, fmt.Errorf("failed to scan post: %w", errormsg.HTTPError{
+					Code:    http.StatusInternalServerError,
+					Message: "Database scan failed",
+				})
 			}
 			if catIDs.Valid && catNames.Valid {
 				ids := strings.Split(catIDs.String, ",")
@@ -234,38 +201,31 @@ func GetCreatedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *securi
 			posts = append(posts, p)
 		}
 		if err := rows.Err(); err != nil {
-			return "", nil, fmt.Errorf("failed to iterate posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
+			return "", nil, fmt.Errorf("failed to iterate posts: %w", errormsg.HTTPError{
+				Code:    http.StatusInternalServerError,
+				Message: "Database iteration failed",
+			})
 		}
 
-		// Generate a CSRF token
-		token, err := csrfStore.GenerateCSRF(w,r)
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
-		}
-
-		// Pass the data to the template
 		return "posts.html", map[string]any{
-			"Posts":     posts,
-			"CSRFToken": token,
-			"Filter":    "created",
+			"Posts":  posts,
+			"Filter": "created",
 		}, nil
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// GetLikedPostsHndlr handles GET requests to filter posts liked by the logged-in user
-//--------------------------------------------------------------------------------------|
-
-func GetLikedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetLikedPostsHndlr(db *sql.DB, tmpl *template.Template) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		userID, ok := r.Context().Value("user_id").(int) // get the user_id from the context
+		userID, ok := r.Context().Value(auth.CtxKeyUserID{}).(int)
 		if !ok || userID == 0 {
-			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Not authenticated"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusUnauthorized,
+				Message: "Not authenticated",
+			}
 		}
 
-		limit, offset := web.GetLimitOffset(r) // get the limit and offset from the request
+		limit, offset := web.GetLimitOffset(r)
 
-		// Query the database
 		query := `
                  SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
                         COALESCE(SUM(CASE WHEN l2.value = 1 THEN 1 END), 0) AS likes,
@@ -284,17 +244,16 @@ func GetLikedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
              `
 		rows, err := db.QueryContext(r.Context(), query, userID, limit, offset)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to load liked posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database query failed"})
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to load liked posts")
 		}
 		defer rows.Close()
 
-		// Load posts
 		var posts []models.PostWithDetails
 		for rows.Next() {
 			var p models.PostWithDetails
 			var catIDs, catNames sql.NullString
 			if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
-				return "", nil, fmt.Errorf("failed to scan post: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database scan failed"})
+				return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post")
 			}
 			if catIDs.Valid && catNames.Valid {
 				ids := strings.Split(catIDs.String, ",")
@@ -309,20 +268,38 @@ func GetLikedPostsHndlr(db *sql.DB, tmpl *template.Template, csrfStore *security
 			posts = append(posts, p)
 		}
 		if err := rows.Err(); err != nil {
-			return "", nil, fmt.Errorf("failed to iterate posts: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Database iteration failed"})
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to iterate posts")
 		}
 
-		// Generate a CSRF token
-		token, err := csrfStore.GenerateCSRF(w,r)
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"})
-		}
-
-		// Pass the data to the template
 		return "posts.html", map[string]any{
-			"Posts":     posts,
-			"CSRFToken": token,
-			"Filter":    "liked",
+			"Posts":  posts,
+			"Filter": "liked",
+		}, nil
+	}
+}
+
+func GetPostsByCategoryHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		categoryIDStr := r.URL.Query().Get("category_id")
+		categoryID, err := strconv.Atoi(categoryIDStr)
+		if err != nil {
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusBadRequest,
+				Message: "Invalid category ID",
+			}
+		}
+
+		limit, offset := web.GetLimitOffset(r)
+		repo := posts.NewDBRepo(db)
+
+		posts, err := repo.GetPosts(r.Context(), 0, "", categoryID, limit, offset)
+		if err != nil {
+			log.Printf("Failed to load posts for category %d: %v", categoryID, err)
+			return "", nil, err
+		}
+
+		return "posts.html", map[string]any{
+			"Posts": posts,
 		}, nil
 	}
 }

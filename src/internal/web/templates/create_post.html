@@ -17,7 +17,7 @@
             <a href="/posts">Posts</a>
             <a href="/categories">Categories</a>
             {{ if .IsAdmin }}
-            <a href="/users">Users</a>
+                <a href="/users">Users</a>
             {{ end }}
             <a href="/logout">Logout</a>
         </nav>
@@ -28,27 +28,26 @@
             <p class="error">{{.Error}}</p>
         {{end}}
         <form method="POST" action="/posts/create" class="post-form">
-            <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
             <label for="title">Title:</label>
             <input type="text" name="title" id="title" required aria-label="Post title">
             <label for="body">Body:</label>
             <textarea name="body" id="body" required aria-label="Post body"></textarea>
             <fieldset>
                 <legend>Categories</legend>
-                {{if gt (len .Categories) 4}}
-                    <div class="categories-grid">
-                        {{range .Categories}}
-                            <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{.Name}}</label>
-                        {{else}}
-                            <p>No categories available</p>
-                        {{end}}
-                    </div>
-                {{else}}
-                    {{range .Categories}}
-                        <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{.Name}}</label><br>
+                {{if .Categories}}
+                    {{if gt (len .Categories) 4}}
+                        <div class="categories-grid">
+                            {{range .Categories}}
+                                <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{.Name}}</label>
+                            {{end}}
+                        </div>
                     {{else}}
-                        <p>No categories available</p>
+                        {{range .Categories}}
+                            <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{.Name}}</label><br>
+                        {{end}}
                     {{end}}
+                {{else}}
+                    <p>No categories available</p>
                 {{end}}
             </fieldset>
             <button type="submit" aria-label="Create post">Create Post</button>

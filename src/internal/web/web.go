@@ -1,75 +1,53 @@
 package web
 
 import (
-	"fmt"
-	"html"
-	"log"
 	"net/http"
-	"path/filepath"
+	"src/internal/utils"
 	"strconv"
+	"strings"
 	"text/template"
 )
 
-// --------------------------------------------------------------------------------------|
-// Constants and Types
-// --------------------------------------------------------------------------------------|
+const (
+	defaultTmpltDir = "internal/web/templates"
+	defaultSttcDir  = "internal/web/static"
+)
+
 type TemplateStore struct {
-	tmpl *template.Template
+	templates *template.Template
 }
 
-//--------------------------------------------------------------------------------------|
-// NewTemplateStore returns a new TemplateStore.
-//--------------------------------------------------------------------------------------|
-
-func NewTemplateStore(templateDir string) (*TemplateStore, error) {
-	// Load templates
-	tmpl := filepath.Join(templateDir, "*.html")
-	t, err := template.ParseGlob(tmpl)
+func NewTemplateStore() (*TemplateStore, error) {
+	tmplDir := utils.Getenv("TEMPLATE_DIR", defaultTmpltDir)
+	tmpl, err := template.ParseGlob(tmplDir + "/*.html")
 	if err != nil {
 		return nil, err
 	}
-	return &TemplateStore{tmpl: t}, nil
+	return &TemplateStore{templates: tmpl}, nil
 }
-
-//--------------------------------------------------------------------------------------|
-// Sanitize sanitizes user input to prevent cross-site scripting (XSS) attacks.
-//--------------------------------------------------------------------------------------|
-
-func (ts *TemplateStore) Sanitize(input string) string {
-	return html.EscapeString(input)
-}
-
-//--------------------------------------------------------------------------------------|
-// RndrTmplt renders a template with the given data.
-//--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) RndrTmplt(w http.ResponseWriter, name string, data any) error {
-	// Render the template
-	err := ts.tmpl.ExecuteTemplate(w, name, data)
-	if err != nil {
-		log.Printf("Template rendering failed for %s: %v", name, err)
-		return fmt.Errorf("template rendering error: %v", err)
-	}
-	return nil
+	return ts.templates.ExecuteTemplate(w, name, data)
 }
 
-//--------------------------------------------------------------------------------------|
-// GetLimitOffset returns the limit and offset values from the request.
-//--------------------------------------------------------------------------------------|
+func (ts *TemplateStore) Sanitize(input string) string {
+	return strings.TrimSpace(template.HTMLEscapeString(input))
+}
+
+func FileServer() http.Handler {
+	return http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", defaultSttcDir)))
+}
 
 func GetLimitOffset(r *http.Request) (int, int) {
-	// Get limit (default to 10)
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
 	if err != nil || limit <= 0 {
 		limit = 10
 	}
 
-	// Get offset (default to 0)
 	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
 	if err != nil || offset < 0 {
 		offset = 0
 	}
 
-	// Return limit and offset
 	return limit, offset
 }

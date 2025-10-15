@@ -1,14 +1,12 @@
 package middleware
 
 import (
+	"log"
 	"net/http"
 	"src/internal/errormsg"
 	"src/internal/web"
+	"strings"
 )
-
-//--------------------------------------------------------------------------------------|
-// Types and Constants
-//--------------------------------------------------------------------------------------|
 
 type HTTPError struct {
 	Code    int
@@ -21,59 +19,50 @@ func NewAuthMiddleware() *AuthMiddleware {
 	return &AuthMiddleware{}
 }
 
-//--------------------------------------------------------------------------------------|
-// PageHandler defines a function type for handling HTTP requests and returning
-// template name, data, and error.
-//--------------------------------------------------------------------------------------|
-
 type PageHandler func(http.ResponseWriter, *http.Request) (string, any, error)
-
-//--------------------------------------------------------------------------------------|
-// Error implements the error interface for HTTPError.
-//--------------------------------------------------------------------------------------|
 
 func (e HTTPError) Error() string { return e.Message }
 
-//--------------------------------------------------------------------------------------|
-// WithHTML is a middleware that wraps a PageHandler to provide HTML rendering with
-// logging and error handling.
-//--------------------------------------------------------------------------------------|
-
 func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Call the PageHandler
 		tmplName, data, err := h(w, r)
 		if err != nil {
 			if httpErr, ok := err.(errormsg.HTTPError); ok {
 				errormsg.RespondError(w, httpErr)
 				return
 			}
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Internal server error"})
+			errormsg.RespondError(w, errormsg.HTTPError{
+				Code:    http.StatusInternalServerError,
+				Message: "Internal server error",
+			})
 			return
 		}
 
-		// Check if the template name is empty
-		if tmplName == "" {
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
-			return
-		}
-
-		// Render the template
-		if err := ts.RndrTmplt(w, tmplName, data); err != nil {
-			errormsg.RespondError(w, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: err.Error()})
+		if tmplName != "" {
+			if err := ts.RndrTmplt(w, tmplName, data); err != nil {
+				http.Error(w, "Template render error", http.StatusInternalServerError)
+				log.Printf("Template render error: %v", err)
+			}
 		}
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// ClientIP extracts the client's IP address from the HTTP request, considering proxies.
-//--------------------------------------------------------------------------------------|
-
-func ClientIP(r *http.Request) string {
-
-	// Check if the request is coming from a proxy
-	if ip := r.Header.Get("X-Forwarded-For"); ip != "" {
-		return ip
+func FormMiddleware(ts *web.TemplateStore, next PageHandler) PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		if r.Method == http.MethodPost {
+			if err := r.ParseForm(); err != nil {
+				log.Printf("Failed to parse form: %v", err)
+				return "", nil, errormsg.HTTPError{
+					Code:    http.StatusBadRequest,
+					Message: "Invalid form data",
+				}
+			}
+			for key, values := range r.Form {
+				for i, value := range values {
+					r.Form[key][i] = strings.TrimSpace(ts.Sanitize(value))
+				}
+			}
+		}
+		return next(w, r)
 	}
-	return r.RemoteAddr
 }

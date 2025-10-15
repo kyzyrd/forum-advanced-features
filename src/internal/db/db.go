@@ -6,18 +6,12 @@ import (
 	"os"
 )
 
-//--------------------------------------------------------------------------------------|
-// Migrate applies the database schema from schema.sql to the provided database.
-//--------------------------------------------------------------------------------------|
-
 func Migrate(db *sql.DB) error {
-	// Enable foreign key constraints
 	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {
 		log.Printf("Failed to enable foreign key constraints: %v", err)
 		return err
 	}
 
-	// Read the schema file
 	schemaPath := os.Getenv("SCHEMA_PATH")
 	if schemaPath == "" {
 		schemaPath = "internal/db/schema.sql"
@@ -28,7 +22,6 @@ func Migrate(db *sql.DB) error {
 		return err
 	}
 
-	// Execute the schema SQL
 	if _, err := db.Exec(string(schema)); err != nil {
 		log.Printf("Failed to execute schema SQL: %v", err)
 		return err

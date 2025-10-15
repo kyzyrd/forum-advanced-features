@@ -1,15 +1,10 @@
 package errormsg
 
 import (
-	"errors"
 	"net/http"
 	"regexp"
 	"strings"
 )
-
-//--------------------------------------------------------------------------------------|
-// HTTPError represents an HTTP error with a status code and message.
-//--------------------------------------------------------------------------------------|
 
 type HTTPError struct {
 	Code    int
@@ -20,22 +15,17 @@ func (e HTTPError) Error() string {
 	return e.Message
 }
 
-//--------------------------------------------------------------------------------------|
-// Predefined errors for common validation issues.
-//--------------------------------------------------------------------------------------|
-
 var (
-	ErrDuplicateEmail    = errors.New("email already exists")
-	ErrDuplicateUsername = errors.New("username already exists")
-	ErrInvalidLogin      = errors.New("invalid email or password")
-	ErrInvalidEmail      = errors.New("invalid email format")
-	ErrInvalidUsername   = errors.New("invalid username format")
-	ErrInvalidPassword   = errors.New("invalid password format")
+	ErrDuplicateEmail    = HTTPError{Code: http.StatusConflict, Message: "Email already used"}
+	ErrDuplicateUsername = HTTPError{Code: http.StatusConflict, Message: "Username already taken"}
+	ErrInvalidEmail      = HTTPError{Code: http.StatusBadRequest, Message: "Invalid email format"}
+	ErrInvalidUsername   = HTTPError{Code: http.StatusBadRequest, Message: "Invalid username format"}
+	ErrInvalidPassword   = HTTPError{Code: http.StatusBadRequest, Message: "Invalid password format"}
+	ErrInvalidLogin      = HTTPError{Code: http.StatusUnauthorized, Message: "Invalid email or password"}
+	ErrRateLimitExceeded = HTTPError{Code: http.StatusTooManyRequests, Message: "Rate limit exceeded. Please try again later."}
+	ErrUnauthorized      = HTTPError{Code: http.StatusUnauthorized, Message: "Unauthorized"}
+	ErrForbidden         = HTTPError{Code: http.StatusForbidden, Message: "Admin access required"}
 )
-
-//--------------------------------------------------------------------------------------|
-// Constants and Types
-//--------------------------------------------------------------------------------------|
 
 const (
 	MinUsrnmLen  = 3
@@ -43,62 +33,81 @@ const (
 	MinPsswrdLen = 8
 )
 
-//--------------------------------------------------------------------------------------|
-// Validation functions
-//--------------------------------------------------------------------------------------|
-
 var (
 	emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
 	usrnmRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
 )
 
-// ValidateEmail checks email format.
+func RespondError(w http.ResponseWriter, err HTTPError) {
+	http.Error(w, err.Message, err.Code)
+}
+
+func WrapError(err error, code int, message string) error {
+	return HTTPError{
+		Code:    code,
+		Message: message + ": " + err.Error(),
+	}
+}
+
 func ValidateEmail(email string) error {
 	email = strings.TrimSpace(email)
 	if email == "" {
-		return HTTPError{Code: http.StatusBadRequest, Message: "email is required"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "email is required",
+		}
 	}
 	if len([]rune(email)) > 254 {
-		return HTTPError{Code: http.StatusBadRequest, Message: "email too long (max 254 chars)"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "email too long (max 254 chars)",
+		}
 	}
 	if !emailRegex.MatchString(email) {
-		return HTTPError{Code: http.StatusBadRequest, Message: "invalid email format"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "invalid email format",
+		}
 	}
 	return nil
 }
 
-// ValidateUsername checks username length and format.
 func ValidateUsername(usrnm string) error {
 	usrnm = strings.TrimSpace(usrnm)
 	if usrnm == "" {
-		return HTTPError{Code: http.StatusBadRequest, Message: "username is required"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "username is required",
+		}
 	}
 	if len([]rune(usrnm)) < MinUsrnmLen || len([]rune(usrnm)) > MaxUsrnmLen {
-		return HTTPError{Code: http.StatusBadRequest, Message: "username must be 3-16 characters"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "username must be 3-16 characters",
+		}
 	}
 	if !usrnmRegex.MatchString(usrnm) {
-		return HTTPError{Code: http.StatusBadRequest, Message: "username must be alphanumeric"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "username must be alphanumeric",
+		}
 	}
 	return nil
 }
 
-// ValidatePassword checks password length.
 func ValidatePassword(psswrd string) error {
 	psswrd = strings.TrimSpace(psswrd)
 	if psswrd == "" {
-		return HTTPError{Code: http.StatusBadRequest, Message: "password is required"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "password is required",
+		}
 	}
 	if len([]rune(psswrd)) < MinPsswrdLen {
-		return HTTPError{Code: http.StatusBadRequest, Message: "password must be 8+ characters"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "password must be 8+ characters",
+		}
 	}
 	return nil
-}
-
-// RespondError writes error to response.
-func RespondError(w http.ResponseWriter, err error) {
-	if e, ok := err.(HTTPError); ok {
-		http.Error(w, e.Message, e.Code)
-		return
-	}
-	http.Error(w, "server error", http.StatusInternalServerError)
 }

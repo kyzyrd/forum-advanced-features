@@ -3,7 +3,6 @@ package posts
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"log"
 	"net/http"
 	"sort"
@@ -11,49 +10,41 @@ import (
 	"strings"
 	"time"
 
+	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
-	"src/internal/security"
 	"src/internal/web"
 )
 
-//--------------------------------------------------------------------------------------|
-// Constants and Types
-//--------------------------------------------------------------------------------------|
-
-// PostView represents a post with additional details (like username, likes, and categories)
 type PostView struct {
-	models.Post                   // Embeds the base Post model
-	Username    string            // Author's username
-	Likes       int               // Number of likes
-	Dislikes    int               // Number of dislikes
-	Categories  []models.Category // Associated categories
+	models.Post
+	Username   string
+	Likes      int
+	Dislikes   int
+	Categories []models.Category
 }
 
-// CommentView represents a comment with additional details (like username, likes, and replies)
 type CommentView struct {
-	models.Comment                // Embeds the base Comment model
-	Username       string         // Commenter's username
-	Likes          int            // Number of likes
-	Dislikes       int            // Number of dislikes
-	Children       []*CommentView // Nested replies
+	models.Comment
+	Username string
+	Likes    int
+	Dislikes int
+	Children []*CommentView
 }
 
-// CommentWithDetails represents a comment with additional details (like username, likes, and replies)
 type CommentWithDetails struct {
-	models.CommentWithDetails        // Embeds the base CommentWithDetails model
-	Username                  string `json:"username"` // Commenter's username
-	Likes                     int    `json:"likes"`    // Number of likes
-	Dislikes                  int    `json:"dislikes"` // Number of dislikes
+	models.CommentWithDetails
+	Username string `json:"username"`
+	Likes    int    `json:"likes"`
+	Dislikes int    `json:"dislikes"`
 }
 
-// Repository interface
 type Repository interface {
-	GetPosts(ctx context.Context, userID int, filter string, limit, offset int) ([]models.Post, error)          // Fetches posts
-	GetPostByID(ctx context.Context, id int) (*models.Post, error)                                              // Fetches a post by ID
-	CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error) // Creates a new post
-	DeletePost(ctx context.Context, id int) error                                                               // Deletes a post
+	GetPosts(ctx context.Context, userID int, filter string, categoryID int, limit, offset int) ([]models.PostWithDetails, error)
+	GetPostByID(ctx context.Context, id int) (*models.Post, error)
+	CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error)
+	DeletePost(ctx context.Context, id int) error
 }
 
 type DBRepo struct {
@@ -66,148 +57,136 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 var _ Repository = (*DBRepo)(nil)
 
-// GetPostsHndlr handles the "/posts" route
-func GetPostsHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetPostsHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-
-		// Get user ID
-		ctx := r.Context()
-		userID, _ := ctx.Value("user_id").(int)
+		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
 		filter := r.URL.Query().Get("filter")
+		categoryIDStr := r.URL.Query().Get("category")
 		limit, offset := web.GetLimitOffset(r)
 
-		// Fetch posts
+		categoryID, _ := strconv.Atoi(categoryIDStr)
 		repo := NewDBRepo(db)
-		posts, err := repo.GetPosts(ctx, userID, filter, limit, offset)
+		posts, err := repo.GetPosts(r.Context(), userID, filter, categoryID, limit, offset)
 		if err != nil {
 			log.Printf("Failed to get posts: %v", err)
-			return "", nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to fetch posts"}
+			return "", nil, err
 		}
 
-		// Generate CSRF token
-		token, err := csrfStore.GenerateCSRF(w, r)
-		if err != nil {
-			log.Printf("Failed to generate CSRF token: %v", err)
-			return "", nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "CSRF generation failed"}
-		}
-
-		// Render the template
 		return "posts.html", map[string]any{
-			"Posts":     posts,
-			"CSRFToken": token,
-			"Filter":    filter,
+			"Posts":  posts,
+			"Filter": filter,
 		}, nil
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// CreatePostHndlr — Handles post creation
-//--------------------------------------------------------------------------------------|
-
-func CreatePostHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
+func CreatePostHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-
-		// Check if the request method is POST
-		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
-		}
-
-		// Parse the form
-		if err := r.ParseForm(); err != nil {
-			log.Printf("Failed to parse form: %v", err)
-			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"}
-		}
-
-		// Validate the CSRF token
-		token := r.FormValue("csrf_token")
-		if token == "" || !csrfStore.ValidateCSRF(r, token) {
-			return "", nil, errormsg.HTTPError{Code: http.StatusForbidden, Message: "Invalid or missing CSRF token"}
-		}
-
-		// Get the user ID
-		userID, _ := r.Context().Value("user_id").(int)
-
+		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
 		if userID == 0 {
-			return "", nil, errormsg.HTTPError{Code: http.StatusUnauthorized, Message: "Unauthorized"}
-		}
-
-		// Get the title and content
-		title := ts.Sanitize(r.FormValue("title"))
-		content := ts.Sanitize(r.FormValue("content"))
-		if title == "" || content == "" {
-			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Title and content required"}
-		}
-
-		// Parse category IDs
-		var categoryIDs []int
-		for _, idStr := range r.Form["category_ids"] {
-			id, err := strconv.Atoi(idStr)
-			if err == nil {
-				categoryIDs = append(categoryIDs, id)
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusUnauthorized,
+				Message: "Unauthorized",
 			}
 		}
 
-		// Create the post
-		repo := NewDBRepo(db)
-		_, err := repo.CreatePost(r.Context(), userID, title, content, categoryIDs)
-		if err != nil {
-			log.Printf("Failed to create post: %v", err)
-			return "", nil, errormsg.HTTPError{Code: http.StatusInternalServerError, Message: "Failed to create post"}
+		switch r.Method {
+		case http.MethodGet:
+			repo := NewDBRepo(db)
+			cats, err := repo.GetCategories(r.Context())
+			if err != nil {
+				log.Printf("Failed to fetch categories: %v", err)
+				return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to fetch categories")
+			}
+			return "create_post.html", map[string]any{
+				"UserID":     userID,
+				"Categories": cats,
+			}, nil
+
+		case http.MethodPost:
+			if err := r.ParseForm(); err != nil {
+				return "", nil, errormsg.HTTPError{
+					Code:    http.StatusBadRequest,
+					Message: "Invalid form data",
+				}
+			}
+
+			title := ts.Sanitize(r.FormValue("title"))
+			body := ts.Sanitize(r.FormValue("body"))
+			if title == "" || body == "" {
+				return "create_post.html", map[string]any{"Error": "Title and body required"}, nil
+			}
+
+			var categoryIDs []int
+			for _, idStr := range r.Form["category_ids"] {
+				if id, err := strconv.Atoi(idStr); err == nil {
+					categoryIDs = append(categoryIDs, id)
+				}
+			}
+
+			repo := NewDBRepo(db)
+			if _, err := repo.CreatePost(r.Context(), userID, title, body, categoryIDs); err != nil {
+				log.Printf("Failed to create post: %v", err)
+				return "create_post.html", map[string]any{"Error": "Failed to create post"}, nil
+			}
+
+			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			return "", nil, nil
+
+		default:
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusMethodNotAllowed,
+				Message: "Method not allowed",
+			}
 		}
-		return "", nil, nil
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// DeletePostHndlr handles POST requests to delete a post by "post_id".
-// Only POST is allowed; errors for invalid ID or DB failure.
-//--------------------------------------------------------------------------------------|
-
 func DeletePostHndlr(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		// Check if the request method is POST
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusMethodNotAllowed,
+				Message: "Method not allowed",
+			}
 		}
 
-		// Parse the form
 		postIDStr := r.FormValue("post_id")
 		postID, err := strconv.Atoi(postIDStr)
 		if err != nil {
-			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid post ID"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusBadRequest,
+				Message: "Invalid post ID",
+			}
 		}
 
-		// Delete the post
 		_, err = db.ExecContext(r.Context(), `DELETE FROM posts WHERE id = ?`, postID)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to delete post: %w", err)
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to delete post")
 		}
 
-		// Redirect to the posts page
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 		return "", nil, nil
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// GetPostByIDHndlr — Retrieves a single post and builds its comment tree
-//--------------------------------------------------------------------------------------|
-
-func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSRFStore) middleware.PageHandler {
+func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		// Check if the request method is GET
 		if r.Method != http.MethodGet {
-			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusMethodNotAllowed,
+				Message: "Method not allowed",
+			}
 		}
 
-		// Extract the post ID from the URL
 		idStr := strings.TrimPrefix(r.URL.Path, "/posts/")
 		id, err := strconv.Atoi(idStr)
 		if err != nil {
-			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid post ID"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusBadRequest,
+				Message: "Invalid post ID",
+			}
 		}
 
-		// Fetch post with details
 		var post models.PostWithDetails
 		err = db.QueryRowContext(r.Context(),
 			`SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
@@ -221,33 +200,33 @@ func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSR
 			&post.ID, &post.UserID, &post.Title, &post.Body, &post.CreatedAt, &post.Username,
 			&post.Likes, &post.Dislikes)
 		if err == sql.ErrNoRows {
-			return "", nil, errormsg.HTTPError{Code: http.StatusNotFound, Message: "Post not found"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusNotFound,
+				Message: "Post not found",
+			}
 		}
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to fetch post: %w", err)
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to fetch post")
 		}
 
-		// Fetch categories
 		rows, err := db.QueryContext(r.Context(),
 			`SELECT c.id, c.name
 			FROM categories c
 			JOIN post_categories pc ON c.id = pc.category_id
 			WHERE pc.post_id = ?`, id)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to fetch categories: %w", err)
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to fetch categories")
 		}
 		defer rows.Close()
 
-		// Scan categories into slice
 		for rows.Next() {
 			var cat models.Category
 			if err := rows.Scan(&cat.ID, &cat.Name); err != nil {
-				return "", nil, fmt.Errorf("failed to scan category: %w", err)
+				return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to scan category")
 			}
 			post.Categories = append(post.Categories, cat)
 		}
 
-		// Fetch comments with details
 		rows, err = db.QueryContext(r.Context(),
 			`SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at, u.username,
 				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
@@ -259,17 +238,16 @@ func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSR
 			GROUP BY c.id
 			ORDER BY c.created_at`, id)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to fetch comments: %w", err)
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to fetch comments")
 		}
 		defer rows.Close()
 
-		// Scan comments into slice
 		var flatComments []CommentView
 		for rows.Next() {
 			var c CommentView
 			var parentID sql.NullInt64
 			if err := rows.Scan(&c.ID, &c.PostID, &c.UserID, &parentID, &c.Content, &c.CreatedAt, &c.Username, &c.Likes, &c.Dislikes); err != nil {
-				return "", nil, fmt.Errorf("failed to scan comment: %w", err)
+				return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to scan comment")
 			}
 			if parentID.Valid {
 				pid := int(parentID.Int64)
@@ -280,54 +258,36 @@ func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore, csrfStore *security.CSR
 			flatComments = append(flatComments, c)
 		}
 
-		// Check for errors from iterating over rows
 		if err := rows.Err(); err != nil {
-			return "", nil, fmt.Errorf("error iterating comments: %w", err)
+			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "error iterating comments")
 		}
 
-		// Build rooted comment tree
 		comments := buildCommentTree(flatComments)
 
-		// Generate CSRF token
-		token, err := csrfStore.GenerateCSRF(w,r)
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to generate CSRF token: %w", err)
-		}
-
-		// Check if user is admin
-		userID, _ := r.Context().Value("user_id").(int)
+		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
 		var isAdmin bool
 		if userID != 0 {
 			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
 		}
 
-		// Render template
 		return "post.html", map[string]any{
-			"Post":      post,
-			"Comments":  comments,
-			"CSRFToken": token,
-			"UserID":    userID,
-			"IsAdmin":   isAdmin,
+			"Post":     post,
+			"Comments": comments,
+			"UserID":   userID,
+			"IsAdmin":  isAdmin,
 		}, nil
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// buildCommentTree — converts flat comment list into nested structure
-//--------------------------------------------------------------------------------------|
-
 func buildCommentTree(flat []CommentView) []*CommentView {
-	// Map of comment ID to CommentView pointer
 	byID := make(map[int]*CommentView)
 	var roots []*CommentView
 
-	// Index by comment ID
 	for i := range flat {
 		c := &flat[i]
 		byID[c.ID] = c
 	}
 
-	// Attach children to parents
 	for _, c := range byID {
 		if c.ParentID != nil {
 			if parent, ok := byID[*c.ParentID]; ok {
@@ -335,11 +295,9 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 				continue
 			}
 		}
-		// Root-level comment
 		roots = append(roots, c)
 	}
 
-	// Optional: sort children chronologically
 	for _, c := range byID {
 		sort.SliceStable(c.Children, func(i, j int) bool {
 			return c.Children[i].CreatedAt.Before(c.Children[j].CreatedAt)
@@ -349,44 +307,47 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 	return roots
 }
 
-//--------------------------------------------------------------------------------------|
+func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, categoryID int, limit, offset int) ([]models.PostWithDetails, error) {
+	var whereClauses []string
+	var joins []string
+	var args []interface{}
 
-func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, limit, offset int) ([]models.Post, error) {
-	query := `
-		SELECT p.id, p.user_id, p.title, p.body, p.created_at,
-		       u.username,
-		       COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-		       COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
+	baseQuery := `
+		SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
+			   COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
+			   COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 END), 0) AS dislikes,
+			   GROUP_CONCAT(c.id) AS category_ids,
+			   GROUP_CONCAT(c.name) AS category_names
 		FROM posts p
 		JOIN users u ON p.user_id = u.id
+		LEFT JOIN post_categories pc ON p.id = pc.post_id
+		LEFT JOIN categories c ON pc.category_id = c.id
 		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
 	`
 
-	var args []any
-	var whereClauses []string
+	switch {
+	case categoryID != 0:
+		whereClauses = append(whereClauses, "pc.category_id = ?")
+		args = append(args, categoryID)
 
-	switch filter {
-	case "mine":
+	case filter == "created" && userID != 0:
 		whereClauses = append(whereClauses, "p.user_id = ?")
 		args = append(args, userID)
-	case "liked":
-		whereClauses = append(whereClauses, `
-			p.id IN (
-				SELECT target_id FROM likes WHERE target_type = 'post' AND user_id = ? AND value = 1
-			)
+
+	case filter == "liked" && userID != 0:
+		joins = append(joins, `
+			JOIN likes luser ON luser.target_id = p.id AND luser.target_type = 'post' AND luser.user_id = ? AND luser.value = 1
 		`)
 		args = append(args, userID)
-	case "popular":
-		// no WHERE; sort by like count
-	default:
-		// no WHERE
 	}
 
-	if len(whereClauses) > 0 {
-		query += " WHERE " + strings.Join(whereClauses, " AND ")
-	}
-
-	query += `
+	query := baseQuery + strings.Join(joins, " ") +
+		func() string {
+			if len(whereClauses) > 0 {
+				return " WHERE " + strings.Join(whereClauses, " AND ")
+			}
+			return ""
+		}() + `
 		GROUP BY p.id
 		ORDER BY p.created_at DESC
 		LIMIT ? OFFSET ?
@@ -395,34 +356,41 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, limit,
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to load posts")
 	}
 	defer rows.Close()
 
-	var posts []models.Post
+	var posts []models.PostWithDetails
 	for rows.Next() {
-		var p models.Post
-		var username string
-		var likes, dislikes int
-
-		err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &username, &likes, &dislikes)
-		if err != nil {
-			return nil, err
+		var p models.PostWithDetails
+		var catIDs, catNames sql.NullString
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt, &p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
+			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post")
+		}
+		if catIDs.Valid && catNames.Valid {
+			ids := strings.Split(catIDs.String, ",")
+			names := strings.Split(catNames.String, ",")
+			for i := range ids {
+				if ids[i] == "" || i >= len(names) {
+					continue
+				}
+				if id, err := strconv.Atoi(ids[i]); err == nil {
+					p.Categories = append(p.Categories, models.Category{ID: id, Name: names[i]})
+				}
+			}
 		}
 		posts = append(posts, p)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to iterate posts")
 	}
 	return posts, nil
 }
 
-//--------------------------------------------------------------------------------------|
-
 func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("begin tx: %w", err)
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to begin transaction")
 	}
 	defer tx.Rollback()
 
@@ -430,31 +398,30 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content stri
 		`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, datetime('now'))`,
 		userID, title, content)
 	if err != nil {
-		return nil, fmt.Errorf("insert post: %w", err)
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to insert post")
 	}
 
 	postID, err := res.LastInsertId()
 	if err != nil {
-		return nil, fmt.Errorf("get last insert id: %w", err)
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to retrieve last insert ID")
 	}
 
-	// Insert into post_categories if categories provided
 	if len(categoryIDs) > 0 {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`)
 		if err != nil {
-			return nil, fmt.Errorf("prepare post_categories: %w", err)
+			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to prepare post_categories statement")
 		}
 		defer stmt.Close()
 
 		for _, catID := range categoryIDs {
 			if _, err := stmt.ExecContext(ctx, postID, catID); err != nil {
-				return nil, fmt.Errorf("insert post_category: %w", err)
+				return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to insert post_category")
 			}
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit tx: %w", err)
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to commit transaction")
 	}
 
 	return &models.Post{
@@ -465,8 +432,6 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content stri
 		CreatedAt: time.Now(),
 	}, nil
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) {
 	var p models.Post
@@ -480,8 +445,6 @@ func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) 
 	}
 	return &p, nil
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
