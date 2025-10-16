@@ -17,6 +17,15 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+type ctxKeyUserID struct{}
+
+type userView struct {
+	ID       int
+	Username string
+	Email    string
+	Blocked  bool
+}
+
 //--------------------------------------------------------------------------------------|
 
 type Repository interface {
@@ -166,29 +175,21 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		}
 		defer rows.Close()
 
-		var users []struct {
-			ID       int
-			Username string
-			Email    string
-			Blocked  bool
-		}
+		var users []userView
 		for rows.Next() {
-			var u struct {
-				ID       int
-				Username string
-				Email    string
-				Blocked  bool
-			}
+			var u userView
 			if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Blocked); err != nil {
 				return "", nil, fmt.Errorf("failed to scan user: %w", err)
 			}
 			users = append(users, u)
 		}
+
 		if err := rows.Err(); err != nil {
 			return "", nil, fmt.Errorf("error iterating users: %w", err)
 		}
 
-		userID, _ := r.Context().Value("user_id").(int)
+		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
+
 		var isAdmin bool
 		if userID != 0 {
 			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)

@@ -76,17 +76,18 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to save like/dislike")
 		}
 
-		redirectURL := "/posts/" + targetID
+		var redirectURL string
 		if targetType == "comment" {
 			var postID int
 			err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, targetIDInt).Scan(&postID)
-			if err != nil {
-				redirectURL = "/posts"
-			} else {
+			if err == nil {
 				redirectURL = fmt.Sprintf("/posts/%d", postID)
+			} else {
+				redirectURL = "/posts"
 			}
+		} else {
+			redirectURL = fmt.Sprintf("/posts/%d", targetIDInt)
 		}
-
 		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 		return "", nil, nil
 	}

@@ -115,7 +115,6 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
-	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, errormsg.HTTPError{
 			Code:    http.StatusBadRequest,

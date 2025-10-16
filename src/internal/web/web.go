@@ -1,11 +1,11 @@
 package web
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"src/internal/utils"
 	"strconv"
-	"strings"
 	"text/template"
 )
 
@@ -39,17 +39,17 @@ func NewTemplateStore() (*TemplateStore, error) {
 //--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
-	layout := ts.templates.Lookup("layout.html")
-	if layout != nil {
-		return ts.templates.ExecuteTemplate(w, "layout.html", data)
+	tmpl := ts.templates.Lookup(name)
+	if tmpl == nil {
+		return fmt.Errorf("template %q not found", name)
 	}
-	return ts.templates.ExecuteTemplate(w, name, data)
+	return tmpl.ExecuteTemplate(w, "layout.html", data)
 }
 
 //--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) Sanitize(input string) string {
-	return strings.TrimSpace(template.HTMLEscapeString(input))
+	return template.HTMLEscapeString(input)
 }
 
 //--------------------------------------------------------------------------------------|

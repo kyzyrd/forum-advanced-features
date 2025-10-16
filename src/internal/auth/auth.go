@@ -3,45 +3,47 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"src/internal/errormsg"
 	"src/internal/middleware"
+	"src/internal/models"
 	"src/internal/sessions"
 	"src/internal/users"
 	"src/internal/utils"
 	"src/internal/web"
 )
 
-//--------------------------------------------------------------------------------------|
-
 type CtxKeyUserID struct{}
 
-//--------------------------------------------------------------------------------------|
-
-func RegisterHndlr(repo users.Repository, ts *web.TemplateStore) middleware.PageHandler {
+func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /register handler triggered")
 
 		switch r.Method {
 		case http.MethodGet:
-			return "register.html", map[string]any{}, nil
+			return "register.html", nil, nil
 		case http.MethodPost:
-			email := r.FormValue("email")
-			username := r.FormValue("username")
-			password := r.FormValue("password")
+			email := strings.TrimSpace(r.FormValue("email"))
+			username := strings.TrimSpace(r.FormValue("username"))
+			password := strings.TrimSpace(r.FormValue("password"))
 
-			if email == "" || username == "" || password == "" {
-				return "register.html", map[string]any{"Error": errormsg.ErrInvalidEmail.Error()}, nil
+			if err := errormsg.ValidateEmail(email); err != nil {
+				return "register.html", map[string]any{"Error": err.Error()}, nil
+			}
+			if err := errormsg.ValidateUsername(username); err != nil {
+				return "register.html", map[string]any{"Error": err.Error()}, nil
+			}
+			if err := errormsg.ValidatePassword(password); err != nil {
+				return "register.html", map[string]any{"Error": err.Error()}, nil
 			}
 
-			ctx := r.Context()
-			_, err := repo.Register(ctx, email, username, password)
-			if err != nil {
-				log.Printf("Registration failed for email %s: %v", email, err)
-				return "register.html", map[string]any{"Error": err.Error()}, nil
+			if _, err := repo.Register(r.Context(), email, username, password); err != nil {
+				return "register.html", map[string]any{"Error": "Registration failed"}, nil
 			}
 
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -55,50 +57,35 @@ func RegisterHndlr(repo users.Repository, ts *web.TemplateStore) middleware.Page
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-
 func LoginHandler(repo users.Repository, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /login handler triggered")
 
 		switch r.Method {
 		case http.MethodGet:
-			return "login.html", map[string]any{}, nil
+			return "login.html", nil, nil
 		case http.MethodPost:
-			email := r.FormValue("email")
-			password := r.FormValue("password")
-
+			email := strings.TrimSpace(r.FormValue("email"))
+			password := strings.TrimSpace(r.FormValue("password"))
 			if email == "" || password == "" {
 				return "login.html", map[string]any{"Error": errormsg.ErrInvalidLogin.Error()}, nil
 			}
 
 			user, err := repo.Login(r.Context(), email, password)
-			if err != nil {
-				log.Printf("Login failed for email %s: %v", email, err)
-				return "login.html", map[string]any{"Error": err.Error()}, nil
-			}
-
-			if user.Blocked {
-				return "login.html", map[string]any{"Error": "Account is blocked"}, nil
+			if err != nil || user.Blocked {
+				msg := "Invalid credentials"
+				if user != nil && user.Blocked {
+					msg = "Account is blocked"
+				}
+				return "login.html", map[string]any{"Error": msg}, nil
 			}
 
 			session, err := sessions.CreateSession(r.Context(), user.ID, utils.ClientIP(r), r.UserAgent())
 			if err != nil {
-				log.Printf("Failed to create session for user %d: %v", user.ID, err)
 				return "login.html", map[string]any{"Error": "Failed to create session"}, nil
 			}
 
-			http.SetCookie(w, &http.Cookie{
-				Name:     "session_id",
-				Value:    session.ID,
-				Path:     "/",
-				HttpOnly: true,
-				Secure:   r.TLS != nil,
-				SameSite: http.SameSiteStrictMode,
-				Expires:  session.ExpiresAt,
-			})
-
-			log.Printf("User logged in successfully: ID %d, email %s", user.ID, email)
+			setSessionCookie(w, r, session)
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)
 			return "", nil, nil
 		default:
@@ -110,37 +97,92 @@ func LoginHandler(repo users.Repository, ts *web.TemplateStore, sessions session
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-
 func LogoutHandler(sessions sessions.SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		log.Println(">>> /logout handler triggered")
-
-		cookie, err := r.Cookie("session_id")
-		if err == nil && cookie.Value != "" {
-			if err := sessions.DeleteSession(r.Context(), cookie.Value); err != nil {
-				log.Printf("Failed to delete session %s: %v", cookie.Value, err)
-			}
-			http.SetCookie(w, &http.Cookie{
-				Name:     "session_id",
-				Value:    "",
-				Path:     "/",
-				Expires:  time.Unix(0, 0),
-				MaxAge:   -1,
-				HttpOnly: true,
-				Secure:   r.TLS != nil,
-				SameSite: http.SameSiteStrictMode,
-			})
+		if cookie, err := r.Cookie("session_id"); err == nil && cookie.Value != "" {
+			sessions.DeleteSession(r.Context(), cookie.Value)
+			clearSessionCookie(w, r)
 		}
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	}
 }
 
-//--------------------------------------------------------------------------------------|
+func RequireAuthMiddleware(db *sql.DB, sessions sessions.SessionService) func(middleware.PageHandler) middleware.PageHandler {
+	return func(next middleware.PageHandler) middleware.PageHandler {
+		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+			cookie, err := r.Cookie("session_id")
+			if err != nil || cookie.Value == "" {
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				return "", nil, nil
+			}
 
-func PageHandlerToHTTP(h middleware.PageHandler) http.Handler {
+			session, err := sessions.GetSession(r.Context(), cookie.Value)
+			if err != nil || session.ExpiresAt.Before(time.Now()) {
+				clearSessionCookie(w, r)
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				return "", nil, nil
+			}
+
+			ctx := context.WithValue(r.Context(), CtxKeyUserID{}, session.UserID)
+			return next(w, r.WithContext(ctx))
+		}
+	}
+}
+
+func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHandler {
+	return func(next middleware.PageHandler) middleware.PageHandler {
+		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+			userID, ok := r.Context().Value(CtxKeyUserID{}).(int)
+			if !ok || userID == 0 {
+				return "", nil, errormsg.ErrUnauthorized
+			}
+
+			var role string
+			if err := db.QueryRowContext(r.Context(), `SELECT role FROM users WHERE id = ?`, userID).Scan(&role); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return "", nil, errormsg.ErrForbidden
+				}
+				return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to check admin role")
+			}
+
+			if role != "admin" {
+				return "", nil, errormsg.ErrForbidden
+			}
+
+			return next(w, r)
+		}
+	}
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, session *models.Session) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session_id",
+		Value:    session.ID,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteStrictMode,
+		Expires:  session.ExpiresAt,
+		MaxAge:   int(time.Until(session.ExpiresAt).Seconds()),
+	})
+}
+
+func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session_id",
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(0, 0),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func PageHandlerToHTTP(h middleware.PageHandler, ts *web.TemplateStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		tmplName, _, err := h(w, r)
+		tmplName, data, err := h(w, r)
 		if err != nil {
 			if httpErr, ok := err.(errormsg.HTTPError); ok {
 				errormsg.RespondError(w, httpErr)
@@ -154,71 +196,16 @@ func PageHandlerToHTTP(h middleware.PageHandler) http.Handler {
 		}
 
 		if tmplName != "" {
-			log.Printf("[warning] PageHandler returned template for redirect-only handler: %s", tmplName)
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			if err := ts.RenderTemplate(w, tmplName, data); err != nil {
+				http.Error(w, "Failed to render template", http.StatusInternalServerError)
+			}
 		}
 	})
 }
-
-//--------------------------------------------------------------------------------------|
 
 func HTTPToPageHandler(h http.HandlerFunc) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		h(w, r)
 		return "", nil, nil
-	}
-}
-
-//--------------------------------------------------------------------------------------|
-
-func RequirAuthMiddleware(db *sql.DB, sessions sessions.SessionService) func(middleware.PageHandler) middleware.PageHandler {
-	return func(next middleware.PageHandler) middleware.PageHandler {
-		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-			cookie, err := r.Cookie("session_id")
-			if err != nil || cookie.Value == "" {
-				http.Redirect(w, r, "/login", http.StatusSeeOther)
-				return "", nil, nil
-			}
-
-			session, err := sessions.GetSession(r.Context(), cookie.Value)
-			if err != nil || session.ExpiresAt.Before(time.Now()) {
-				http.SetCookie(w, &http.Cookie{
-					Name:     "session_id",
-					Value:    "",
-					Path:     "/",
-					Expires:  time.Unix(0, 0),
-					MaxAge:   -1,
-					HttpOnly: true,
-					Secure:   r.TLS != nil,
-					SameSite: http.SameSiteStrictMode,
-				})
-				http.Redirect(w, r, "/login", http.StatusSeeOther)
-				return "", nil, nil
-			}
-
-			ctx := context.WithValue(r.Context(), CtxKeyUserID{}, session.UserID)
-			return next(w, r.WithContext(ctx))
-		}
-	}
-}
-
-//--------------------------------------------------------------------------------------|
-
-func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHandler {
-	return func(next middleware.PageHandler) middleware.PageHandler {
-		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-			userID, ok := r.Context().Value(CtxKeyUserID{}).(int)
-			if !ok || userID == 0 {
-				return "", nil, errormsg.ErrUnauthorized
-			}
-
-			var role string
-			err := db.QueryRowContext(r.Context(), `SELECT role FROM users WHERE id = ?`, userID).Scan(&role)
-			if err != nil || role != "admin" {
-				return "", nil, errormsg.ErrForbidden
-			}
-
-			return next(w, r)
-		}
 	}
 }

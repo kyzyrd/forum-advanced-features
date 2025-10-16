@@ -13,13 +13,7 @@ import (
 	"src/internal/models"
 )
 
-//--------------------------------------------------------------------------------------|
-
-const (
-	defaultSessionTTL = 24 * time.Hour
-)
-
-//--------------------------------------------------------------------------------------|
+const defaultSessionTTL = 24 * time.Hour
 
 type SessionStorage interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
@@ -32,8 +26,6 @@ type SessionService interface {
 	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
 }
-
-//--------------------------------------------------------------------------------------|
 
 type DBSessionStorage struct {
 	db *sql.DB
@@ -52,8 +44,6 @@ type lruCache struct {
 	mutex   sync.Mutex
 }
 
-//--------------------------------------------------------------------------------------|
-
 func NewDBSessionStorage(db *sql.DB) *DBSessionStorage {
 	return &DBSessionStorage{db: db}
 }
@@ -66,8 +56,6 @@ func NewSessionID() (string, error) {
 	}
 	return base64.URLEncoding.EncodeToString(b), nil
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
 	id, err := NewSessionID()
@@ -94,8 +82,6 @@ func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua
 	}, nil
 }
 
-//--------------------------------------------------------------------------------------|
-
 func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
@@ -115,8 +101,6 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 	return &session, nil
 }
 
-//--------------------------------------------------------------------------------------|
-
 func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
 	if err != nil {
@@ -125,8 +109,6 @@ func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 	return nil
 }
 
-//--------------------------------------------------------------------------------------|
-
 func NewLRUCache(maxSize int) *lruCache {
 	return &lruCache{
 		cache:   make(map[string]models.Session),
@@ -134,8 +116,6 @@ func NewLRUCache(maxSize int) *lruCache {
 		maxSize: maxSize,
 	}
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Store(key string, value models.Session) {
 	c.mutex.Lock()
@@ -149,16 +129,12 @@ func (c *lruCache) Store(key string, value models.Session) {
 	c.keys = append(c.keys, key)
 }
 
-//--------------------------------------------------------------------------------------|
-
 func (c *lruCache) Load(key string) (models.Session, bool) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	s, ok := c.cache[key]
 	return s, ok
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Delete(key string) {
 	c.mutex.Lock()
@@ -172,8 +148,6 @@ func (c *lruCache) Delete(key string) {
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-
 func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManager {
 	return &SessionManager{
 		cache:   NewLRUCache(1000),
@@ -181,8 +155,6 @@ func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManage
 		ttl:     ttl,
 	}
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
 	s, err := sm.storage.CreateSession(ctx, userID, ip, ua)
@@ -192,8 +164,6 @@ func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, ua 
 	sm.cache.Store(s.ID, *s)
 	return s, nil
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	if s, ok := sm.cache.Load(id); ok && s.ExpiresAt.After(time.Now()) {
@@ -212,14 +182,10 @@ func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Se
 	return s, nil
 }
 
-//--------------------------------------------------------------------------------------|
-
 func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 	sm.cache.Delete(id)
 	return sm.storage.DeleteSession(ctx, id)
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(interval)
@@ -230,11 +196,14 @@ func (sm *SessionManager) Cleanup(interval time.Duration, stop <-chan struct{}) 
 		case <-ticker.C:
 			now := time.Now()
 			sm.cache.mutex.Lock()
-			for i, key := range sm.cache.keys {
+			for i := 0; i < len(sm.cache.keys); {
+				key := sm.cache.keys[i]
 				if s, ok := sm.cache.cache[key]; ok && s.ExpiresAt.Before(now) {
 					delete(sm.cache.cache, key)
 					sm.cache.keys = append(sm.cache.keys[:i], sm.cache.keys[i+1:]...)
+					continue
 				}
+				i++
 			}
 			sm.cache.mutex.Unlock()
 		case <-stop:
