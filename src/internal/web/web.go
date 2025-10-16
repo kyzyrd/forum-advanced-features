@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	defaultTmpltDir = "internal/web/templates"
-	defaultSttcDir  = "internal/web/static"
+	DefaultTemplateDir = "internal/web/templates"
+	DefaultStaticDir   = "internal/web/static"
 )
 
 type TemplateStore struct {
@@ -18,8 +18,8 @@ type TemplateStore struct {
 }
 
 func NewTemplateStore() (*TemplateStore, error) {
-	tmplDir := utils.Getenv("TEMPLATE_DIR", defaultTmpltDir)
-	tmpl, err := template.ParseGlob(tmplDir + "/*.html")
+	templateDir := utils.Getenv("TEMPLATE_DIR", DefaultTemplateDir)
+	tmpl, err := template.ParseGlob(templateDir + "/*.html")
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func (ts *TemplateStore) Sanitize(input string) string {
 }
 
 func FileServer() http.Handler {
-	return http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", defaultSttcDir)))
+	return http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", DefaultStaticDir)))
 }
 
 func GetLimitOffset(r *http.Request) (int, int) {

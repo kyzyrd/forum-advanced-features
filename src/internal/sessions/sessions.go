@@ -17,7 +17,7 @@ const (
 	defaultSessionTTL = 24 * time.Hour // Default session TTL
 )
 
-type SessionStrg interface {
+type SessionStorage interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
@@ -29,13 +29,13 @@ type SessionService interface {
 	DeleteSession(ctx context.Context, id string) error
 }
 
-type DBSessionStrg struct {
+type DBSessionStorage struct {
 	db *sql.DB
 }
 
-type SessionMngr struct {
+type SessionManager struct {
 	cache   *lruCache
-	storage SessionStrg
+	storage SessionStorage
 	ttl     time.Duration
 }
 
@@ -46,8 +46,8 @@ type lruCache struct {
 	mutex   sync.Mutex
 }
 
-func NewDBSessionStrg(db *sql.DB) *DBSessionStrg {
-	return &DBSessionStrg{db: db}
+func NewDBSessionStrg(db *sql.DB) *DBSessionStorage {
+	return &DBSessionStorage{db: db}
 }
 
 func NewSessionID() (string, error) {
@@ -59,7 +59,7 @@ func NewSessionID() (string, error) {
 	return base64.URLEncoding.EncodeToString(b), nil
 }
 
-func (s *DBSessionStrg) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
+func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
 	id, err := NewSessionID()
 	if err != nil {
 		return nil, err
@@ -84,7 +84,7 @@ func (s *DBSessionStrg) CreateSession(ctx context.Context, userID int, ip, ua st
 	}, nil
 }
 
-func (s *DBSessionStrg) GetSession(ctx context.Context, id string) (*models.Session, error) {
+func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at FROM sessions WHERE id = ?`,
@@ -103,7 +103,7 @@ func (s *DBSessionStrg) GetSession(ctx context.Context, id string) (*models.Sess
 	return &session, nil
 }
 
-func (s *DBSessionStrg) DeleteSession(ctx context.Context, id string) error {
+func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
 	if err != nil {
 		return errormsg.WrapError(err, http.StatusInternalServerError, "failed to delete session")
@@ -150,15 +150,15 @@ func (c *lruCache) Delete(key string) {
 	}
 }
 
-func NewSessionMngr(storage SessionStrg, ttl time.Duration) *SessionMngr {
-	return &SessionMngr{
+func NewSessionMngr(storage SessionStorage, ttl time.Duration) *SessionManager {
+	return &SessionManager{
 		cache:   NewLRUCache(1000),
 		storage: storage,
 		ttl:     ttl,
 	}
 }
 
-func (sm *SessionMngr) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
+func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, ua string) (*models.Session, error) {
 	s, err := sm.storage.CreateSession(ctx, userID, ip, ua)
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func (sm *SessionMngr) CreateSession(ctx context.Context, userID int, ip, ua str
 	return s, nil
 }
 
-func (sm *SessionMngr) GetSession(ctx context.Context, id string) (*models.Session, error) {
+func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	if s, ok := sm.cache.Load(id); ok && s.ExpiresAt.After(time.Now()) {
 		return &s, nil
 	}
@@ -184,12 +184,12 @@ func (sm *SessionMngr) GetSession(ctx context.Context, id string) (*models.Sessi
 	return s, nil
 }
 
-func (sm *SessionMngr) DeleteSession(ctx context.Context, id string) error {
+func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 	sm.cache.Delete(id)
 	return sm.storage.DeleteSession(ctx, id)
 }
 
-func (sm *SessionMngr) Cleanup(interval time.Duration, stop <-chan struct{}) {
+func (sm *SessionManager) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 

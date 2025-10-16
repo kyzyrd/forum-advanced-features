@@ -1,38 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Register</title>
-    <link rel="stylesheet" href="/static/reset.css">
-    <link rel="stylesheet" href="/static/layout.css">
-    <link rel="stylesheet" href="/static/typography.css">
-    <link rel="stylesheet" href="/static/components.css">
-    <link rel="stylesheet" href="/static/forms.css">
-</head>
-<body>
-    <header>
-        <h1>FORUM</h1>
-        <nav>
-            <a href="/posts">Posts</a>
-            <a href="/categories">Categories</a>
-        </nav>
-    </header>
-    <main>
-        <h2>Register</h2>
-        {{if .Error}}
-            <p class="error">{{.Error}}</p>
-        {{end}}
-        <form method="POST" action="/register">
-            <label for="email">Email:</label>
-            <input type="email" name="email" id="email" required aria-label="Email">
-            <label for="username">Username:</label>
-            <input type="text" name="username" id="username" required aria-label="Username">
-            <label for="password">Password:</label>
-            <input type="password" name="password" id="password" required aria-label="Password">
-            <button type="submit" aria-label="Register">Register</button>
-        </form>
-        <p><a href="/login">Already have an account? Login</a></p>
-    </main>
-</body>
-</html>
+{{ define "content" }}
+<h2>Register</h2>
+{{if .Error}}
+    <p class="error">{{.Error}}</p>
+{{end}}
+<form method="POST" action="/register">
+    <label for="email">Email:</label>
+    <input type="email" name="email" id="email" required aria-label="Email">
+    <label for="username">Username:</label>
+    <input type="text" name="username" id="username" required aria-label="Username">
+    <label for="password">Password:</label>
+    <input type="password" name="password" id="password" required aria-label="Password">
+    <button type="submit" aria-label="Register">Register</button>
+</form>
+<p><a href="/login">Already have an account? Login</a></p>

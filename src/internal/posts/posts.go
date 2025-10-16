@@ -45,6 +45,7 @@ type Repository interface {
 	GetPostByID(ctx context.Context, id int) (*models.Post, error)
 	CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error)
 	DeletePost(ctx context.Context, id int) error
+	GetCategories(ctx context.Context) ([]models.Category, error)
 }
 
 type DBRepo struct {
@@ -449,4 +450,30 @@ func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) 
 func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
+}
+
+func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, name 
+		FROM categories 
+		ORDER BY name ASC`)
+	if err != nil {
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to query categories")
+	}
+	defer rows.Close()
+
+	var categories []models.Category
+	for rows.Next() {
+		var c models.Category
+		if err := rows.Scan(&c.ID, &c.Name); err != nil {
+			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan category row")
+		}
+		categories = append(categories, c)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Category iteration error")
+	}
+
+	return categories, nil
 }

@@ -27,7 +27,7 @@
     <main>
         <h2>Create Category</h2>
         {{if .Error}}
-            <p class="error">{{.Error}}</p>
+            <p class="error">{{ .Error }}</p>
         {{end}}
         <form method="POST" action="/categories/create">
             <label for="name">Category Name:</label>

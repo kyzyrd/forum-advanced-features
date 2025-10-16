@@ -20,12 +20,12 @@
 </form>
 {{range .Posts}}
     <div class="post">
-        <h3><a href="/posts/{{ .ID }}" aria-label="Post: {{ .Title }}">{{.Title}}</a></h3>
+        <h3><a href="/posts/{{ .ID }}" aria-label="Post: {{ .Title }}">{{ .Title }}</a></h3>
         <p>
-            By <a href="/profile/{{ .Username }}">{{.Username}}</a> 
-            on {{.CreatedAt.Format "2006-01-02 15:04"}}
+            By <a href="/profile/{{ .Username }}">{{ .Username }}</a> 
+            on {{ .CreatedAt.Format "2006-01-02 15:04" }}
         </p>
-        <p class="post-body">{{.Body}}</p>
+        <p class="post-body">{{ .Body }}</p>
         <p>
             Categories:
             {{ if .Categories }}
@@ -36,7 +36,7 @@
                 None
             {{ end }}
         </p>
-        <p>Likes: {{.Likes}} | Dislikes: {{.Dislikes}}</p>
+        <p>Likes: {{ .Likes }} | Dislikes: {{ .Dislikes }}</p>
         <div class="like-dislike-container">
             <form method="POST" action="/likes" class="like-dislike">
                 <input type="hidden" name="target_id" value="{{ .ID }}">

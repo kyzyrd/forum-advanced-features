@@ -28,14 +28,15 @@ var (
 )
 
 const (
-	MinUsrnmLen  = 3
-	MaxUsrnmLen  = 16
-	MinPsswrdLen = 8
+	MinUsernameLen = 3
+	MaxUsernameLen = 16
+	MaxEmailLen    = 254
+	MinPasswordLen = 8
 )
 
 var (
-	emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	usrnmRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+	emailRegex    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
 )
 
 func RespondError(w http.ResponseWriter, err HTTPError) {
@@ -57,7 +58,7 @@ func ValidateEmail(email string) error {
 			Message: "email is required",
 		}
 	}
-	if len([]rune(email)) > 254 {
+	if len([]rune(email)) > MaxEmailLen {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "email too long (max 254 chars)",
@@ -72,21 +73,21 @@ func ValidateEmail(email string) error {
 	return nil
 }
 
-func ValidateUsername(usrnm string) error {
-	usrnm = strings.TrimSpace(usrnm)
-	if usrnm == "" {
+func ValidateUsername(username string) error {
+	username = strings.TrimSpace(username)
+	if username == "" {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "username is required",
 		}
 	}
-	if len([]rune(usrnm)) < MinUsrnmLen || len([]rune(usrnm)) > MaxUsrnmLen {
+	if len([]rune(username)) < MinUsernameLen || len([]rune(username)) > MaxUsernameLen {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "username must be 3-16 characters",
 		}
 	}
-	if !usrnmRegex.MatchString(usrnm) {
+	if !usernameRegex.MatchString(username) {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "username must be alphanumeric",
@@ -95,15 +96,15 @@ func ValidateUsername(usrnm string) error {
 	return nil
 }
 
-func ValidatePassword(psswrd string) error {
-	psswrd = strings.TrimSpace(psswrd)
-	if psswrd == "" {
+func ValidatePassword(password string) error {
+	password = strings.TrimSpace(password)
+	if password == "" {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "password is required",
 		}
 	}
-	if len([]rune(psswrd)) < MinPsswrdLen {
+	if len([]rune(password)) < MinPasswordLen {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "password must be 8+ characters",

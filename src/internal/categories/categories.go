@@ -129,3 +129,128 @@ func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Categ
 
 	return &models.Category{ID: int(id), Name: name}, nil
 }
+
+func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, name 
+		FROM categories 
+		ORDER BY name ASC`)
+	if err != nil {
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to query categories")
+	}
+	defer rows.Close()
+
+	var categories []models.Category
+	for rows.Next() {
+		var c models.Category
+		if err := rows.Scan(&c.ID, &c.Name); err != nil {
+			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan category row")
+		}
+		categories = append(categories, c)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Category iteration error")
+	}
+
+	return categories, nil
+}
+
+func (r *DBRepo) GetPostsByCategory(
+	ctx context.Context,
+	categoryID, userID int,
+	filter string,
+	limit, offset int,
+) ([]models.PostWithDetails, error) {
+
+	// Base query: join posts, users, likes, and category associations
+	query := `
+		SELECT 
+			p.id,
+			p.user_id,
+			p.title,
+			p.body,
+			p.created_at,
+			u.username,
+			COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+			COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
+		FROM posts p
+		JOIN users u ON u.id = p.user_id
+		JOIN post_categories pc ON pc.post_id = p.id
+		JOIN categories c ON c.id = pc.category_id
+		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+		WHERE c.id = ?`
+
+	args := []any{categoryID}
+
+	// Optional user filter
+	if userID > 0 {
+		query += " AND p.user_id = ?"
+		args = append(args, userID)
+	}
+
+	// Optional text filter (search in title/body)
+	if filter != "" {
+		filter = "%" + strings.ToLower(filter) + "%"
+		query += " AND (LOWER(p.title) LIKE ? OR LOWER(p.body) LIKE ?)"
+		args = append(args, filter, filter)
+	}
+
+	query += `
+		GROUP BY p.id, u.username
+		ORDER BY p.created_at DESC
+		LIMIT ? OFFSET ?`
+
+	args = append(args, limit, offset)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to query posts by category")
+	}
+	defer rows.Close()
+
+	var posts []models.PostWithDetails
+	for rows.Next() {
+		var p models.PostWithDetails
+		if err := rows.Scan(
+			&p.ID,
+			&p.UserID,
+			&p.Title,
+			&p.Body,
+			&p.CreatedAt,
+			&p.Username,
+			&p.Likes,
+			&p.Dislikes,
+		); err != nil {
+			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post row")
+		}
+
+		// Fetch categories for this post
+		catRows, err := r.db.QueryContext(ctx, `
+			SELECT c.id, c.name
+			FROM categories c
+			JOIN post_categories pc ON pc.category_id = c.id
+			WHERE pc.post_id = ?`, p.ID)
+		if err != nil {
+			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to query post categories")
+		}
+
+		for catRows.Next() {
+			var cat models.Category
+			if err := catRows.Scan(&cat.ID, &cat.Name); err != nil {
+				catRows.Close()
+				return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post category row")
+			}
+			p.Categories = append(p.Categories, cat)
+		}
+		catRows.Close()
+
+		posts = append(posts, p)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Post iteration error")
+	}
+
+	return posts, nil
+}

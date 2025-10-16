@@ -1,36 +1,13 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login</title>
-    <link rel="stylesheet" href="/static/reset.css">
-    <link rel="stylesheet" href="/static/layout.css">
-    <link rel="stylesheet" href="/static/typography.css">
-    <link rel="stylesheet" href="/static/components.css">
-    <link rel="stylesheet" href="/static/forms.css">
-</head>
-<body>
-    <header>
-        <h1>FORUM</h1>
-        <nav>
-            <a href="/posts">Posts</a>
-            <a href="/categories">Categories</a>
-        </nav>
-    </header>
-    <main>
-        <h2>Login</h2>
-        {{if .Error}}
-            <p class="error">{{.Error}}</p>
-        {{end}}
-        <form method="POST" action="/login">
-            <label for="email">Email:</label>
-            <input type="email" name="email" id="email" required aria-label="Email">
-            <label for="password">Password:</label>
-            <input type="password" name="password" id="password" required aria-label="Password">
-            <button type="submit" aria-label="Login">Login</button>
-        </form>
-        <p><a href="/register">Need an account? Register</a></p>
-    </main>
-</body>
-</html>
+{{ define "content" }}
+<h2>Login</h2>
+{{if .Error}}
+    <p class="error">{{.Error}}</p>
+{{end}}
+<form method="POST" action="/login">
+    <label for="email">Email:</label>
+    <input type="email" name="email" id="email" required aria-label="Email">
+    <label for="password">Password:</label>
+    <input type="password" name="password" id="password" required aria-label="Password">
+    <button type="submit" aria-label="Login">Login</button>
+</form>
+<p><a href="/register">Need an account? Register</a></p>

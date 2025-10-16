@@ -1,55 +1,21 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Users</title>
-    <link rel="stylesheet" href="/static/reset.css">
-    <link rel="stylesheet" href="/static/layout.css">
-    <link rel="stylesheet" href="/static/typography.css">
-    <link rel="stylesheet" href="/static/components.css">
-    <link rel="stylesheet" href="/static/forms.css">
-</head>
-<body>
-    <header>
-        <h1>FORUM</h1>
-        <nav>
-            <a href="/posts">Posts</a>
-            {{ if .UserID }}
-                <a href="/posts/create">Create Post</a>
-            {{ end }}
-            <a href="/categories">Categories</a>
-            {{ if .IsAdmin }}
-                <a href="/users">Users</a>
-            {{ end }}
-            {{ if .UserID }}
-                <a href="/logout">Logout</a>
-            {{ else }}
-                <a href="/login">Login</a>
-            {{ end }}
-        </nav>
-    </header>
-    <main>
-        <h2>Users</h2>
-        {{ range .Users }}
-        <div class="user">
-            <p>Username: {{ .Username }}</p>
-            <p>Email: {{ .Email }}</p>
-            <p>Blocked: {{ .Blocked }}</p>
-            {{ if $.IsAdmin }}
-            <form method="POST" action="/users/block">
-                <input type="hidden" name="user_id" value="{{ .ID }}">
-                {{ if .Blocked }}
-                    <button type="submit" aria-label="Unblock user">Unblock User</button>
-                {{ else }}
-                    <button type="submit" aria-label="Block user">Block User</button>
-                {{ end }}
-            </form>
-            {{ end }}
-        </div>
+{{ define "content" }}
+<h2>Users</h2>
+{{ range .Users }}
+<div class="user">
+    <p>Username: {{ .Username }}</p>
+    <p>Email: {{ .Email }}</p>
+    <p>Blocked: {{ .Blocked }}</p>
+    {{ if $.IsAdmin }}
+    <form method="POST" action="/users/block">
+        <input type="hidden" name="user_id" value="{{ .ID }}">
+        {{ if .Blocked }}
+            <button type="submit" aria-label="Unblock user">Unblock User</button>
         {{ else }}
-        <p>No users found.</p>
+            <button type="submit" aria-label="Block user">Block User</button>
         {{ end }}
-    </main>
-</body>
-</html>
+    </form>
+    {{ end }}
+</div>
+{{ else }}
+<p>No users found.</p>
+{{ end }}

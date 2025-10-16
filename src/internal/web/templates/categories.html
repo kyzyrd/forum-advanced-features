@@ -1,47 +1,18 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Categories</title>
-    <link rel="stylesheet" href="/static/reset.css">
-    <link rel="stylesheet" href="/static/layout.css">
-    <link rel="stylesheet" href="/static/typography.css">
-    <link rel="stylesheet" href="/static/components.css">
-    <link rel="stylesheet" href="/static/forms.css">
-</head>
-<body>
-    <header>
-        <h1>FORUM</h1>
-        <nav>
-            <a href="/posts">Posts</a>
-            <a href="/categories">Categories</a>
-            {{ if .UserID }}
-                <a href="/posts/create">Create Post</a>
-                <a href="/logout">Logout</a>
-            {{ else }}
-                <a href="/login">Login</a>
-            {{ end }}
-        </nav>
-    </header>
-    <main>
-        <h2>Categories</h2>
-        {{if .Error}}
-            <p class="error">{{.Error}}</p>
-        {{end}}
-        <form method="POST" action="/categories/create">
-            <label for="name">New Category:</label>
-            <input type="text" name="name" id="name" required aria-label="Category name">
-            <button type="submit" aria-label="Create category">Create</button>
-        </form>
-        <ul>
-            {{range .Categories}}
-                <li><a href="/categories/{{ .ID }}" aria-label="Category: {{ .Name }}">{{.Name}}</a></li>
-            {{else}}
-                <li>No categories found.</li>
-            {{end}}
-        </ul>
-        <p><a href="/posts">Back to Posts</a></p>
-    </main>
-</body>
-</html>
+{{ define "content" }}
+<h2>Categories</h2>
+{{if .Error}}
+    <p class="error">{{ .Error }}</p>
+{{end}}
+<form method="POST" action="/categories/create">
+    <label for="name">New Category:</label>
+    <input type="text" name="name" id="name" required aria-label="Category name">
+    <button type="submit" aria-label="Create category">Create</button>
+</form>
+<ul>
+    {{range .Categories}}
+        <li><a href="/categories/{{ .ID }}" aria-label="Category: {{ .Name }}">{{ .Name }}</a></li>
+    {{else}}
+        <li>No categories found.</li>
+    {{end}}
+</ul>
+<p><a href="/posts">Back to Posts</a></p>
