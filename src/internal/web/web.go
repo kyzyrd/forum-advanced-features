@@ -1,6 +1,7 @@
 package web
 
 import (
+	"log"
 	"net/http"
 	"src/internal/utils"
 	"strconv"
@@ -29,12 +30,19 @@ func NewTemplateStore() (*TemplateStore, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	log.Printf("[templates] loaded: %v", tmpl.DefinedTemplates())
+
 	return &TemplateStore{templates: tmpl}, nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
+	layout := ts.templates.Lookup("layout.html")
+	if layout != nil {
+		return ts.templates.ExecuteTemplate(w, "layout.html", data)
+	}
 	return ts.templates.ExecuteTemplate(w, name, data)
 }
 

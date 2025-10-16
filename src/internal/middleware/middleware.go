@@ -45,16 +45,16 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 		}
 
 		if tmplName == "" {
-			errormsg.WrapError(err, http.StatusInternalServerError, "Template name missing")
 			log.Printf("missing template name in handler for %s", r.URL.Path)
+			http.Error(w, "missing template name", http.StatusInternalServerError)
 			return
 		}
 
 		if err := ts.RenderTemplate(w, tmplName, data); err != nil {
-			errormsg.WrapError(err, http.StatusInternalServerError, "Template render error")
 			log.Printf("Template render error: %v", err)
+			http.Error(w, "template render error", http.StatusInternalServerError)
+			return
 		}
-
 	}
 }
 
