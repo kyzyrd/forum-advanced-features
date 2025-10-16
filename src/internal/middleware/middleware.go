@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type HTTPError struct {
 	Code    int
 	Message string
@@ -15,13 +17,17 @@ type HTTPError struct {
 
 type AuthMiddleware struct{}
 
+type PageHandler func(http.ResponseWriter, *http.Request) (string, any, error)
+
+//--------------------------------------------------------------------------------------|
+
 func NewAuthMiddleware() *AuthMiddleware {
 	return &AuthMiddleware{}
 }
 
-type PageHandler func(http.ResponseWriter, *http.Request) (string, any, error)
-
 func (e HTTPError) Error() string { return e.Message }
+
+//--------------------------------------------------------------------------------------|
 
 func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -38,14 +44,21 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 			return
 		}
 
-		if tmplName != "" {
-			if err := ts.RndrTmplt(w, tmplName, data); err != nil {
-				http.Error(w, "Template render error", http.StatusInternalServerError)
-				log.Printf("Template render error: %v", err)
-			}
+		if tmplName == "" {
+			errormsg.WrapError(err, http.StatusInternalServerError, "Template name missing")
+			log.Printf("missing template name in handler for %s", r.URL.Path)
+			return
 		}
+
+		if err := ts.RenderTemplate(w, tmplName, data); err != nil {
+			errormsg.WrapError(err, http.StatusInternalServerError, "Template render error")
+			log.Printf("Template render error: %v", err)
+		}
+
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func FormMiddleware(ts *web.TemplateStore, next PageHandler) PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {

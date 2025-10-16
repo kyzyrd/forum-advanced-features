@@ -6,6 +6,8 @@ import (
 	"os"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func Migrate(db *sql.DB) error {
 	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {
 		log.Printf("Failed to enable foreign key constraints: %v", err)

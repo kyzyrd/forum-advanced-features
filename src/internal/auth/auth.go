@@ -15,10 +15,16 @@ import (
 	"src/internal/web"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type CtxKeyUserID struct{}
+
+//--------------------------------------------------------------------------------------|
 
 func RegisterHndlr(repo users.Repository, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /register handler triggered")
+
 		switch r.Method {
 		case http.MethodGet:
 			return "register.html", map[string]any{}, nil
@@ -49,8 +55,12 @@ func RegisterHndlr(repo users.Repository, ts *web.TemplateStore) middleware.Page
 	}
 }
 
-func LoginHndlr(repo users.Repository, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func LoginHandler(repo users.Repository, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /login handler triggered")
+
 		switch r.Method {
 		case http.MethodGet:
 			return "login.html", map[string]any{}, nil
@@ -100,8 +110,12 @@ func LoginHndlr(repo users.Repository, ts *web.TemplateStore, sessions sessions.
 	}
 }
 
-func LogoutHndlr(sessions sessions.SessionService) http.HandlerFunc {
+//--------------------------------------------------------------------------------------|
+
+func LogoutHandler(sessions sessions.SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		log.Println(">>> /logout handler triggered")
+
 		cookie, err := r.Cookie("session_id")
 		if err == nil && cookie.Value != "" {
 			if err := sessions.DeleteSession(r.Context(), cookie.Value); err != nil {
@@ -121,6 +135,8 @@ func LogoutHndlr(sessions sessions.SessionService) http.HandlerFunc {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func PageHandlerToHTTP(h middleware.PageHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +160,18 @@ func PageHandlerToHTTP(h middleware.PageHandler) http.Handler {
 	})
 }
 
-func RqrAuthMddlwre(db *sql.DB, sessions sessions.SessionService) func(middleware.PageHandler) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func HTTPToPageHandler(h http.HandlerFunc) middleware.PageHandler {
+	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		h(w, r)
+		return "", nil, nil
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func RequirAuthMiddleware(db *sql.DB, sessions sessions.SessionService) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 			cookie, err := r.Cookie("session_id")
@@ -174,6 +201,8 @@ func RqrAuthMddlwre(db *sql.DB, sessions sessions.SessionService) func(middlewar
 		}
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {

@@ -17,6 +17,8 @@ import (
 	"src/internal/web"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type PostView struct {
 	models.Post
 	Username   string
@@ -40,6 +42,22 @@ type CommentWithDetails struct {
 	Dislikes int    `json:"dislikes"`
 }
 
+type DBRepo struct {
+	db *sql.DB
+}
+
+//--------------------------------------------------------------------------------------|
+
+func NewDBRepo(db *sql.DB) *DBRepo {
+	return &DBRepo{db: db}
+}
+
+//--------------------------------------------------------------------------------------|
+
+var _ Repository = (*DBRepo)(nil)
+
+//--------------------------------------------------------------------------------------|
+
 type Repository interface {
 	GetPosts(ctx context.Context, userID int, filter string, categoryID int, limit, offset int) ([]models.PostWithDetails, error)
 	GetPostByID(ctx context.Context, id int) (*models.Post, error)
@@ -48,18 +66,12 @@ type Repository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)
 }
 
-type DBRepo struct {
-	db *sql.DB
-}
+//--------------------------------------------------------------------------------------|
 
-func NewDBRepo(db *sql.DB) *DBRepo {
-	return &DBRepo{db: db}
-}
-
-var _ Repository = (*DBRepo)(nil)
-
-func GetPostsHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /posts handler triggered")
+
 		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
 		filter := r.URL.Query().Get("filter")
 		categoryIDStr := r.URL.Query().Get("category")
@@ -80,8 +92,12 @@ func GetPostsHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	}
 }
 
-func CreatePostHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /posts/create handler triggered")
+
 		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
 		if userID == 0 {
 			return "", nil, errormsg.HTTPError{
@@ -142,8 +158,12 @@ func CreatePostHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	}
 }
 
-func DeletePostHndlr(db *sql.DB) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func DeletePostHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /posts/delete handler triggered")
+
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -170,7 +190,9 @@ func DeletePostHndlr(db *sql.DB) middleware.PageHandler {
 	}
 }
 
-func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{
@@ -280,6 +302,8 @@ func GetPostByIDHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler 
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func buildCommentTree(flat []CommentView) []*CommentView {
 	byID := make(map[int]*CommentView)
 	var roots []*CommentView
@@ -307,6 +331,8 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 
 	return roots
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, categoryID int, limit, offset int) ([]models.PostWithDetails, error) {
 	var whereClauses []string
@@ -388,6 +414,8 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, catego
 	return posts, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -434,6 +462,8 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content stri
 	}, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) {
 	var p models.Post
 	err := r.db.QueryRowContext(ctx, `SELECT id, user_id, title, body, created_at FROM posts WHERE id = ?`, id).
@@ -447,10 +477,14 @@ func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) 
 	return &p, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx, `

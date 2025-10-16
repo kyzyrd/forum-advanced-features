@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_ci ON users(LOWER(email));
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci ON users(LOWER(username));
+UPDATE users SET role = 'admin' WHERE email = 'kyzyrd@gmail.com'; -- manually setting up Admin
 
 -- ------------------------------------------------------------
 -- SESSIONS

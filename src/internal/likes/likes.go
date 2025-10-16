@@ -3,6 +3,7 @@ package likes
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -13,8 +14,11 @@ import (
 	"src/internal/web"
 )
 
-func ToggleLikeHndlr(db *sql.DB, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /likes handler triggered")
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,

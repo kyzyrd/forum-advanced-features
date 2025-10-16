@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -16,10 +17,14 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type Repository interface {
 	Register(ctx context.Context, email, username, password string) (*models.User, error)
 	Login(ctx context.Context, email, password string) (*models.User, error)
 }
+
+//--------------------------------------------------------------------------------------|
 
 type DBRepo struct {
 	db                *sql.DB
@@ -28,6 +33,8 @@ type DBRepo struct {
 	checkEmailStmt    *sql.Stmt
 	checkUsernameStmt *sql.Stmt
 }
+
+//--------------------------------------------------------------------------------------|
 
 func NewDBRepo(db *sql.DB) *DBRepo {
 	registerStmt, _ := db.PrepareContext(context.Background(),
@@ -47,6 +54,8 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 		checkUsernameStmt: checkUsernameStmt,
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
 	var exists bool
@@ -90,6 +99,8 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 	}, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
 	if err := errormsg.ValidateEmail(email); err != nil {
 		return nil, errormsg.WrapError(err, http.StatusBadRequest, "Invalid email")
@@ -114,8 +125,12 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 	return &user, nil
 }
 
-func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /user/block handler triggered")
+
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}
@@ -135,8 +150,12 @@ func BlockUserHndlr(db *sql.DB) middleware.PageHandler {
 	}
 }
 
-func ListUsersHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /users handler triggered")
+
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
 		}

@@ -6,14 +6,16 @@ import (
 	"strings"
 )
 
-type HTTPError struct {
-	Code    int
-	Message string
-}
+//--------------------------------------------------------------------------------------|
 
-func (e HTTPError) Error() string {
-	return e.Message
-}
+const (
+	MinUsernameLen = 3
+	MaxUsernameLen = 16
+	MaxEmailLen    = 254
+	MinPasswordLen = 8
+)
+
+//--------------------------------------------------------------------------------------|
 
 var (
 	ErrDuplicateEmail    = HTTPError{Code: http.StatusConflict, Message: "Email already used"}
@@ -27,17 +29,23 @@ var (
 	ErrForbidden         = HTTPError{Code: http.StatusForbidden, Message: "Admin access required"}
 )
 
-const (
-	MinUsernameLen = 3
-	MaxUsernameLen = 16
-	MaxEmailLen    = 254
-	MinPasswordLen = 8
-)
-
 var (
 	emailRegex    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
 	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
 )
+
+//--------------------------------------------------------------------------------------|
+
+type HTTPError struct {
+	Code    int
+	Message string
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (e HTTPError) Error() string {
+	return e.Message
+}
 
 func RespondError(w http.ResponseWriter, err HTTPError) {
 	http.Error(w, err.Message, err.Code)
@@ -49,6 +57,8 @@ func WrapError(err error, code int, message string) error {
 		Message: message + ": " + err.Error(),
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func ValidateEmail(email string) error {
 	email = strings.TrimSpace(email)
@@ -73,6 +83,8 @@ func ValidateEmail(email string) error {
 	return nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func ValidateUsername(username string) error {
 	username = strings.TrimSpace(username)
 	if username == "" {
@@ -95,6 +107,8 @@ func ValidateUsername(username string) error {
 	}
 	return nil
 }
+
+//--------------------------------------------------------------------------------------|
 
 func ValidatePassword(password string) error {
 	password = strings.TrimSpace(password)

@@ -1,10 +1,12 @@
 {{ define "content" }}
 <h2>Users</h2>
+
 {{ range .Users }}
 <div class="user">
-    <p>Username: {{ .Username }}</p>
-    <p>Email: {{ .Email }}</p>
-    <p>Blocked: {{ .Blocked }}</p>
+    <p><strong>Username:</strong> {{ .Username }}</p>
+    <p><strong>Email:</strong> {{ .Email }}</p>
+    <p><strong>Blocked:</strong> {{ .Blocked }}</p>
+
     {{ if $.IsAdmin }}
     <form method="POST" action="/users/block">
         <input type="hidden" name="user_id" value="{{ .ID }}">
@@ -18,4 +20,10 @@
 </div>
 {{ else }}
 <p>No users found.</p>
+{{ end }}
+
+<p>
+    <a href="/posts">Back to Posts</a> |
+    <a href="/categories">Categories</a>
+</p>
 {{ end }}

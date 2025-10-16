@@ -25,18 +25,19 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-const (
-	defaultPort          = 8080
-	defaultCacheInterval = time.Hour
-	DefaultStaticDir     = "internal/web/static"
-	defaultDBPath        = "internal/db/src.db"
-)
+//--------------------------------------------------------------------------------------|
 
 const (
+	defaultPort              = 8080
+	defaultCacheInterval     = time.Hour
+	DefaultStaticDir         = "internal/web/static"
+	defaultDBPath            = "internal/db/src.db"
 	defaultRateLimitAttempts = 10
 	defaultRateLimitWindow   = 15 * time.Minute
 	defaultRateLimitInterval = time.Hour
 )
+
+//--------------------------------------------------------------------------------------|
 
 type Config struct {
 	DB                   *sql.DB
@@ -54,6 +55,8 @@ type Dependencies struct {
 	Sessions    *sessions.SessionManager
 	RateLimiter *security.RateLimiter
 }
+
+//--------------------------------------------------------------------------------------|
 
 func Setup() (*Config, error) {
 	dbPath := utils.Getenv("DB_PATH", defaultDBPath)
@@ -88,7 +91,7 @@ func Setup() (*Config, error) {
 	d := Dependencies{
 		DB:          database,
 		Template:    tmpl,
-		Sessions:    sessions.NewSessionMngr(sessions.NewDBSessionStrg(database), defaultRateLimitInterval),
+		Sessions:    sessions.NewSessionManager(sessions.NewDBSessionStorage(database), defaultRateLimitInterval),
 		RateLimiter: security.NewRateLimiter(defaultRateLimitAttempts, defaultRateLimitWindow),
 	}
 
@@ -96,7 +99,13 @@ func Setup() (*Config, error) {
 	return cfg, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func registerRoutes(mux *http.ServeMux, d Dependencies) {
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/posts", http.StatusFound)
+	})
+
 	routeGroups := []struct {
 		routes []struct {
 			path    string
@@ -110,10 +119,9 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				handler middleware.PageHandler
 			}{
 				{"/register", middleware.FormMiddleware(d.Template, auth.RegisterHndlr(users.NewDBRepo(d.DB), d.Template))},
-				{"/login", middleware.FormMiddleware(d.Template, auth.LoginHndlr(users.NewDBRepo(d.DB), d.Template, d.Sessions))},
-				{"/posts", posts.GetPostsHndlr(d.DB, d.Template)},
-				{"/posts/", posts.GetPostHndlr(d.DB, d.Template)},
-				{"/categories", categories.GetCategoriesHndlr(d.DB, d.Template)},
+				{"/login", middleware.FormMiddleware(d.Template, auth.LoginHandler(users.NewDBRepo(d.DB), d.Template, d.Sessions))},
+				{"/posts", posts.GetPostsHandler(d.DB, d.Template)},
+				{"/categories", categories.GetCategoriesHandler(d.DB, d.Template)},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
 				security.RateLimitMiddleware(d.RateLimiter),
@@ -124,14 +132,14 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				path    string
 				handler middleware.PageHandler
 			}{
-				{"/posts/create", middleware.FormMiddleware(d.Template, posts.CreatePostHndlr(d.DB, d.Template))},
-				{"/categories/create", middleware.FormMiddleware(d.Template, categories.CreateCategoryHndlr(d.DB, d.Template))},
-				{"/comments/create", middleware.FormMiddleware(d.Template, comments.CreateCommentHndlr(d.DB, d.Template))},
-				{"/likes", middleware.FormMiddleware(d.Template, likes.ToggleLikeHndlr(d.DB, d.Template, d.Sessions))},
-				{"/logout", auth.LogoutHndlr(d.Sessions)},
+				{"/posts/create", middleware.FormMiddleware(d.Template, posts.CreatePostHandler(d.DB, d.Template))},
+				{"/categories/create", middleware.FormMiddleware(d.Template, categories.CreateCategoryHandler(d.DB, d.Template))},
+				{"/comments/create", middleware.FormMiddleware(d.Template, comments.CreateCommentHandler(d.DB, d.Template))},
+				{"/likes", middleware.FormMiddleware(d.Template, likes.ToggleLikeHandler(d.DB, d.Template, d.Sessions))},
+				{"/logout", auth.HTTPToPageHandler(auth.LogoutHandler(d.Sessions))},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
-				auth.RqrAuthMddlwre(d.DB, d.Sessions),
+				auth.RequirAuthMiddleware(d.DB, d.Sessions),
 				security.RateLimitMiddleware(d.RateLimiter),
 			},
 		},
@@ -140,13 +148,13 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				path    string
 				handler middleware.PageHandler
 			}{
-				{"/posts/delete", middleware.FormMiddleware(d.Template, posts.DeletePostHndlr(d.DB))},
-				{"/comments/delete", middleware.FormMiddleware(d.Template, comments.DeleteCommentHndlr(d.DB))},
-				{"/users", users.GetUsersHndlr(d.DB, d.Template)},
-				{"/users/block", middleware.FormMiddleware(d.Template, users.BlockUserHndlr(d.DB))},
+				{"/posts/delete", middleware.FormMiddleware(d.Template, posts.DeletePostHandler(d.DB))},
+				{"/comments/delete", middleware.FormMiddleware(d.Template, comments.DeleteCommentHandler(d.DB))},
+				{"/users", users.GetUsersHandler(d.DB, d.Template)},
+				{"/users/block", middleware.FormMiddleware(d.Template, users.BlockUserHandler(d.DB))},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
-				auth.RqrAuthMddlwre(d.DB, d.Sessions),
+				auth.RequirAuthMiddleware(d.DB, d.Sessions),
 				auth.AdminMiddleware(d.DB),
 				security.RateLimitMiddleware(d.RateLimiter),
 			},
@@ -163,12 +171,16 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 	mux.Handle("/static/", http.StripPrefix("/static/", fileServer))
 }
 
+//--------------------------------------------------------------------------------------|
+
 func chainPageMiddleware(h middleware.PageHandler, middlewares ...func(middleware.PageHandler) middleware.PageHandler) middleware.PageHandler {
 	for _, m := range middlewares {
 		h = m(h)
 	}
 	return h
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (c *Config) Close() {
 	c.Cancel()
@@ -177,6 +189,8 @@ func (c *Config) Close() {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func StartServer(cfg *Config) {
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	lstnr, err := net.Listen("tcp", addr)
@@ -184,8 +198,13 @@ func StartServer(cfg *Config) {
 		log.Fatalf("[fatal] listen on port %d: %v", cfg.Port, err)
 	}
 
-	srv := &http.Server{Addr: addr, Handler: cfg.Mux}
-
+	srv := &http.Server{
+		Addr: addr,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = utils.NormalizePath(r.URL.Path)
+			cfg.Mux.ServeHTTP(w, r)
+		}),
+	}
 	go func() {
 		<-cfg.Ctx.Done()
 		log.Println("[server] shutting down gracefully...")

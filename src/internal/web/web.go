@@ -8,14 +8,20 @@ import (
 	"text/template"
 )
 
+//--------------------------------------------------------------------------------------|
+
 const (
 	DefaultTemplateDir = "internal/web/templates"
 	DefaultStaticDir   = "internal/web/static"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type TemplateStore struct {
 	templates *template.Template
 }
+
+//--------------------------------------------------------------------------------------|
 
 func NewTemplateStore() (*TemplateStore, error) {
 	templateDir := utils.Getenv("TEMPLATE_DIR", DefaultTemplateDir)
@@ -26,17 +32,25 @@ func NewTemplateStore() (*TemplateStore, error) {
 	return &TemplateStore{templates: tmpl}, nil
 }
 
-func (ts *TemplateStore) RndrTmplt(w http.ResponseWriter, name string, data any) error {
+//--------------------------------------------------------------------------------------|
+
+func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
 	return ts.templates.ExecuteTemplate(w, name, data)
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) Sanitize(input string) string {
 	return strings.TrimSpace(template.HTMLEscapeString(input))
 }
 
+//--------------------------------------------------------------------------------------|
+
 func FileServer() http.Handler {
 	return http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", DefaultStaticDir)))
 }
+
+//--------------------------------------------------------------------------------------|
 
 func GetLimitOffset(r *http.Request) (int, int) {
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))

@@ -13,6 +13,8 @@ import (
 	"src/internal/web"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type Repository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)
 	GetPostsByCategory(ctx context.Context, categoryID, userID int, filter string, limit, offset int) ([]models.Post, error)
@@ -27,8 +29,12 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
-func CreateCategoryHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /categories/create handler triggered")
+
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -57,8 +63,12 @@ func CreateCategoryHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandl
 	}
 }
 
-func GetCategoriesHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /categories handler triggered")
+
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -102,6 +112,8 @@ func GetCategoriesHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -130,6 +142,8 @@ func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Categ
 	return &models.Category{ID: int(id), Name: name}, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, name 
@@ -156,6 +170,8 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	return categories, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) GetPostsByCategory(
 	ctx context.Context,
 	categoryID, userID int,
@@ -163,7 +179,6 @@ func (r *DBRepo) GetPostsByCategory(
 	limit, offset int,
 ) ([]models.PostWithDetails, error) {
 
-	// Base query: join posts, users, likes, and category associations
 	query := `
 		SELECT 
 			p.id,
@@ -183,13 +198,11 @@ func (r *DBRepo) GetPostsByCategory(
 
 	args := []any{categoryID}
 
-	// Optional user filter
 	if userID > 0 {
 		query += " AND p.user_id = ?"
 		args = append(args, userID)
 	}
 
-	// Optional text filter (search in title/body)
 	if filter != "" {
 		filter = "%" + strings.ToLower(filter) + "%"
 		query += " AND (LOWER(p.title) LIKE ? OR LOWER(p.body) LIKE ?)"
@@ -225,7 +238,6 @@ func (r *DBRepo) GetPostsByCategory(
 			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post row")
 		}
 
-		// Fetch categories for this post
 		catRows, err := r.db.QueryContext(ctx, `
 			SELECT c.id, c.name
 			FROM categories c

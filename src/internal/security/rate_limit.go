@@ -8,8 +8,9 @@ import (
 
 	"src/internal/errormsg"
 	"src/internal/middleware"
-	"src/internal/utils"
 )
+
+//--------------------------------------------------------------------------------------|
 
 type RateLimiter struct {
 	attempts map[string]int
@@ -19,6 +20,8 @@ type RateLimiter struct {
 	mutex    sync.Mutex
 }
 
+//--------------------------------------------------------------------------------------|
+
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
 		attempts: make(map[string]int),
@@ -27,6 +30,8 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 		window:   window,
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Allow(ip string) bool {
 	rl.mutex.Lock()
@@ -48,6 +53,8 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	rl.times[ip] = time.Now()
 	return true
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(interval)
@@ -71,12 +78,18 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	}
 }
 
-func RateLimitMiddleware(next middleware.PageHandler, rl *RateLimiter) middleware.PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		ip := utils.ClientIP(r)
-		if !rl.Allow(ip) {
-			return "", nil, errormsg.ErrRateLimitExceeded
+//--------------------------------------------------------------------------------------|
+
+func RateLimitMiddleware(limiter *RateLimiter) func(middleware.PageHandler) middleware.PageHandler {
+	return func(next middleware.PageHandler) middleware.PageHandler {
+		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+			if !limiter.Allow(r.RemoteAddr) {
+				return "", nil, errormsg.HTTPError{
+					Code:    http.StatusTooManyRequests,
+					Message: "Too Many Requests",
+				}
+			}
+			return next(w, r)
 		}
-		return next(w, r)
 	}
 }

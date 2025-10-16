@@ -1,16 +1,20 @@
 {{ define "content" }}
-<h2>{{.Post.Title}}</h2>
+<h2>{{ .Post.Title }}</h2>
+
 {{ if .IsAdmin }}
 <form method="POST" action="/posts/delete">
-    <input type="hidden" name="post_id" value="{{.Post.ID}}">
+    <input type="hidden" name="post_id" value="{{ .Post.ID }}">
     <button type="submit" aria-label="Delete post">Delete Post</button>
 </form>
 {{ end }}
+
 <p>
-    By {{.Post.Username}}
-    on {{.Post.CreatedAt.Format "2006-01-02 15:04"}}
+    By {{ .Post.Username }}
+    on {{ .Post.CreatedAt.Format "2006-01-02 15:04" }}
 </p>
-<p class="post-body">{{.Post.Body}}</p>
+
+<p class="post-body">{{ .Post.Body }}</p>
+
 <p>
     Categories:
     {{ if .Post.Categories }}
@@ -21,7 +25,9 @@
         None
     {{ end }}
 </p>
+
 <p>Likes: {{ .Post.Likes }} | Dislikes: {{ .Post.Dislikes }}</p>
+
 {{ if .UserID }}
 <div class="like-dislike-container">
     <form method="POST" action="/likes" class="like-dislike">
@@ -38,7 +44,9 @@
     </form>
 </div>
 {{ end }}
+
 <h3>Comments</h3>
+
 {{ if .UserID }}
 <form method="POST" action="/comments/create" class="comment-form">
     <input type="hidden" name="post_id" value="{{ .Post.ID }}">
@@ -47,25 +55,36 @@
     <button type="submit" aria-label="Add comment">Comment</button>
 </form>
 {{ end }}
+
 {{ range .Comments }}
     {{ template "comment" . }}
 {{ else }}
     <p>No comments yet.</p>
 {{ end }}
+
+<p>
+    <a href="/posts">Back to Posts</a> |
+    <a href="/categories">Categories</a>
+</p>
+{{ end }}
+
+
 {{ define "comment" }}
 <div class="comment">
     <p>
         <strong>{{ .Username }}</strong>
         on {{ .CreatedAt.Format "2006-01-02 15:04" }}:
     </p>
-    <p>{{.Content}}</p>
+    <p>{{ .Content }}</p>
     <p>Likes: {{ .Likes }} | Dislikes: {{ .Dislikes }}</p>
+
     {{ if $.IsAdmin }}
     <form method="POST" action="/comments/delete">
         <input type="hidden" name="comment_id" value="{{ .ID }}">
         <button type="submit" aria-label="Delete comment">Delete Comment</button>
     </form>
     {{ end }}
+
     {{ if $.UserID }}
     <div class="like-dislike-container">
         <form method="POST" action="/likes" class="like-dislike">
@@ -81,6 +100,7 @@
             <button type="submit" aria-label="Dislike comment">👎 Dislike</button>
         </form>
     </div>
+
     <form method="POST" action="/comments/create" class="reply-form">
         <input type="hidden" name="post_id" value="{{ $.Post.ID }}">
         <input type="hidden" name="parent_id" value="{{ .ID }}">
@@ -89,17 +109,13 @@
         <button type="submit" aria-label="Reply">Reply</button>
     </form>
     {{ end }}
+
     <div class="comment-children">
-    {{ if lt .Depth 3 }}
-        {{ range .Children }}
-            {{ template "comment" . }}
+        {{ if lt .Depth 3 }}
+            {{ range .Children }}
+                {{ template "comment" . }}
+            {{ end }}
         {{ end }}
-    {{ end }}
     </div>
 </div>
-{{ end }}
-<p>
-    <a href="/posts">Back to Posts</a> |
-    <a href="/categories">Categories</a>
-</p>
 {{ end }}

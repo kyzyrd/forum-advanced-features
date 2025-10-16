@@ -15,8 +15,12 @@ import (
 	"src/internal/web"
 )
 
-func CreateCommentHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /comments/create handler triggered")
+
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -102,8 +106,12 @@ func CreateCommentHndlr(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 	}
 }
 
-func DeleteCommentHndlr(db *sql.DB) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Println(">>> /comments/delete handler triggered")
+
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
