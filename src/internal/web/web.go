@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"src/internal/errormsg"
 	"src/internal/utils"
 	"strconv"
 	"text/template"
@@ -41,8 +42,12 @@ func NewTemplateStore() (*TemplateStore, error) {
 func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
 	tmpl := ts.templates.Lookup(name)
 	if tmpl == nil {
-		return fmt.Errorf("template %q not found", name)
+		return errormsg.HTTPError{
+			Code:    http.StatusInternalServerError,
+			Message: fmt.Sprintf("template %q not found", name),
+		}
 	}
+
 	return tmpl.ExecuteTemplate(w, "layout.html", data)
 }
 

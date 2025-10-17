@@ -19,6 +19,7 @@ import (
 func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /likes handler triggered")
+
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -73,13 +74,20 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			 DO UPDATE SET value = excluded.value`,
 			userID, targetIDInt, targetType, valueInt)
 		if err != nil {
-			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to save like/dislike")
+			return "", nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to save like/dislike",
+			)
 		}
 
 		var redirectURL string
 		if targetType == "comment" {
 			var postID int
-			err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, targetIDInt).Scan(&postID)
+			err = db.QueryRowContext(r.Context(),
+				`SELECT post_id FROM comments WHERE id = ?`,
+				targetIDInt,
+			).Scan(&postID)
 			if err == nil {
 				redirectURL = fmt.Sprintf("/posts/%d", postID)
 			} else {

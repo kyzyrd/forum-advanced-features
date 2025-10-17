@@ -3,8 +3,6 @@ package users
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -29,8 +27,14 @@ type userView struct {
 //--------------------------------------------------------------------------------------|
 
 type Repository interface {
-	Register(ctx context.Context, email, username, password string) (*models.User, error)
-	Login(ctx context.Context, email, password string) (*models.User, error)
+	Register(
+		ctx context.Context,
+		email, username, password string,
+	) (*models.User, error)
+	Login(
+		ctx context.Context,
+		email, password string,
+	) (*models.User, error)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -66,17 +70,26 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
+func (r *DBRepo) Register(
+	ctx context.Context,
+	email, username, password string,
+) (*models.User, error) {
 	var exists bool
 	if err := r.checkEmailStmt.QueryRowContext(ctx, email).Scan(&exists); err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to check email")
+		return nil, errormsg.WrapError(err,
+			http.StatusInternalServerError,
+			"Failed to check email",
+		)
 	}
 	if exists {
 		return nil, errormsg.ErrDuplicateEmail
 	}
 
 	if err := r.checkUsernameStmt.QueryRowContext(ctx, username).Scan(&exists); err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to check username")
+		return nil, errormsg.WrapError(err,
+			http.StatusInternalServerError,
+			"Failed to check username",
+		)
 	}
 	if exists {
 		return nil, errormsg.ErrDuplicateUsername
@@ -84,17 +97,34 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost+2)
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to hash password")
+		return nil, errormsg.WrapError(err,
+			http.StatusInternalServerError,
+			"Failed to hash password",
+		)
 	}
 
 	now := time.Now()
-	res, err := r.registerStmt.ExecContext(ctx, username, email, hashedPassword, now, "user", false)
+	res, err := r.registerStmt.ExecContext(
+		ctx,
+		username,
+		email,
+		hashedPassword,
+		now,
+		"user",
+		false,
+	)
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to create user")
+		return nil, errormsg.WrapError(err,
+			http.StatusInternalServerError,
+			"Failed to create user",
+		)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to get user ID")
+		return nil, errormsg.WrapError(err,
+			http.StatusInternalServerError,
+			"Failed to get user ID",
+		)
 	}
 
 	return &models.User{
@@ -110,22 +140,44 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
+func (r *DBRepo) Login(
+	ctx context.Context,
+	email, password string,
+) (*models.User, error) {
 	if err := errormsg.ValidateEmail(email); err != nil {
-		return nil, errormsg.WrapError(err, http.StatusBadRequest, "Invalid email")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusBadRequest,
+			"Invalid email",
+		)
 	}
 
 	if err := errormsg.ValidatePassword(password); err != nil {
-		return nil, errormsg.WrapError(err, http.StatusBadRequest, "Invalid password")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusBadRequest,
+			"Invalid password",
+		)
 	}
 
 	var user models.User
-	err := r.loginStmt.QueryRowContext(ctx, email).Scan(&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.Role, &user.Blocked)
+	err := r.loginStmt.QueryRowContext(ctx, email).Scan(
+		&user.ID,
+		&user.Username,
+		&user.Email,
+		&user.PasswordHash,
+		&user.CreatedAt,
+		&user.Role,
+		&user.Blocked)
 	if err == sql.ErrNoRows {
 		return nil, errormsg.ErrInvalidLogin
 	}
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to fetch user")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Failed to fetch user",
+		)
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
@@ -138,24 +190,35 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 
 func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /user/block handler triggered")
-
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusMethodNotAllowed,
+				Message: "Method not allowed",
+			}
 		}
 
-		userIDStr := r.FormValue("user_id")
-		userID, err := strconv.Atoi(userIDStr)
+		userID, err := strconv.Atoi(r.FormValue("user_id"))
 		if err != nil {
-			return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid user ID"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusBadRequest,
+				Message: "Invalid user ID",
+			}
 		}
-		_, err = db.ExecContext(r.Context(), `UPDATE users SET blocked = true WHERE id = ?`, userID)
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to block user: %w", err)
+
+		if _, err := db.ExecContext(
+			r.Context(),
+			`UPDATE users SET blocked = true WHERE id = ?`,
+			userID,
+		); err != nil {
+			return "", nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to block user",
+			)
 		}
 
 		http.Redirect(w, r, "/users", http.StatusSeeOther)
-		return "", nil, nil
+		return "", nil, errormsg.HTTPError{}
 	}
 }
 
@@ -163,15 +226,23 @@ func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 
 func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /users handler triggered")
-
 		if r.Method != http.MethodGet {
-			return "", nil, errormsg.HTTPError{Code: http.StatusMethodNotAllowed, Message: "Method not allowed"}
+			return "", nil, errormsg.HTTPError{
+				Code:    http.StatusMethodNotAllowed,
+				Message: "Method not allowed",
+			}
 		}
 
-		rows, err := db.QueryContext(r.Context(), `SELECT id, username, email, blocked FROM users`)
+		rows, err := db.QueryContext(
+			r.Context(),
+			`SELECT id, username, email, blocked FROM users`,
+		)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to load users: %w", err)
+			return "", nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to load users",
+			)
 		}
 		defer rows.Close()
 
@@ -179,26 +250,43 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		for rows.Next() {
 			var u userView
 			if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Blocked); err != nil {
-				return "", nil, fmt.Errorf("failed to scan user: %w", err)
+				return "", nil, errormsg.WrapError(
+					err,
+					http.StatusInternalServerError,
+					"Failed to scan user",
+				)
 			}
 			users = append(users, u)
 		}
 
 		if err := rows.Err(); err != nil {
-			return "", nil, fmt.Errorf("error iterating users: %w", err)
+			return "", nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Error iterating users",
+			)
 		}
 
 		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
 
 		var isAdmin bool
 		if userID != 0 {
-			db.QueryRowContext(r.Context(), `SELECT role = 'admin' FROM users WHERE id = ?`, userID).Scan(&isAdmin)
+			if err := db.QueryRowContext(
+				r.Context(),
+				`SELECT role = 'admin' FROM users WHERE id = ?`,
+				userID).Scan(&isAdmin); err != nil {
+				return "", nil, errormsg.WrapError(
+					err,
+					http.StatusInternalServerError,
+					"Failed to check admin role",
+				)
+			}
 		}
 
 		return "users.html", map[string]any{
 			"Users":   users,
 			"UserID":  userID,
 			"IsAdmin": isAdmin,
-		}, nil
+		}, errormsg.HTTPError{}
 	}
 }

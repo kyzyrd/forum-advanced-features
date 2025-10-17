@@ -19,15 +19,42 @@ const (
 //--------------------------------------------------------------------------------------|
 
 var (
-	ErrDuplicateEmail    = HTTPError{Code: http.StatusConflict, Message: "email already used"}
-	ErrDuplicateUsername = HTTPError{Code: http.StatusConflict, Message: "username already taken"}
-	ErrInvalidEmail      = HTTPError{Code: http.StatusBadRequest, Message: "invalid email format"}
-	ErrInvalidUsername   = HTTPError{Code: http.StatusBadRequest, Message: "invalid username format"}
-	ErrInvalidPassword   = HTTPError{Code: http.StatusBadRequest, Message: "invalid password format"}
-	ErrInvalidLogin      = HTTPError{Code: http.StatusUnauthorized, Message: "invalid email or password"}
-	ErrRateLimitExceeded = HTTPError{Code: http.StatusTooManyRequests, Message: "rate limit exceeded. Please try again later."}
-	ErrUnauthorized      = HTTPError{Code: http.StatusUnauthorized, Message: "unauthorized"}
-	ErrForbidden         = HTTPError{Code: http.StatusForbidden, Message: "admin access required"}
+	ErrDuplicateEmail = HTTPError{
+		Code:    http.StatusConflict,
+		Message: "email already used",
+	}
+	ErrDuplicateUsername = HTTPError{
+		Code:    http.StatusConflict,
+		Message: "username already taken",
+	}
+	ErrInvalidEmail = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "invalid email format",
+	}
+	ErrInvalidUsername = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "invalid username format",
+	}
+	ErrInvalidPassword = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "invalid password format",
+	}
+	ErrInvalidLogin = HTTPError{
+		Code:    http.StatusUnauthorized,
+		Message: "invalid email or password",
+	}
+	ErrRateLimitExceeded = HTTPError{
+		Code:    http.StatusTooManyRequests,
+		Message: "rate limit exceeded. Please try again later.",
+	}
+	ErrUnauthorized = HTTPError{
+		Code:    http.StatusUnauthorized,
+		Message: "unauthorized",
+	}
+	ErrForbidden = HTTPError{
+		Code:    http.StatusForbidden,
+		Message: "admin access required",
+	}
 )
 
 var (
@@ -67,7 +94,10 @@ func AsHTTPError(err error, defaultCode int) HTTPError {
 	if httpErr, ok := err.(HTTPError); ok {
 		return httpErr
 	}
-	return HTTPError{Code: defaultCode, Message: err.Error()}
+	return HTTPError{
+		Code:    defaultCode,
+		Message: err.Error(),
+	}
 }
 
 //--------------------------------------------------------------------------------------|

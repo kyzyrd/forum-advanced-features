@@ -18,7 +18,11 @@ import (
 	"src/internal/web"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type CtxKeyUserID struct{}
+
+//--------------------------------------------------------------------------------------|
 
 func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
@@ -28,9 +32,9 @@ func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.Pa
 		case http.MethodGet:
 			return "register.html", nil, nil
 		case http.MethodPost:
-			email := strings.TrimSpace(r.FormValue("email"))
-			username := strings.TrimSpace(r.FormValue("username"))
-			password := strings.TrimSpace(r.FormValue("password"))
+			email := r.FormValue("email")
+			username := r.FormValue("username")
+			password := r.FormValue("password")
 
 			if err := errormsg.ValidateEmail(email); err != nil {
 				return "register.html", map[string]any{"Error": err.Error()}, nil
@@ -42,7 +46,12 @@ func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.Pa
 				return "register.html", map[string]any{"Error": err.Error()}, nil
 			}
 
-			if _, err := repo.Register(r.Context(), email, username, password); err != nil {
+			if _, err := repo.Register(
+				r.Context(),
+				email,
+				username,
+				password,
+			); err != nil {
 				return "register.html", map[string]any{"Error": "Registration failed"}, nil
 			}
 
@@ -57,7 +66,12 @@ func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.Pa
 	}
 }
 
-func LoginHandler(repo users.Repository, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func LoginHandler(
+	repo users.Repository,
+	ts *web.TemplateStore,
+	sessions sessions.SessionService) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /login handler triggered")
 
@@ -80,7 +94,12 @@ func LoginHandler(repo users.Repository, ts *web.TemplateStore, sessions session
 				return "login.html", map[string]any{"Error": msg}, nil
 			}
 
-			session, err := sessions.CreateSession(r.Context(), user.ID, utils.ClientIP(r), r.UserAgent())
+			session, err := sessions.CreateSession(
+				r.Context(),
+				user.ID,
+				utils.ClientIP(r),
+				r.UserAgent(),
+			)
 			if err != nil {
 				return "login.html", map[string]any{"Error": "Failed to create session"}, nil
 			}
@@ -97,6 +116,8 @@ func LoginHandler(repo users.Repository, ts *web.TemplateStore, sessions session
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func LogoutHandler(sessions sessions.SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie("session_id"); err == nil && cookie.Value != "" {
@@ -107,7 +128,11 @@ func LogoutHandler(sessions sessions.SessionService) http.HandlerFunc {
 	}
 }
 
-func RequireAuthMiddleware(db *sql.DB, sessions sessions.SessionService) func(middleware.PageHandler) middleware.PageHandler {
+//--------------------------------------------------------------------------------------|
+
+func RequireAuthMiddleware(
+	db *sql.DB,
+	sessions sessions.SessionService) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 			cookie, err := r.Cookie("session_id")
@@ -129,6 +154,8 @@ func RequireAuthMiddleware(db *sql.DB, sessions sessions.SessionService) func(mi
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
@@ -138,11 +165,18 @@ func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHan
 			}
 
 			var role string
-			if err := db.QueryRowContext(r.Context(), `SELECT role FROM users WHERE id = ?`, userID).Scan(&role); err != nil {
+			if err := db.QueryRowContext(
+				r.Context(),
+				`SELECT role FROM users WHERE id = ?`,
+				userID).Scan(&role); err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					return "", nil, errormsg.ErrForbidden
 				}
-				return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to check admin role")
+				return "", nil, errormsg.WrapError(
+					err,
+					http.StatusInternalServerError,
+					"failed to check admin role",
+				)
 			}
 
 			if role != "admin" {
@@ -153,6 +187,8 @@ func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHan
 		}
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, session *models.Session) {
 	http.SetCookie(w, &http.Cookie{
@@ -180,6 +216,8 @@ func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+//--------------------------------------------------------------------------------------|
+
 func PageHandlerToHTTP(h middleware.PageHandler, ts *web.TemplateStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tmplName, data, err := h(w, r)
@@ -196,12 +234,24 @@ func PageHandlerToHTTP(h middleware.PageHandler, ts *web.TemplateStore) http.Han
 		}
 
 		if tmplName != "" {
-			if err := ts.RenderTemplate(w, tmplName, data); err != nil {
-				http.Error(w, "Failed to render template", http.StatusInternalServerError)
+			err := ts.RenderTemplate(w, tmplName, data)
+			if err != nil {
+				if httpErr, ok := err.(errormsg.HTTPError); ok {
+					errormsg.RespondError(w, httpErr)
+				} else {
+					errormsg.RespondError(w, errormsg.HTTPError{
+						Code:    http.StatusInternalServerError,
+						Message: "Failed to render template",
+					})
+				}
+				return
 			}
+
 		}
 	})
 }
+
+//--------------------------------------------------------------------------------------|
 
 func HTTPToPageHandler(h http.HandlerFunc) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {

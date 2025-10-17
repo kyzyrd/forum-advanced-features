@@ -17,7 +17,12 @@ import (
 
 type Repository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)
-	GetPostsByCategory(ctx context.Context, categoryID, userID int, filter string, limit, offset int) ([]models.Post, error)
+	GetPostsByCategory(
+		ctx context.Context,
+		categoryID, userID int,
+		filter string,
+		limit, offset int,
+	) ([]models.Post, error)
 	CreateCategory(ctx context.Context, name string) (*models.Category, error)
 }
 
@@ -76,7 +81,10 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
-		rows, err := db.QueryContext(r.Context(), `SELECT id, name FROM categories ORDER BY name ASC`)
+		rows, err := db.QueryContext(
+			r.Context(),
+			`SELECT id, name FROM categories ORDER BY name ASC`,
+		)
 		if err != nil {
 			log.Printf("Failed to load categories: %v", err)
 			return "", nil, errormsg.HTTPError{
@@ -114,7 +122,10 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
+func (r *DBRepo) CreateCategory(
+	ctx context.Context,
+	name string,
+) (*models.Category, error) {
 	if name == "" {
 		return nil, errormsg.HTTPError{
 			Code:    http.StatusBadRequest,
@@ -122,7 +133,10 @@ func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Categ
 		}
 	}
 
-	res, err := r.db.ExecContext(ctx, `INSERT INTO categories (name) VALUES (?)`, name)
+	res, err := r.db.ExecContext(ctx,
+		`INSERT INTO categories (name) VALUES (?)`,
+		name,
+	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return nil, errormsg.HTTPError{
@@ -130,12 +144,20 @@ func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Categ
 				Message: "Category already exists",
 			}
 		}
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to insert category")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Failed to insert category",
+		)
 	}
 
 	id, err := res.LastInsertId()
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to retrieve last insert ID")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Failed to retrieve last insert ID",
+		)
 	}
 
 	return &models.Category{ID: int(id), Name: name}, nil
@@ -149,7 +171,11 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 		FROM categories 
 		ORDER BY name ASC`)
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to query categories")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Failed to query categories",
+		)
 	}
 	defer rows.Close()
 
@@ -157,13 +183,21 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	for rows.Next() {
 		var c models.Category
 		if err := rows.Scan(&c.ID, &c.Name); err != nil {
-			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan category row")
+			return nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to scan category row",
+			)
 		}
 		categories = append(categories, c)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Category iteration error")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Category iteration error",
+		)
 	}
 
 	return categories, nil
@@ -217,7 +251,11 @@ func (r *DBRepo) GetPostsByCategory(
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to query posts by category")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Failed to query posts by category",
+		)
 	}
 	defer rows.Close()
 
@@ -234,7 +272,11 @@ func (r *DBRepo) GetPostsByCategory(
 			&p.Likes,
 			&p.Dislikes,
 		); err != nil {
-			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post row")
+			return nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to scan post row",
+			)
 		}
 
 		catRows, err := r.db.QueryContext(ctx, `
@@ -243,14 +285,22 @@ func (r *DBRepo) GetPostsByCategory(
 			JOIN post_categories pc ON pc.category_id = c.id
 			WHERE pc.post_id = ?`, p.ID)
 		if err != nil {
-			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to query post categories")
+			return nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to query post categories",
+			)
 		}
 
 		for catRows.Next() {
 			var cat models.Category
 			if err := catRows.Scan(&cat.ID, &cat.Name); err != nil {
 				catRows.Close()
-				return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to scan post category row")
+				return nil, errormsg.WrapError(
+					err,
+					http.StatusInternalServerError,
+					"Failed to scan post category row",
+				)
 			}
 			p.Categories = append(p.Categories, cat)
 		}
@@ -260,7 +310,11 @@ func (r *DBRepo) GetPostsByCategory(
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Post iteration error")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Post iteration error",
+		)
 	}
 
 	return posts, nil

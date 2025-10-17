@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"src/internal/auth"
@@ -35,7 +34,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		}
 
 		postID := r.FormValue("post_id")
-		content := strings.TrimSpace(r.FormValue("content"))
+		content := ts.Sanitize(r.FormValue("content"))
 		parentID := r.FormValue("parent_id")
 
 		if postID == "" || content == "" {
@@ -60,7 +59,11 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		}
 
 		var exists bool
-		err = db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM posts WHERE id = ?)`, postIDInt).Scan(&exists)
+		err = db.QueryRowContext(
+			r.Context(),
+			`SELECT EXISTS(SELECT 1 FROM posts WHERE id = ?)`,
+			postIDInt,
+		).Scan(&exists)
 		if err != nil || !exists {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusBadRequest,
@@ -80,7 +83,11 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 				}
 			}
 			var p int
-			if err := db.QueryRowContext(r.Context(), `SELECT id FROM comments WHERE id = ?`, parentID).Scan(&p); err == nil {
+			if err := db.QueryRowContext(
+				r.Context(),
+				`SELECT id FROM comments WHERE id = ?`,
+				parentID,
+			).Scan(&p); err == nil {
 				parentIDInt = sql.NullInt64{Int64: int64(p), Valid: true}
 			}
 		}
@@ -98,7 +105,11 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		}
 		if err != nil {
 			log.Printf("Failed to save comment: %v", err)
-			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to save comment")
+			return "", nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to save comment",
+			)
 		}
 
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postIDInt), http.StatusSeeOther)
@@ -129,7 +140,10 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 		}
 
 		var postID int
-		err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
+		err = db.QueryRowContext(r.Context(),
+			`SELECT post_id FROM comments WHERE id = ?`,
+			commentID,
+		).Scan(&postID)
 		if err != nil {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusBadRequest,
@@ -137,9 +151,16 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 			}
 		}
 
-		_, err = db.ExecContext(r.Context(), `DELETE FROM comments WHERE id = ?`, commentID)
+		_, err = db.ExecContext(r.Context(),
+			`DELETE FROM comments WHERE id = ?`,
+			commentID,
+		)
 		if err != nil {
-			return "", nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to delete comment")
+			return "", nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"Failed to delete comment",
+			)
 		}
 
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)

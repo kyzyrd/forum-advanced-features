@@ -34,7 +34,6 @@ const (
 	defaultDBPath            = "internal/db/src.db"
 	defaultRateLimitAttempts = 10
 	defaultRateLimitWindow   = 15 * time.Minute
-	defaultRateLimitInterval = time.Hour
 	defaultSessionTTL        = 24 * time.Hour
 )
 
@@ -130,8 +129,20 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				path    string
 				handler middleware.PageHandler
 			}{
-				{"/register", middleware.FormMiddleware(auth.RegisterHandler(users.NewDBRepo(d.DB), d.Template))},
-				{"/login", middleware.FormMiddleware(auth.LoginHandler(users.NewDBRepo(d.DB), d.Template, d.Sessions))},
+				{"/register", middleware.FormMiddleware(
+					auth.RegisterHandler(
+						users.NewDBRepo(d.DB),
+						d.Template,
+					),
+				)},
+				{"/login", middleware.FormMiddleware(
+					auth.LoginHandler(
+						users.NewDBRepo(d.DB),
+						d.Template,
+						d.Sessions,
+					),
+				),
+				},
 				{"/posts", posts.GetPostsHandler(d.DB, d.Template)},
 				{"/categories", categories.GetCategoriesHandler(d.DB, d.Template)},
 			},
@@ -144,11 +155,39 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				path    string
 				handler middleware.PageHandler
 			}{
-				{"/posts/create", middleware.FormMiddleware(posts.CreatePostHandler(d.DB, d.Template))},
-				{"/categories/create", middleware.FormMiddleware(categories.CreateCategoryHandler(d.DB, d.Template))},
-				{"/comments/create", middleware.FormMiddleware(comments.CreateCommentHandler(d.DB, d.Template))},
-				{"/likes", middleware.FormMiddleware(likes.ToggleLikeHandler(d.DB, d.Template, d.Sessions))},
-				{"/logout", auth.HTTPToPageHandler(auth.LogoutHandler(d.Sessions))},
+				{"/posts/create", middleware.FormMiddleware(
+					posts.CreatePostHandler(
+						d.DB,
+						d.Template,
+					),
+				),
+				},
+				{"/categories/create", middleware.FormMiddleware(
+					categories.CreateCategoryHandler(
+						d.DB,
+						d.Template,
+					),
+				),
+				},
+				{"/comments/create", middleware.FormMiddleware(
+					comments.CreateCommentHandler(
+						d.DB,
+						d.Template,
+					),
+				),
+				},
+				{"/likes", middleware.FormMiddleware(
+					likes.ToggleLikeHandler(
+						d.DB,
+						d.Template,
+						d.Sessions,
+					),
+				),
+				},
+				{"/logout", auth.HTTPToPageHandler(
+					auth.LogoutHandler(d.Sessions),
+				),
+				},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
 				auth.RequireAuthMiddleware(d.DB, d.Sessions),
@@ -160,10 +199,19 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				path    string
 				handler middleware.PageHandler
 			}{
-				{"/posts/delete", middleware.FormMiddleware(posts.DeletePostHandler(d.DB))},
-				{"/comments/delete", middleware.FormMiddleware(comments.DeleteCommentHandler(d.DB))},
+				{"/posts/delete", middleware.FormMiddleware(
+					posts.DeletePostHandler(d.DB),
+				),
+				},
+				{"/comments/delete", middleware.FormMiddleware(
+					comments.DeleteCommentHandler(d.DB),
+				),
+				},
 				{"/users", users.GetUsersHandler(d.DB, d.Template)},
-				{"/users/block", middleware.FormMiddleware(users.BlockUserHandler(d.DB))},
+				{"/users/block", middleware.FormMiddleware(
+					users.BlockUserHandler(d.DB),
+				),
+				},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
 				auth.RequireAuthMiddleware(d.DB, d.Sessions),
@@ -175,14 +223,23 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 
 	for _, group := range routeGroups {
 		for _, route := range group.routes {
-			mux.Handle(route.path, middleware.WithHTML(d.Template, chainPageMiddleware(route.handler, group.middlewares...)))
+			mux.Handle(
+				route.path,
+				middleware.WithHTML(
+					d.Template,
+					chainPageMiddleware(route.handler, group.middlewares...),
+				),
+			)
 		}
 	}
 }
 
 //--------------------------------------------------------------------------------------|
 
-func chainPageMiddleware(h middleware.PageHandler, middlewares ...func(middleware.PageHandler) middleware.PageHandler) middleware.PageHandler {
+func chainPageMiddleware(
+	h middleware.PageHandler,
+	middlewares ...func(middleware.PageHandler) middleware.PageHandler,
+) middleware.PageHandler {
 	for _, m := range middlewares {
 		h = m(h)
 	}

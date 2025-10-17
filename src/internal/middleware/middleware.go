@@ -26,7 +26,13 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 		tmplName, data, err := h(w, r)
 
 		if err != nil {
-			errormsg.RespondError(w, errormsg.AsHTTPError(err, http.StatusInternalServerError))
+			errormsg.RespondError(
+				w,
+				errormsg.AsHTTPError(
+					err,
+					http.StatusInternalServerError,
+				),
+			)
 			return
 		}
 
@@ -36,7 +42,11 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 		}
 
 		if err := ts.RenderTemplate(w, tmplName, data); err != nil {
-			httpErr := errormsg.WrapError(err, http.StatusInternalServerError, "template render error")
+			httpErr := errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"template render error",
+			)
 			log.Printf("[middleware] template render failed (%s → %q): %v", r.URL.Path, tmplName, err)
 			errormsg.RespondError(w, httpErr)
 			return
@@ -50,7 +60,10 @@ func FormMiddleware(next PageHandler) PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method == http.MethodPost {
 			if err := r.ParseForm(); err != nil {
-				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid form data"}
+				return "", nil, errormsg.HTTPError{
+					Code:    http.StatusBadRequest,
+					Message: "Invalid form data",
+				}
 			}
 		}
 		return next(w, r)
