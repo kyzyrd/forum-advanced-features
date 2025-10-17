@@ -8,6 +8,8 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Constants
+//--------------------------------------------------------------------------------------|
 
 const (
 	MinUsernameLen = 3
@@ -16,6 +18,8 @@ const (
 	MinPasswordLen = 8
 )
 
+//--------------------------------------------------------------------------------------|
+// Errors and constants for HTTP responses
 //--------------------------------------------------------------------------------------|
 
 var (
@@ -57,11 +61,17 @@ var (
 	}
 )
 
+//--------------------------------------------------------------------------------------|
+// Regex for validating email and username
+//--------------------------------------------------------------------------------------|
+
 var (
 	emailRegex    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
 	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
 )
 
+//--------------------------------------------------------------------------------------|
+// HTTPError type for error responses from handlers and middleware
 //--------------------------------------------------------------------------------------|
 
 type HTTPError struct {
@@ -74,12 +84,16 @@ func (e HTTPError) Error() string {
 }
 
 //--------------------------------------------------------------------------------------|
+// Helper functions
+//--------------------------------------------------------------------------------------|
 
+// RespondError sends an HTTP error response
 func RespondError(w http.ResponseWriter, err HTTPError) {
 	log.Printf("[error] %d %s", err.Code, err.Message)
 	http.Error(w, err.Message, err.Code)
 }
 
+// WrapError wraps an error in an HTTPError
 func WrapError(err error, code int, message string) HTTPError {
 	return HTTPError{
 		Code:    code,
@@ -87,6 +101,7 @@ func WrapError(err error, code int, message string) HTTPError {
 	}
 }
 
+// AsHTTPError converts an error to an HTTPError if possible
 func AsHTTPError(err error, defaultCode int) HTTPError {
 	if err == nil {
 		return HTTPError{}
@@ -100,6 +115,12 @@ func AsHTTPError(err error, defaultCode int) HTTPError {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// Validation functions
+//--------------------------------------------------------------------------------------|
+
+//--------------------------------------------------------------------------------------|
+// ValidateEmail checks if the email is valid and not already in use
 //--------------------------------------------------------------------------------------|
 
 func ValidateEmail(email string) error {
@@ -126,6 +147,8 @@ func ValidateEmail(email string) error {
 }
 
 //--------------------------------------------------------------------------------------|
+// ValidateUsername checks if the username is valid and not already in use
+// --------------------------------------------------------------------------------------|
 
 func ValidateUsername(username string) error {
 	username = strings.TrimSpace(username)
@@ -151,6 +174,8 @@ func ValidateUsername(username string) error {
 }
 
 //--------------------------------------------------------------------------------------|
+// ValidatePassword checks if the password is valid
+// --------------------------------------------------------------------------------------|
 
 func ValidatePassword(password string) error {
 	password = strings.TrimSpace(password)

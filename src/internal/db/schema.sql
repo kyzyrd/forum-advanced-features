@@ -1,9 +1,3 @@
--- ============================================================
--- SCHEMA: Forum / Blog Platform
--- Database: SQLite
--- Author: Damir Kyzyr
--- ============================================================
-
 -- ------------------------------------------------------------
 -- Enable Foreign Key Enforcement
 -- ------------------------------------------------------------
@@ -42,7 +36,6 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP;
-INSERT INTO sessions(id, user_id, ip_address, user_agent, created_at, expires_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 
 -- ------------------------------------------------------------
@@ -136,6 +129,10 @@ CREATE TABLE IF NOT EXISTS likes (
 
 CREATE INDEX IF NOT EXISTS idx_likes_target ON likes(target_id, target_type);
 
+-- ------------------------------------------------------------
+-- Optional trigger to auto-update timestamps for posts
+-- ------------------------------------------------------------
+
 CREATE TRIGGER IF NOT EXISTS trg_posts_updated_at
 AFTER UPDATE ON posts
 FOR EACH ROW
@@ -143,6 +140,10 @@ WHEN OLD.title != NEW.title OR OLD.body != NEW.body
 BEGIN
     UPDATE posts SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
 END;
+
+-- ------------------------------------------------------------
+-- Optional trigger to auto-update timestamps for comments
+-- ------------------------------------------------------------
 
 CREATE TRIGGER IF NOT EXISTS trg_comments_updated_at
 AFTER UPDATE ON comments

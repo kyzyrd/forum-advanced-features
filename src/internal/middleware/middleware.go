@@ -1,28 +1,36 @@
 package middleware
 
 import (
-	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
 	"src/internal/errormsg"
-	"src/internal/utils"
 	"src/internal/web"
 	"strings"
 )
 
 //--------------------------------------------------------------------------------------|
+// AuthMiddleware is a middleware that checks if the user is authenticated
+//--------------------------------------------------------------------------------------|
 
 type AuthMiddleware struct{}
 
+//--------------------------------------------------------------------------------------|
+// PageHandler is a function that returns a template name and data
+//--------------------------------------------------------------------------------------|
+
 type PageHandler func(http.ResponseWriter, *http.Request) (string, any, error)
 
+//--------------------------------------------------------------------------------------|
+// NewAuthMiddleware returns a new instance of AuthMiddleware struct
 //--------------------------------------------------------------------------------------|
 
 func NewAuthMiddleware() *AuthMiddleware {
 	return &AuthMiddleware{}
 }
 
+//--------------------------------------------------------------------------------------|
+// WithHTML renders a template for a PageHandler
+// if the PageHandler returns a template name and data
 //--------------------------------------------------------------------------------------|
 
 func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
@@ -59,6 +67,10 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
+// FormMiddleware decodes form data if the request method is POST and the content type is
+// "forum/x-www-form-urlencoded" or "forum/json" and returns the decoded form data as
+// a map of key-value pairs if the content type is "forum/x-www-form-urlencoded"
+//--------------------------------------------------------------------------------------|
 
 func FormMiddleware(next PageHandler) PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
@@ -82,23 +94,4 @@ func FormMiddleware(next PageHandler) PageHandler {
 		}
 		return next(w, r)
 	}
-}
-
-//--------------------------------------------------------------------------------------|
-
-func ParseRequestBody(r *http.Request, dst any) error {
-	contentType := r.Header.Get("Content-Type")
-	if strings.HasPrefix(contentType, "application/json") {
-		dec := json.NewDecoder(r.Body)
-		return dec.Decode(dst)
-	}
-	if strings.HasPrefix(contentType, "application/x-www-form-urlencoded") ||
-		strings.HasPrefix(contentType, "multipart/form-data") {
-		if err := r.ParseForm(); err != nil {
-			return err
-		}
-		// Map form values to dst manually or via a helper
-		return utils.MapFormValues(r.Form, dst)
-	}
-	return fmt.Errorf("unsupported content type: %s", contentType)
 }

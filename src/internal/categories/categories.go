@@ -14,6 +14,8 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Repository
+//--------------------------------------------------------------------------------------|
 
 type Repository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)
@@ -34,6 +36,12 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
+//--------------------------------------------------------------------------------------|
+// Handlers
+//--------------------------------------------------------------------------------------|
+
+//--------------------------------------------------------------------------------------|
+// CreateCategoryHandler creates a new category and redirects to the categories page
 //--------------------------------------------------------------------------------------|
 
 func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
@@ -68,6 +76,8 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHan
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// GetCategoriesHandler returns a list of categories for the categories page
 //--------------------------------------------------------------------------------------|
 
 func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
@@ -121,6 +131,8 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 }
 
 //--------------------------------------------------------------------------------------|
+// CreateCategory creates a new category in the database and returns the category
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) CreateCategory(
 	ctx context.Context,
@@ -164,12 +176,15 @@ func (r *DBRepo) CreateCategory(
 }
 
 //--------------------------------------------------------------------------------------|
+// GetCategories returns a list of categories from the database in alphabetical order
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, name 
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, name 
 		FROM categories 
-		ORDER BY name ASC`)
+		ORDER BY name ASC`,
+	)
 	if err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -203,6 +218,8 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	return categories, nil
 }
 
+//--------------------------------------------------------------------------------------|
+// GetPostsByCategory returns a list of posts for a specific category from the database
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetPostsByCategory(
@@ -279,11 +296,13 @@ func (r *DBRepo) GetPostsByCategory(
 			)
 		}
 
-		catRows, err := r.db.QueryContext(ctx, `
-			SELECT c.id, c.name
+		catRows, err := r.db.QueryContext(ctx,
+			`SELECT c.id, c.name
 			FROM categories c
 			JOIN post_categories pc ON pc.category_id = c.id
-			WHERE pc.post_id = ?`, p.ID)
+			WHERE pc.post_id = ?`,
+			p.ID,
+		)
 		if err != nil {
 			return nil, errormsg.WrapError(
 				err,

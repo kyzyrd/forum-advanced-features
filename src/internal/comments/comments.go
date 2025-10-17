@@ -14,15 +14,20 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Context keys
+//--------------------------------------------------------------------------------------|
 
 type ctxKeyUserID struct{}
 
+//--------------------------------------------------------------------------------------|
+// CreateCommentHandler creates a new comment and redirects to the post
 //--------------------------------------------------------------------------------------|
 
 func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /comments/create handler triggered")
 
+		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -30,12 +35,14 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
+		// Get user ID from context
 		userID, ok := r.Context().Value(ctxKeyUserID{}).(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil
 		}
 
+		// Get form values and validate them
 		postID := r.FormValue("post_id")
 		content := ts.Sanitize(r.FormValue("content"))
 		parentID := r.FormValue("parent_id")
@@ -53,6 +60,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
+		// Check if the post exists
 		postIDInt, err := strconv.Atoi(postID)
 		if err != nil {
 			return "", nil, errormsg.HTTPError{
@@ -61,6 +69,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
+		// Check if the post exists
 		var exists bool
 		err = db.QueryRowContext(
 			r.Context(),
@@ -74,12 +83,15 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
+		// Check if the parent comment exists and belongs to the post we're commenting on
+		// If the parent ID is empty, it's a root comment and doesn't need to be checked
 		var parentIDInt sql.NullInt64
 		if parentID != "" {
 			var count int
 			if err := db.QueryRowContext(r.Context(),
 				`SELECT COUNT(*) FROM comments WHERE id = ? AND post_id = ?`,
-				parentID, postIDInt).Scan(&count); err != nil || count == 0 {
+				parentID, postIDInt,
+			).Scan(&count); err != nil || count == 0 {
 				return "", nil, errormsg.HTTPError{
 					Code:    http.StatusBadRequest,
 					Message: "Parent comment not found or mismatched post",
@@ -95,6 +107,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
+		// Save the comment to the database
 		if parentIDInt.Valid {
 			_, err = db.ExecContext(r.Context(),
 				`INSERT INTO comments (user_id, post_id, parent_id, content, created_at)
@@ -115,17 +128,21 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			)
 		}
 
+		// Redirect to the post
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postIDInt), http.StatusSeeOther)
 		return "", nil, nil
 	}
 }
 
 //--------------------------------------------------------------------------------------|
+// DeleteCommentHandler deletes a comment and redirects to the post
+//--------------------------------------------------------------------------------------|
 
 func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /comments/delete handler triggered")
 
+		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -133,6 +150,7 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 			}
 		}
 
+		// Get comment ID from form
 		commentIDStr := r.FormValue("comment_id")
 		commentID, err := strconv.Atoi(commentIDStr)
 		if err != nil {
@@ -142,6 +160,7 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 			}
 		}
 
+		// Check if the comment exists
 		var postID int
 		err = db.QueryRowContext(r.Context(),
 			`SELECT post_id FROM comments WHERE id = ?`,
@@ -154,6 +173,7 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 			}
 		}
 
+		// Delete the comment from the database
 		_, err = db.ExecContext(r.Context(),
 			`DELETE FROM comments WHERE id = ?`,
 			commentID,
@@ -166,6 +186,7 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 			)
 		}
 
+		// Redirect to the post
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 		return "", nil, nil
 	}

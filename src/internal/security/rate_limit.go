@@ -11,6 +11,8 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// RateLimiter is a rate limiter for IP addresses to prevent brute force attacks
+//--------------------------------------------------------------------------------------|
 
 type RateLimiter struct {
 	attempts map[string]int
@@ -20,6 +22,8 @@ type RateLimiter struct {
 	mutex    sync.Mutex
 }
 
+//--------------------------------------------------------------------------------------|
+// NewRateLimiter creates a new rate limiter with the given limit and window
 //--------------------------------------------------------------------------------------|
 
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
@@ -31,6 +35,8 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// Allow checks if the IP address is allowed to make a request based on the rate limit
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Allow(ip string) bool {
@@ -55,6 +61,8 @@ func (rl *RateLimiter) Allow(ip string) bool {
 }
 
 //--------------------------------------------------------------------------------------|
+// Cleanup removes expired IP addresses from the rate limiter
+//--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(interval)
@@ -78,6 +86,8 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// RateLimitMiddleware is a middleware that limits the number of requests per IP address
 //--------------------------------------------------------------------------------------|
 
 func RateLimitMiddleware(limiter *RateLimiter) func(middleware.PageHandler) middleware.PageHandler {

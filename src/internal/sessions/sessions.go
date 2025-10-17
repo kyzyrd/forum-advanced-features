@@ -15,9 +15,17 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Constants
+//--------------------------------------------------------------------------------------|
 
 const defaultSessionTTL = 24 * time.Hour
 
+//--------------------------------------------------------------------------------------|
+// Interfaces
+//--------------------------------------------------------------------------------------|
+
+//--------------------------------------------------------------------------------------|
+// SessionStorage interface for session storage operations in the database and cache
 //--------------------------------------------------------------------------------------|
 
 type SessionStorage interface {
@@ -31,6 +39,8 @@ type SessionStorage interface {
 }
 
 //--------------------------------------------------------------------------------------|
+// SessionService interface for session service operations in the database and cache
+//--------------------------------------------------------------------------------------|
 
 type SessionService interface {
 	CreateSession(
@@ -43,11 +53,15 @@ type SessionService interface {
 }
 
 //--------------------------------------------------------------------------------------|
+// DBSessionStorage struct for session storage operations in the database
+//--------------------------------------------------------------------------------------|
 
 type DBSessionStorage struct {
 	db *sql.DB
 }
 
+//--------------------------------------------------------------------------------------|
+// SessionManager struct for session service operations in the database and cache
 //--------------------------------------------------------------------------------------|
 
 type SessionManager struct {
@@ -56,6 +70,8 @@ type SessionManager struct {
 	ttl     time.Duration
 }
 
+//--------------------------------------------------------------------------------------|
+// lruCache struct for session cache operations in the database
 //--------------------------------------------------------------------------------------|
 
 type lruCache struct {
@@ -66,13 +82,22 @@ type lruCache struct {
 }
 
 //--------------------------------------------------------------------------------------|
+// Functions
+//--------------------------------------------------------------------------------------|
+
+//--------------------------------------------------------------------------------------|
+// NewDBSessionStorage returns a new DBSessionStorage instance
+// with the provided database connection
+//--------------------------------------------------------------------------------------|
 
 func NewDBSessionStorage(db *sql.DB) *DBSessionStorage {
 	return &DBSessionStorage{db: db}
 }
 
-//--------------------------------------------------------------------------------------|
-
+// --------------------------------------------------------------------------------------|
+// NewSessionID returns a new session ID as a base64 encoded string
+// of 32 bytes of random data
+// --------------------------------------------------------------------------------------|
 func NewSessionID() (string, error) {
 	b := make([]byte, 32)
 	_, err := rand.Read(b)
@@ -87,6 +112,8 @@ func NewSessionID() (string, error) {
 }
 
 //--------------------------------------------------------------------------------------|
+// CleanupExpiredSessions deletes expired sessions from the database every interval
+//--------------------------------------------------------------------------------------|
 
 func CleanupExpiredSessions(db *sql.DB, interval time.Duration) {
 	ticker := time.NewTicker(interval)
@@ -98,6 +125,8 @@ func CleanupExpiredSessions(db *sql.DB, interval time.Duration) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// CreateSession creates a new session in the database and returns it as a Session object
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) CreateSession(
@@ -111,6 +140,7 @@ func (s *DBSessionStorage) CreateSession(
 	}
 	expiresAt := time.Now().Add(defaultSessionTTL)
 
+	// Insert the session into the database with the provided parameters
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
@@ -123,6 +153,7 @@ func (s *DBSessionStorage) CreateSession(
 		)
 	}
 
+	// Return the created session as a Session object
 	return &models.Session{
 		ID:        id,
 		UserID:    userID,
@@ -133,6 +164,8 @@ func (s *DBSessionStorage) CreateSession(
 	}, nil
 }
 
+//--------------------------------------------------------------------------------------|
+// GetSession returns the session with the provided ID from the database if it exists
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
@@ -159,6 +192,8 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 }
 
 //--------------------------------------------------------------------------------------|
+// DeleteSession deletes the session with the provided ID from the database if it exists
+//--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx,
@@ -176,6 +211,8 @@ func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 }
 
 //--------------------------------------------------------------------------------------|
+// NewLRUCache returns a new lruCache instance with the provided maximum size for the cache
+//--------------------------------------------------------------------------------------|
 
 func NewLRUCache(maxSize int) *lruCache {
 	return &lruCache{
@@ -185,6 +222,9 @@ func NewLRUCache(maxSize int) *lruCache {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// Store stores the session with the provided key in the cache
+// if it doesn't exceed the maximum size
 //--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Store(key string, value models.Session) {
@@ -200,6 +240,9 @@ func (c *lruCache) Store(key string, value models.Session) {
 }
 
 //--------------------------------------------------------------------------------------|
+// Load returns the session with the provided key from the cache
+// if it exists and is not expired
+//--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Load(key string) (models.Session, bool) {
 	c.mutex.Lock()
@@ -208,6 +251,8 @@ func (c *lruCache) Load(key string) (models.Session, bool) {
 	return s, ok
 }
 
+//--------------------------------------------------------------------------------------|
+// Delete deletes the session with the provided key from the cache if it exists
 //--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Delete(key string) {
@@ -223,6 +268,9 @@ func (c *lruCache) Delete(key string) {
 }
 
 //--------------------------------------------------------------------------------------|
+// NewSessionManager returns a new SessionManager
+// instance with the provided storage and ttl
+//--------------------------------------------------------------------------------------|
 
 func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManager {
 	return &SessionManager{
@@ -232,6 +280,9 @@ func NewSessionManager(storage SessionStorage, ttl time.Duration) *SessionManage
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// CreateSession creates a new session in the database
+// and cache and returns it as a Session object
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) CreateSession(
@@ -248,20 +299,25 @@ func (sm *SessionManager) CreateSession(
 }
 
 //--------------------------------------------------------------------------------------|
+// GetSession returns the session with the provided ID from the database if it exists
+//--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) GetSession(
 	ctx context.Context,
 	id string,
 ) (*models.Session, error) {
+	// check cache
 	if s, ok := sm.cache.Load(id); ok && s.ExpiresAt.After(time.Now()) {
 		return &s, nil
 	}
 
+	// check database
 	s, err := sm.storage.GetSession(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
+	// store in cache
 	if s.ExpiresAt.After(time.Now()) {
 		sm.cache.Store(id, *s)
 	}
@@ -270,12 +326,16 @@ func (sm *SessionManager) GetSession(
 }
 
 //--------------------------------------------------------------------------------------|
+// DeleteSession deletes the session with the provided ID from the database if it exists
+//--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 	sm.cache.Delete(id)
 	return sm.storage.DeleteSession(ctx, id)
 }
 
+//--------------------------------------------------------------------------------------|
+// Cleanup deletes expired sessions from the database and cache every interval seconds
 //--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) Cleanup(

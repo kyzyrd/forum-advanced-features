@@ -18,10 +18,14 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Context keys
+//--------------------------------------------------------------------------------------|
 
 type ctxKeyUserID struct{}
 type ctxKeyIsAdmin struct{}
 
+//--------------------------------------------------------------------------------------|
+// RegisterHandler handles user registration
 //--------------------------------------------------------------------------------------|
 
 func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.PageHandler {
@@ -67,8 +71,14 @@ func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.Pa
 }
 
 //--------------------------------------------------------------------------------------|
+// LoginHandler handles user login
+//--------------------------------------------------------------------------------------|
 
-func LoginHandler(repo users.Repository, ts *web.TemplateStore, rl *security.RateLimiter) middleware.PageHandler {
+func LoginHandler(
+	repo users.Repository,
+	ts *web.TemplateStore,
+	rl *security.RateLimiter,
+) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
@@ -102,6 +112,8 @@ func LoginHandler(repo users.Repository, ts *web.TemplateStore, rl *security.Rat
 }
 
 //--------------------------------------------------------------------------------------|
+// LogoutHandler handles user logout
+//--------------------------------------------------------------------------------------|
 
 func LogoutHandler(sessions sessions.SessionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -114,10 +126,13 @@ func LogoutHandler(sessions sessions.SessionService) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
+// RequireAuthMiddleware checks if the user is authenticated
+//--------------------------------------------------------------------------------------|
 
 func RequireAuthMiddleware(
 	db *sql.DB,
-	sessions sessions.SessionService) func(middleware.PageHandler) middleware.PageHandler {
+	sessions sessions.SessionService,
+) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 			cookie, err := r.Cookie("session_id")
@@ -140,6 +155,8 @@ func RequireAuthMiddleware(
 }
 
 //--------------------------------------------------------------------------------------|
+// AdminMiddleware checks if the user is an admin
+//--------------------------------------------------------------------------------------|
 
 func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
@@ -153,7 +170,8 @@ func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHan
 			if err := db.QueryRowContext(
 				r.Context(),
 				`SELECT role FROM users WHERE id = ?`,
-				userID).Scan(&role); err != nil {
+				userID,
+			).Scan(&role); err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					return "", nil, errormsg.ErrForbidden
 				}
@@ -174,6 +192,8 @@ func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHan
 }
 
 //--------------------------------------------------------------------------------------|
+// clearSessionCookie clears the session cookie
+//--------------------------------------------------------------------------------------|
 
 func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
@@ -188,6 +208,8 @@ func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+//--------------------------------------------------------------------------------------|
+// PageHandlerToHTTP converts a PageHandler to an HTTP handler
 //--------------------------------------------------------------------------------------|
 
 func PageHandlerToHTTP(h middleware.PageHandler, ts *web.TemplateStore) http.Handler {
@@ -223,6 +245,8 @@ func PageHandlerToHTTP(h middleware.PageHandler, ts *web.TemplateStore) http.Han
 	})
 }
 
+//--------------------------------------------------------------------------------------|
+// HTTPToPageHandler converts an HTTP handler to a PageHandler
 //--------------------------------------------------------------------------------------|
 
 func HTTPToPageHandler(h http.HandlerFunc) middleware.PageHandler {

@@ -14,15 +14,24 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Context keys
+//--------------------------------------------------------------------------------------|
 
 type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
+// ToggleLikeHandler handles POST requests to /likes to add or remove a like.
+//--------------------------------------------------------------------------------------|
 
-func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.SessionService) middleware.PageHandler {
+func ToggleLikeHandler(
+	db *sql.DB,
+	ts *web.TemplateStore,
+	sessions sessions.SessionService,
+) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /likes handler triggered")
 
+		// Only allow POST requests
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -30,12 +39,14 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			}
 		}
 
+		// Get user ID from context
 		userID, ok := r.Context().Value(ctxKeyUserID{}).(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil
 		}
 
+		// Get target ID, target type, and value from form data and validate
 		targetID := r.FormValue("target_id")
 		targetType := r.FormValue("target_type")
 		value := r.FormValue("value")
@@ -47,6 +58,7 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			}
 		}
 
+		// Convert target ID and value to integers
 		targetIDInt, err := strconv.Atoi(targetID)
 		if err != nil {
 			return "", nil, errormsg.HTTPError{
@@ -55,6 +67,7 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			}
 		}
 
+		// Validate target type
 		if targetType != "post" && targetType != "comment" {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusBadRequest,
@@ -62,6 +75,7 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			}
 		}
 
+		// Validate value
 		valueInt, err := strconv.Atoi(value)
 		if err != nil || (valueInt != 1 && valueInt != -1) {
 			return "", nil, errormsg.HTTPError{
@@ -70,6 +84,7 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			}
 		}
 
+		// Save like/dislike to database
 		_, err = db.ExecContext(r.Context(),
 			`INSERT INTO likes (user_id, target_id, target_type, value)
 			 VALUES (?, ?, ?, ?)
@@ -84,6 +99,7 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			)
 		}
 
+		// Redirect to post or comment page depending on target type
 		var redirectURL string
 		if targetType == "comment" {
 			var postID int

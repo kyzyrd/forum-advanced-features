@@ -17,9 +17,13 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
+// Context keys
+//--------------------------------------------------------------------------------------|
 
 type ctxKeyUserID struct{}
 
+//--------------------------------------------------------------------------------------|
+// View models
 //--------------------------------------------------------------------------------------|
 
 type PostView struct {
@@ -46,6 +50,8 @@ type CommentWithDetails struct {
 }
 
 //--------------------------------------------------------------------------------------|
+// Repository
+//--------------------------------------------------------------------------------------|
 
 type DBRepo struct {
 	db *sql.DB
@@ -58,6 +64,8 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 var _ Repository = (*DBRepo)(nil)
 
 //--------------------------------------------------------------------------------------|
+// Repository interface
+//--------------------------------------------------------------------------------------|
 
 type Repository interface {
 	GetPosts(
@@ -68,7 +76,10 @@ type Repository interface {
 		limit,
 		offset int,
 	) ([]models.PostWithDetails, error)
-	GetPostByID(ctx context.Context, id int) (*models.Post, error)
+	GetPostByID(
+		ctx context.Context,
+		id int,
+	) (*models.Post, error)
 	CreatePost(
 		ctx context.Context,
 		userID int,
@@ -76,10 +87,19 @@ type Repository interface {
 		content string,
 		categoryIDs []int,
 	) (*models.Post, error)
-	DeletePost(ctx context.Context, id int) error
+	DeletePost(
+		ctx context.Context,
+		id int,
+	) error
 	GetCategories(ctx context.Context) ([]models.Category, error)
 }
 
+//--------------------------------------------------------------------------------------|
+// Handlers
+//--------------------------------------------------------------------------------------|
+
+//--------------------------------------------------------------------------------------|
+// GetPostsHandler returns the list of posts for the posts page
 //--------------------------------------------------------------------------------------|
 
 func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
@@ -114,11 +134,14 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 }
 
 //--------------------------------------------------------------------------------------|
+// CreatePostHandler creates a new post and redirects to the post page
+//--------------------------------------------------------------------------------------|
 
 func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /posts/create handler triggered")
 
+		// Check if the user is logged in
 		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
 		if userID == 0 {
 			return "", nil, errormsg.HTTPError{
@@ -127,7 +150,9 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 			}
 		}
 
+		// Check if the request method is POST
 		switch r.Method {
+		// If the request method is GET, render the create post page
 		case http.MethodGet:
 			repo := NewDBRepo(db)
 			cats, err := repo.GetCategories(r.Context())
@@ -144,6 +169,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 				"Categories": cats,
 			}, nil
 
+		// If the request method is POST, create a new post
 		case http.MethodPost:
 			if err := r.ParseForm(); err != nil {
 				return "", nil, errormsg.HTTPError{
@@ -152,19 +178,20 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 				}
 			}
 
+			// Sanitize the title and body fields to prevent SQL injection attacks
 			title := ts.Sanitize(r.FormValue("title"))
 			body := ts.Sanitize(r.FormValue("body"))
 			if title == "" || body == "" {
 				return "create_post.html", map[string]any{"Error": "Title and body required"}, nil
 			}
 
+			// Check if the title or body is too long
 			if len([]rune(title)) > 200 {
 				return "", nil, errormsg.HTTPError{
 					Code:    http.StatusBadRequest,
 					Message: "Title too long (max 200 chars)",
 				}
 			}
-
 			if len([]rune(body)) > 3000 {
 				return "", nil, errormsg.HTTPError{
 					Code:    http.StatusBadRequest,
@@ -172,6 +199,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 				}
 			}
 
+			// Parse the category IDs from the form data
 			var categoryIDs []int
 			for _, idStr := range r.Form["category_ids"] {
 				if id, err := strconv.Atoi(idStr); err == nil {
@@ -179,6 +207,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 				}
 			}
 
+			// Create the post in the database using the repository interface
 			repo := NewDBRepo(db)
 			if _, err := repo.CreatePost(
 				r.Context(),
@@ -191,9 +220,11 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 				return "create_post.html", map[string]any{"Error": "Failed to create post"}, nil
 			}
 
+			// Redirect the user to the post page
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)
 			return "", nil, nil
 
+		// If the request method is not GET or POST, return an error
 		default:
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -203,6 +234,8 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+// DeletePostHandler deletes a post and redirects to the posts page
 //--------------------------------------------------------------------------------------|
 
 func DeletePostHandler(db *sql.DB) middleware.PageHandler {
@@ -243,9 +276,13 @@ func DeletePostHandler(db *sql.DB) middleware.PageHandler {
 }
 
 //--------------------------------------------------------------------------------------|
+// GetPostByIDHandler returns the details of a specific post from the database and
+// renders the post.html template with the post details.
+//--------------------------------------------------------------------------------------|
 
 func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		// Check if the request method is GET
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
@@ -253,6 +290,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			}
 		}
 
+		// Extract the post ID from the URL path
 		idStr := strings.TrimPrefix(r.URL.Path, "/posts/")
 		id, err := strconv.Atoi(idStr)
 		if err != nil {
@@ -262,6 +300,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			}
 		}
 
+		// Retrieve the post details from the database and render the post.html template
 		var post models.PostWithDetails
 		err = db.QueryRowContext(r.Context(),
 			`SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
@@ -271,7 +310,9 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			JOIN users u ON p.user_id = u.id
 			LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
 			WHERE p.id = ?
-			GROUP BY p.id`, id).Scan(
+			GROUP BY p.id`,
+			id,
+		).Scan(
 			&post.ID, &post.UserID, &post.Title, &post.Body, &post.CreatedAt,
 			&post.Username, &post.Likes, &post.Dislikes)
 		if err == sql.ErrNoRows {
@@ -288,11 +329,14 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			)
 		}
 
+		// Retrieve the categories associated with the post
 		rows, err := db.QueryContext(r.Context(),
 			`SELECT c.id, c.name
 			FROM categories c
 			JOIN post_categories pc ON c.id = pc.category_id
-			WHERE pc.post_id = ?`, id)
+			WHERE pc.post_id = ?`,
+			id,
+		)
 		if err != nil {
 			return "", nil, errormsg.WrapError(
 				err,
@@ -302,6 +346,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 		}
 		defer rows.Close()
 
+		// Loop through the rows and add the categories to the post
 		for rows.Next() {
 			var cat models.Category
 			if err := rows.Scan(&cat.ID, &cat.Name); err != nil {
@@ -314,6 +359,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			post.Categories = append(post.Categories, cat)
 		}
 
+		// Retrieve the comments associated with the post
 		rows, err = db.QueryContext(r.Context(),
 			`SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at, u.username,
 				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
@@ -323,7 +369,9 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
 			WHERE c.post_id = ?
 			GROUP BY c.id
-			ORDER BY c.created_at`, id)
+			ORDER BY c.created_at`,
+			id,
+		)
 		if err != nil {
 			return "", nil, errormsg.WrapError(
 				err,
@@ -333,6 +381,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 		}
 		defer rows.Close()
 
+		// Loop through the rows and add the comments to the post
 		var flatComments []CommentView
 		for rows.Next() {
 			var c CommentView
@@ -354,6 +403,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			flatComments = append(flatComments, c)
 		}
 
+		// Check for errors
 		if err := rows.Err(); err != nil {
 			return "", nil, errormsg.WrapError(
 				err,
@@ -362,8 +412,10 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			)
 		}
 
+		// Build the comment tree and pass it to the template
 		comments := buildCommentTree(flatComments)
 
+		// Determine if the user is an admin and pass it to the template
 		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
 		var isAdmin bool
 		if userID != 0 {
@@ -377,6 +429,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			}
 		}
 
+		// Pass the post and comments to the template
 		return "post.html", map[string]any{
 			"Post":     post,
 			"Comments": comments,
@@ -387,17 +440,22 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 }
 
 //--------------------------------------------------------------------------------------|
+// Build the comment tree from the flat list of comments
+//--------------------------------------------------------------------------------------|
 
 func buildCommentTree(flat []CommentView) []*CommentView {
+	// Set a maximum depth for the comment tree
 	const maxDepth = 10
 	byID := make(map[int]*CommentView)
 	var roots []*CommentView
 
+	// Build a map of comments by ID for quick lookup
 	for i := range flat {
 		c := &flat[i]
 		byID[c.ID] = c
 	}
 
+	// Build the comment tree by adding comments to their parents
 	for _, c := range byID {
 		if c.ParentID != nil {
 			if parent, ok := byID[*c.ParentID]; ok && parentDepth(parent) < maxDepth {
@@ -408,6 +466,7 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 		roots = append(roots, c)
 	}
 
+	// Sort the comments by creation date for each level of the tree
 	for _, c := range byID {
 		sort.SliceStable(c.Children, func(i, j int) bool {
 			return c.Children[i].CreatedAt.Before(c.Children[j].CreatedAt)
@@ -416,6 +475,10 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 
 	return roots
 }
+
+//--------------------------------------------------------------------------------------|
+// Determine the depth of a comment in the comment tree (0 = root)
+//--------------------------------------------------------------------------------------|
 
 func parentDepth(c *CommentView) int {
 	depth := 0
@@ -426,6 +489,8 @@ func parentDepth(c *CommentView) int {
 }
 
 //--------------------------------------------------------------------------------------|
+// Get posts from the database based on the provided filters
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetPosts(
 	ctx context.Context,
@@ -435,10 +500,12 @@ func (r *DBRepo) GetPosts(
 	limit, offset int,
 ) ([]models.PostWithDetails, error) {
 
+	// Build the SQL query based on the provided filters
 	var whereClauses []string
 	var joins []string
 	var args []interface{}
 
+	// Base query for all posts
 	baseQuery := `
 		SELECT p.id, p.user_id, p.title, p.body, p.created_at, u.username,
 			   COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 END), 0) AS likes,
@@ -452,6 +519,7 @@ func (r *DBRepo) GetPosts(
 		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
 	`
 
+	// Build the WHERE clause based on the provided filters and arguments
 	switch {
 	case categoryID != 0:
 		whereClauses = append(whereClauses, "pc.category_id = ?")
@@ -467,6 +535,7 @@ func (r *DBRepo) GetPosts(
 		args = append(args, userID)
 	}
 
+	// Build the final query with the WHERE clause and arguments
 	query := baseQuery + strings.Join(joins, " ") +
 		func() string {
 			if len(whereClauses) > 0 {
@@ -480,6 +549,7 @@ func (r *DBRepo) GetPosts(
 	`
 	args = append(args, limit, offset)
 
+	// Execute the query and return the results
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errormsg.WrapError(
@@ -490,6 +560,7 @@ func (r *DBRepo) GetPosts(
 	}
 	defer rows.Close()
 
+	// Scan the rows into the PostWithDetails struct and append to the posts slice
 	var posts []models.PostWithDetails
 	for rows.Next() {
 		var p models.PostWithDetails
@@ -516,6 +587,8 @@ func (r *DBRepo) GetPosts(
 		}
 		posts = append(posts, p)
 	}
+
+	// Check for any errors during iteration
 	if err := rows.Err(); err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -523,9 +596,13 @@ func (r *DBRepo) GetPosts(
 			"Failed to iterate posts",
 		)
 	}
+
+	// Return the loaded posts
 	return posts, nil
 }
 
+//--------------------------------------------------------------------------------------|
+// Create a new post in the database and return the created post
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) CreatePost(
@@ -534,6 +611,7 @@ func (r *DBRepo) CreatePost(
 	title, content string,
 	categoryIDs []int,
 ) (*models.Post, error) {
+	// Begin a transaction
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, errormsg.WrapError(
@@ -544,6 +622,7 @@ func (r *DBRepo) CreatePost(
 	}
 	defer tx.Rollback()
 
+	// Insert the post into the database
 	createdAt := time.Now()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
@@ -556,6 +635,7 @@ func (r *DBRepo) CreatePost(
 		)
 	}
 
+	// Retrieve the last insert ID
 	postID, err := res.LastInsertId()
 	if err != nil {
 		return nil, errormsg.WrapError(
@@ -565,6 +645,7 @@ func (r *DBRepo) CreatePost(
 		)
 	}
 
+	// Insert the post_categories into the database
 	if len(categoryIDs) > 0 {
 		validCats := map[int]struct{}{}
 		rows, _ := r.db.QueryContext(ctx, "SELECT id FROM categories")
@@ -575,6 +656,7 @@ func (r *DBRepo) CreatePost(
 			validCats[id] = struct{}{}
 		}
 
+		// Filter out invalid category IDs and update the categoryIDs slice
 		filtered := categoryIDs[:0]
 		for _, id := range categoryIDs {
 			if _, ok := validCats[id]; ok {
@@ -584,6 +666,7 @@ func (r *DBRepo) CreatePost(
 		categoryIDs = filtered
 	}
 
+	// Insert the post_categories into the database
 	if len(categoryIDs) > 0 {
 		stmt, err := tx.PrepareContext(ctx,
 			`INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`,
@@ -608,6 +691,7 @@ func (r *DBRepo) CreatePost(
 		}
 	}
 
+	// Commit the transaction
 	if err := tx.Commit(); err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -616,6 +700,7 @@ func (r *DBRepo) CreatePost(
 		)
 	}
 
+	// Return the created post
 	return &models.Post{
 		ID:        int(postID),
 		UserID:    userID,
@@ -625,6 +710,8 @@ func (r *DBRepo) CreatePost(
 	}, nil
 }
 
+//--------------------------------------------------------------------------------------|
+// Get a single post from the database by ID and return it as a PostWithDetails struct
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) {
@@ -648,6 +735,8 @@ func (r *DBRepo) GetPostByID(ctx context.Context, id int) (*models.Post, error) 
 }
 
 //--------------------------------------------------------------------------------------|
+// Delete a post from the database by ID and return an error if it fails
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
@@ -655,12 +744,16 @@ func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
 }
 
 //--------------------------------------------------------------------------------------|
+// Get all categories from the database and return them as a slice of Category structs
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
+	// Query the database for all categories ordered by name
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, name 
 		FROM categories 
-		ORDER BY name ASC`)
+		ORDER BY name ASC`,
+	)
 	if err != nil {
 		return nil, errormsg.WrapError(err,
 			http.StatusInternalServerError,
@@ -669,6 +762,7 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	}
 	defer rows.Close()
 
+	// Iterate over the rows and append each category to the slice
 	var categories []models.Category
 	for rows.Next() {
 		var c models.Category
@@ -681,6 +775,7 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 		categories = append(categories, c)
 	}
 
+	// Check for any errors during iteration
 	if err := rows.Err(); err != nil {
 		return nil, errormsg.WrapError(err,
 			http.StatusInternalServerError,
@@ -688,5 +783,6 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 		)
 	}
 
+	// Return the slice of categories
 	return categories, nil
 }
