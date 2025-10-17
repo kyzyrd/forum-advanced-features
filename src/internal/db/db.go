@@ -2,15 +2,19 @@ package db
 
 import (
 	"database/sql"
-	"log"
 	"os"
 )
 
 //--------------------------------------------------------------------------------------|
 
 func Migrate(db *sql.DB) error {
-	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {
-		log.Printf("Failed to enable foreign key constraints: %v", err)
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec("PRAGMA foreign_keys = ON"); err != nil {
+		tx.Rollback()
 		return err
 	}
 
@@ -20,15 +24,14 @@ func Migrate(db *sql.DB) error {
 	}
 	schema, err := os.ReadFile(schemaPath)
 	if err != nil {
-		log.Printf("Failed to read schema file %s: %v", schemaPath, err)
+		tx.Rollback()
 		return err
 	}
 
-	if _, err := db.Exec(string(schema)); err != nil {
-		log.Printf("Failed to execute schema SQL: %v", err)
+	if _, err := tx.Exec(string(schema)); err != nil {
+		tx.Rollback()
 		return err
 	}
 
-	log.Println("Database schema applied successfully")
-	return nil
+	return tx.Commit()
 }

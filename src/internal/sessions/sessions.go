@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -83,6 +84,18 @@ func NewSessionID() (string, error) {
 		)
 	}
 	return base64.URLEncoding.EncodeToString(b), nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func CleanupExpiredSessions(db *sql.DB, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for range ticker.C {
+		if _, err := db.Exec(`DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP`); err != nil {
+			log.Printf("Failed to cleanup expired sessions: %v", err)
+		}
+	}
 }
 
 //--------------------------------------------------------------------------------------|

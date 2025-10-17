@@ -139,7 +139,7 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 					auth.LoginHandler(
 						users.NewDBRepo(d.DB),
 						d.Template,
-						d.Sessions,
+						d.RateLimiter,
 					),
 				),
 				},

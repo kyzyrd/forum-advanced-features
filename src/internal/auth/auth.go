@@ -6,12 +6,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strings"
 	"time"
 
 	"src/internal/errormsg"
 	"src/internal/middleware"
-	"src/internal/models"
+	"src/internal/security"
 	"src/internal/sessions"
 	"src/internal/users"
 	"src/internal/utils"
@@ -20,7 +19,8 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-type CtxKeyUserID struct{}
+type ctxKeyUserID struct{}
+type ctxKeyIsAdmin struct{}
 
 //--------------------------------------------------------------------------------------|
 
@@ -68,51 +68,36 @@ func RegisterHandler(repo users.Repository, ts *web.TemplateStore) middleware.Pa
 
 //--------------------------------------------------------------------------------------|
 
-func LoginHandler(
-	repo users.Repository,
-	ts *web.TemplateStore,
-	sessions sessions.SessionService) middleware.PageHandler {
+func LoginHandler(repo users.Repository, ts *web.TemplateStore, rl *security.RateLimiter) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /login handler triggered")
-
-		switch r.Method {
-		case http.MethodGet:
-			return "login.html", nil, nil
-		case http.MethodPost:
-			email := strings.TrimSpace(r.FormValue("email"))
-			password := strings.TrimSpace(r.FormValue("password"))
-			if email == "" || password == "" {
-				return "login.html", map[string]any{"Error": errormsg.ErrInvalidLogin.Error()}, nil
-			}
-
-			user, err := repo.Login(r.Context(), email, password)
-			if err != nil || user.Blocked {
-				msg := "Invalid credentials"
-				if user != nil && user.Blocked {
-					msg = "Account is blocked"
-				}
-				return "login.html", map[string]any{"Error": msg}, nil
-			}
-
-			session, err := sessions.CreateSession(
-				r.Context(),
-				user.ID,
-				utils.ClientIP(r),
-				r.UserAgent(),
-			)
-			if err != nil {
-				return "login.html", map[string]any{"Error": "Failed to create session"}, nil
-			}
-
-			setSessionCookie(w, r, session)
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
-			return "", nil, nil
-		default:
+		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusMethodNotAllowed,
 				Message: "Method not allowed",
 			}
 		}
+
+		ip := utils.GetClientIP(r)
+		if !rl.Allow(ip) {
+			return "", nil, errormsg.ErrRateLimitExceeded
+		}
+
+		email := r.FormValue("email")
+		password := r.FormValue("password")
+
+		user, err := repo.Login(r.Context(), email, password)
+		if err != nil {
+			return "login.html", map[string]any{"Error": "Invalid credentials"}, nil
+		}
+		if user.Blocked {
+			return "login.html", map[string]any{"Error": "Account is blocked"}, nil
+		}
+
+		ctx := context.WithValue(r.Context(), ctxKeyUserID{}, user.ID)
+		ctx = context.WithValue(ctx, ctxKeyIsAdmin{}, user.Role == "admin")
+
+		http.Redirect(w, r.WithContext(ctx), "/posts", http.StatusSeeOther)
+		return "", nil, nil
 	}
 }
 
@@ -148,7 +133,7 @@ func RequireAuthMiddleware(
 				return "", nil, nil
 			}
 
-			ctx := context.WithValue(r.Context(), CtxKeyUserID{}, session.UserID)
+			ctx := context.WithValue(r.Context(), ctxKeyUserID{}, session.UserID)
 			return next(w, r.WithContext(ctx))
 		}
 	}
@@ -159,7 +144,7 @@ func RequireAuthMiddleware(
 func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-			userID, ok := r.Context().Value(CtxKeyUserID{}).(int)
+			userID, ok := r.Context().Value(ctxKeyUserID{}).(int)
 			if !ok || userID == 0 {
 				return "", nil, errormsg.ErrUnauthorized
 			}
@@ -189,19 +174,6 @@ func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHan
 }
 
 //--------------------------------------------------------------------------------------|
-
-func setSessionCookie(w http.ResponseWriter, r *http.Request, session *models.Session) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session_id",
-		Value:    session.ID,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   r.TLS != nil,
-		SameSite: http.SameSiteStrictMode,
-		Expires:  session.ExpiresAt,
-		MaxAge:   int(time.Until(session.ExpiresAt).Seconds()),
-	})
-}
 
 func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{

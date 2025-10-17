@@ -10,12 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
 	"src/internal/web"
 )
+
+//--------------------------------------------------------------------------------------|
+
+type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
 
@@ -42,17 +45,15 @@ type CommentWithDetails struct {
 	Dislikes int    `json:"dislikes"`
 }
 
+//--------------------------------------------------------------------------------------|
+
 type DBRepo struct {
 	db *sql.DB
 }
 
-//--------------------------------------------------------------------------------------|
-
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
-
-//--------------------------------------------------------------------------------------|
 
 var _ Repository = (*DBRepo)(nil)
 
@@ -85,7 +86,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /posts handler triggered")
 
-		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
+		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
 		filter := r.URL.Query().Get("filter")
 		categoryIDStr := r.URL.Query().Get("category")
 		limit, offset := web.GetLimitOffset(r)
@@ -118,7 +119,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /posts/create handler triggered")
 
-		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
+		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
 		if userID == 0 {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusUnauthorized,
@@ -363,13 +364,17 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 
 		comments := buildCommentTree(flatComments)
 
-		userID, _ := r.Context().Value(auth.CtxKeyUserID{}).(int)
+		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
 		var isAdmin bool
 		if userID != 0 {
-			db.QueryRowContext(r.Context(),
+			err := db.QueryRowContext(r.Context(),
 				`SELECT role = 'admin' FROM users WHERE id = ?`,
 				userID,
 			).Scan(&isAdmin)
+			if err != nil {
+				log.Printf("failed to determine admin: %v", err)
+				isAdmin = false
+			}
 		}
 
 		return "post.html", map[string]any{
@@ -384,6 +389,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 //--------------------------------------------------------------------------------------|
 
 func buildCommentTree(flat []CommentView) []*CommentView {
+	const maxDepth = 10
 	byID := make(map[int]*CommentView)
 	var roots []*CommentView
 
@@ -394,7 +400,7 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 
 	for _, c := range byID {
 		if c.ParentID != nil {
-			if parent, ok := byID[*c.ParentID]; ok {
+			if parent, ok := byID[*c.ParentID]; ok && parentDepth(parent) < maxDepth {
 				parent.Children = append(parent.Children, c)
 				continue
 			}
@@ -409,6 +415,14 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 	}
 
 	return roots
+}
+
+func parentDepth(c *CommentView) int {
+	depth := 0
+	for c.ParentID != nil && depth < 100 {
+		depth++
+	}
+	return depth
 }
 
 //--------------------------------------------------------------------------------------|
@@ -448,9 +462,8 @@ func (r *DBRepo) GetPosts(
 		args = append(args, userID)
 
 	case filter == "liked" && userID != 0:
-		joins = append(joins, `
-			JOIN likes luser ON luser.target_id = p.id AND luser.target_type = 'post' AND luser.user_id = ? AND luser.value = 1
-		`)
+		joins = append(joins,
+			`JOIN likes lu ON lu.target_id = p.id AND lu.target_type = 'post' AND lu.user_id = ? AND lu.value = 1`)
 		args = append(args, userID)
 	}
 
@@ -531,9 +544,10 @@ func (r *DBRepo) CreatePost(
 	}
 	defer tx.Rollback()
 
+	createdAt := time.Now()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, datetime('now'))`,
-		userID, title, content)
+		`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
+		userID, title, content, createdAt)
 	if err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -549,6 +563,25 @@ func (r *DBRepo) CreatePost(
 			http.StatusInternalServerError,
 			"Failed to retrieve last insert ID",
 		)
+	}
+
+	if len(categoryIDs) > 0 {
+		validCats := map[int]struct{}{}
+		rows, _ := r.db.QueryContext(ctx, "SELECT id FROM categories")
+		defer rows.Close()
+		for rows.Next() {
+			var id int
+			rows.Scan(&id)
+			validCats[id] = struct{}{}
+		}
+
+		filtered := categoryIDs[:0]
+		for _, id := range categoryIDs {
+			if _, ok := validCats[id]; ok {
+				filtered = append(filtered, id)
+			}
+		}
+		categoryIDs = filtered
 	}
 
 	if len(categoryIDs) > 0 {

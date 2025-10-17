@@ -8,11 +8,14 @@ import (
 	"strconv"
 	"time"
 
-	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/web"
 )
+
+//--------------------------------------------------------------------------------------|
+
+type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
 
@@ -27,7 +30,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
-		userID, ok := r.Context().Value(auth.CtxKeyUserID{}).(int)
+		userID, ok := r.Context().Value(ctxKeyUserID{}).(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil

@@ -7,12 +7,15 @@ import (
 	"net/http"
 	"strconv"
 
-	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/sessions"
 	"src/internal/web"
 )
+
+//--------------------------------------------------------------------------------------|
+
+type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
 
@@ -27,7 +30,7 @@ func ToggleLikeHandler(db *sql.DB, ts *web.TemplateStore, sessions sessions.Sess
 			}
 		}
 
-		userID, ok := r.Context().Value(auth.CtxKeyUserID{}).(int)
+		userID, ok := r.Context().Value(ctxKeyUserID{}).(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil
