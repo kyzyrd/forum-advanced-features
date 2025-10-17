@@ -1,7 +1,7 @@
 {{ define "content" }}
 <h2>Create Post</h2>
 {{if .Error}}
-    <p class="error">{{ .Error }}</p>
+    <p class="error">{{ .Error | html }}</p>
 {{end}}
 <form method="POST" action="/posts/create" class="post-form">
     <label for="title">Title:</label>

@@ -8,6 +8,7 @@ import (
 
 	"src/internal/errormsg"
 	"src/internal/middleware"
+	"src/internal/utils"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -93,7 +94,8 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 func RateLimitMiddleware(limiter *RateLimiter) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-			if !limiter.Allow(r.RemoteAddr) {
+			ip := utils.GetClientIP(r)
+			if !limiter.Allow(ip) {
 				return "", nil, errormsg.HTTPError{
 					Code:    http.StatusTooManyRequests,
 					Message: "Too Many Requests",

@@ -6,18 +6,19 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
+	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/sessions"
+	"src/internal/utils"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 // Context keys
 //--------------------------------------------------------------------------------------|
-
-type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
 // ToggleLikeHandler handles POST requests to /likes to add or remove a like.
@@ -40,11 +41,24 @@ func ToggleLikeHandler(
 		}
 
 		// Get user ID from context
-		userID, ok := r.Context().Value(ctxKeyUserID{}).(int)
+		userID, ok := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil
 		}
+
+		sessionID, err := r.Cookie("session_id")
+		if err != nil || sessionID == nil {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return "", nil, nil
+		}
+		session, err := sessions.GetSession(r.Context(), sessionID.Value)
+		if err != nil || session == nil || session.ExpiresAt.Before(time.Now()) {
+			auth.ClearSessionCookie(w, r)
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return "", nil, nil
+		}
+		userID = session.UserID
 
 		// Get target ID, target type, and value from form data and validate
 		targetID := r.FormValue("target_id")
@@ -64,6 +78,22 @@ func ToggleLikeHandler(
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusBadRequest,
 				Message: "Invalid target_id: must be an integer",
+			}
+		}
+
+		if targetType == "post" {
+			var postUserID int
+			err = db.QueryRowContext(r.Context(),
+				`SELECT user_id FROM posts WHERE id = ?`, targetIDInt).Scan(&postUserID)
+			if err != nil || postUserID == userID {
+				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Cannot like own post"}
+			}
+		} else {
+			var commentUserID int
+			err = db.QueryRowContext(r.Context(),
+				`SELECT user_id FROM comments WHERE id = ?`, targetIDInt).Scan(&commentUserID)
+			if err != nil || commentUserID == userID {
+				return "", nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Cannot like own comment"}
 			}
 		}
 

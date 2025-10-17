@@ -67,13 +67,13 @@ END;
 -- Threaded comment system supporting nesting via parent_id.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS comments (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id         INTEGER NOT NULL,
-    post_id         INTEGER NOT NULL,
-    parent_id       INTEGER DEFAULT NULL,
-    content         TEXT NOT NULL,
-    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      DATETIME,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    post_id INTEGER NOT NULL,
+    parent_id INTEGER DEFAULT NULL,
+    content TEXT NOT NULL CHECK(length(content) <= 1250),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
     FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE
@@ -129,26 +129,3 @@ CREATE TABLE IF NOT EXISTS likes (
 
 CREATE INDEX IF NOT EXISTS idx_likes_target ON likes(target_id, target_type);
 
--- ------------------------------------------------------------
--- Optional trigger to auto-update timestamps for posts
--- ------------------------------------------------------------
-
-CREATE TRIGGER IF NOT EXISTS trg_posts_updated_at
-AFTER UPDATE ON posts
-FOR EACH ROW
-WHEN OLD.title != NEW.title OR OLD.body != NEW.body
-BEGIN
-    UPDATE posts SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
-END;
-
--- ------------------------------------------------------------
--- Optional trigger to auto-update timestamps for comments
--- ------------------------------------------------------------
-
-CREATE TRIGGER IF NOT EXISTS trg_comments_updated_at
-AFTER UPDATE ON comments
-FOR EACH ROW
-WHEN OLD.content != NEW.content
-BEGIN
-    UPDATE comments SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
-END;

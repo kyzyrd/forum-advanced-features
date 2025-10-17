@@ -43,8 +43,11 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 				errormsg.AsHTTPError(
 					err,
 					http.StatusInternalServerError,
-				),
-			)
+				), r)
+			return
+		}
+		if redirect, ok := data.(map[string]string)["Redirect"]; ok {
+			http.Redirect(w, r, redirect, http.StatusSeeOther)
 			return
 		}
 
@@ -60,7 +63,7 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 				"template render error",
 			)
 			log.Printf("[middleware] template render failed (%s → %q): %v", r.URL.Path, tmplName, err)
-			errormsg.RespondError(w, httpErr)
+			errormsg.RespondError(w, httpErr, r)
 			return
 		}
 	}
@@ -68,22 +71,22 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 
 //--------------------------------------------------------------------------------------|
 // FormMiddleware decodes form data if the request method is POST and the content type is
-// "forum/x-www-form-urlencoded" or "forum/json" and returns the decoded form data as
-// a map of key-value pairs if the content type is "forum/x-www-form-urlencoded"
+// "application/x-www-form-urlencoded" or "application/json" and returns the decoded form data as
+// a map of key-value pairs if the content type is "application/x-www-form-urlencoded"
 //--------------------------------------------------------------------------------------|
 
 func FormMiddleware(next PageHandler) PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		if r.Method == http.MethodPost {
 			ct := r.Header.Get("Content-Type")
-			if strings.HasPrefix(ct, "forum/x-www-form-urlencoded") {
+			if strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
 				if err := r.ParseForm(); err != nil {
 					return "", nil, errormsg.HTTPError{
 						Code:    http.StatusBadRequest,
 						Message: "Invalid form data",
 					}
 				}
-			} else if strings.HasPrefix(ct, "forum/json") {
+			} else if strings.HasPrefix(ct, "application/json") {
 				// JSON body can be decoded in handler
 			} else {
 				return "", nil, errormsg.HTTPError{

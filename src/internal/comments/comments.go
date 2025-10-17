@@ -10,14 +10,13 @@ import (
 
 	"src/internal/errormsg"
 	"src/internal/middleware"
+	"src/internal/utils"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 // Context keys
 //--------------------------------------------------------------------------------------|
-
-type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
 // CreateCommentHandler creates a new comment and redirects to the post
@@ -36,7 +35,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		}
 
 		// Get user ID from context
-		userID, ok := r.Context().Value(ctxKeyUserID{}).(int)
+		userID, ok := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		if !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil

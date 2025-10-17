@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"database/sql"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,13 +11,13 @@ import (
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
+	"src/internal/utils"
 	"src/internal/web"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 // --------------------------------------------------------------------------------------|
-type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
 
@@ -58,22 +59,27 @@ type DBRepo struct {
 //--------------------------------------------------------------------------------------|
 
 func NewDBRepo(db *sql.DB) *DBRepo {
-	registerStmt, _ := db.PrepareContext(context.Background(),
+	registerStmt, err := db.PrepareContext(context.Background(),
 		`INSERT INTO users (username, email, password_hash, created_at, role, blocked) VALUES (?, ?, ?, ?, ?, ?)`)
-	loginStmt, _ := db.PrepareContext(context.Background(),
-		`SELECT id, username, email, password_hash, created_at, role, blocked FROM users WHERE email = ?`)
-	checkEmailStmt, _ := db.PrepareContext(context.Background(),
-		`SELECT EXISTS(SELECT 1 FROM users WHERE email = ?)`)
-	checkUsernameStmt, _ := db.PrepareContext(context.Background(),
-		`SELECT EXISTS(SELECT 1 FROM users WHERE username = ?)`)
-
-	return &DBRepo{
-		db:                db,
-		registerStmt:      registerStmt,
-		loginStmt:         loginStmt,
-		checkEmailStmt:    checkEmailStmt,
-		checkUsernameStmt: checkUsernameStmt,
+	if err != nil {
+		log.Fatalf("Failed to prepare register statement: %v", err)
 	}
+	loginStmt, err := db.PrepareContext(context.Background(),
+		`SELECT id, username, email, password_hash, created_at, role, blocked FROM users WHERE email = ?`)
+	if err != nil {
+		log.Fatalf("Failed to prepare login statement: %v", err)
+	}
+	checkEmailStmt, err := db.PrepareContext(context.Background(),
+		`SELECT EXISTS(SELECT 1 FROM users WHERE email = ?)`)
+	if err != nil {
+		log.Fatalf("Failed to prepare checkEmail statement: %v", err)
+	}
+	checkUsernameStmt, err := db.PrepareContext(context.Background(),
+		`SELECT EXISTS(SELECT 1 FROM users WHERE username = ?)`)
+	if err != nil {
+		log.Fatalf("Failed to prepare checkUsername statement: %v", err)
+	}
+	return &DBRepo{db, registerStmt, loginStmt, checkEmailStmt, checkUsernameStmt}
 }
 
 // --------------------------------------------------------------------------------------|
@@ -265,10 +271,10 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		}
 
 		// Query the database for all users
-		rows, err := db.QueryContext(
-			r.Context(),
-			`SELECT id, username, email, blocked FROM users`,
-		)
+		limit, offset := web.GetLimitOffset(r)
+		rows, err := db.QueryContext(r.Context(),
+			`SELECT id, username, email, blocked FROM users ORDER BY id LIMIT ? OFFSET ?`,
+			limit, offset)
 		if err != nil {
 			return "", nil, errormsg.WrapError(
 				err,
@@ -302,7 +308,7 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		}
 
 		// Get the user ID from the context
-		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
+		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 
 		// Check if the user is an admin
 		var isAdmin bool

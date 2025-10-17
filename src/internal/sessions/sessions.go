@@ -223,11 +223,16 @@ func NewLRUCache(maxSize int) *lruCache {
 }
 
 //--------------------------------------------------------------------------------------|
-// Store stores the session with the provided key in the cache
-// if it doesn't exceed the maximum size
+// Store stores the session with the provided key in the cache if it is not expired
 //--------------------------------------------------------------------------------------|
 
 func (c *lruCache) Store(key string, value models.Session) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if value.ExpiresAt.Before(time.Now()) {
+		return
+	}
+
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 

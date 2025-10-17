@@ -88,16 +88,17 @@ func (e HTTPError) Error() string {
 //--------------------------------------------------------------------------------------|
 
 // RespondError sends an HTTP error response
-func RespondError(w http.ResponseWriter, err HTTPError) {
-	log.Printf("[error] %d %s", err.Code, err.Message)
+func RespondError(w http.ResponseWriter, err HTTPError, r *http.Request) {
+	log.Printf("[error] %s %s: %d %s", r.Method, r.URL.Path, err.Code, err.Message)
 	http.Error(w, err.Message, err.Code)
 }
 
 // WrapError wraps an error in an HTTPError
 func WrapError(err error, code int, message string) HTTPError {
+	sanitized := strings.ReplaceAll(err.Error(), "\n", " ")
 	return HTTPError{
 		Code:    code,
-		Message: message + ": " + err.Error(),
+		Message: message + ": " + sanitized,
 	}
 }
 
@@ -126,22 +127,17 @@ func AsHTTPError(err error, defaultCode int) HTTPError {
 func ValidateEmail(email string) error {
 	email = strings.TrimSpace(email)
 	if email == "" {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "email is required",
-		}
+		return HTTPError{Code: http.StatusBadRequest, Message: "email is required"}
 	}
 	if len([]rune(email)) > MaxEmailLen {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "email too long (max 254 chars)",
-		}
+		return HTTPError{Code: http.StatusBadRequest, Message: "email too long (max 254 chars)"}
 	}
 	if !emailRegex.MatchString(email) {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "invalid email format",
-		}
+		return HTTPError{Code: http.StatusBadRequest, Message: "invalid email format"}
+	}
+	parts := strings.Split(email, "@")
+	if len(parts) != 2 || len(parts[1]) < 3 || strings.Contains(parts[1], "..") {
+		return HTTPError{Code: http.StatusBadRequest, Message: "invalid email domain"}
 	}
 	return nil
 }
@@ -189,6 +185,15 @@ func ValidatePassword(password string) error {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "password must be 8+ characters",
+		}
+	}
+	if !regexp.MustCompile(`[A-Z]`).MatchString(password) ||
+		!regexp.MustCompile(`[a-z]`).MatchString(password) ||
+		!regexp.MustCompile(`[0-9]`).MatchString(password) ||
+		!regexp.MustCompile(`[!@#$%^&*]`).MatchString(password) {
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "password must include uppercase, lowercase, number, and special character",
 		}
 	}
 	return nil

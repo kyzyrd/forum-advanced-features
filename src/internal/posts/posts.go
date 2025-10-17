@@ -13,14 +13,13 @@ import (
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
+	"src/internal/utils"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 // Context keys
 //--------------------------------------------------------------------------------------|
-
-type ctxKeyUserID struct{}
 
 //--------------------------------------------------------------------------------------|
 // View models
@@ -106,7 +105,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Println(">>> /posts handler triggered")
 
-		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
+		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		filter := r.URL.Query().Get("filter")
 		categoryIDStr := r.URL.Query().Get("category")
 		limit, offset := web.GetLimitOffset(r)
@@ -142,7 +141,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 		log.Println(">>> /posts/create handler triggered")
 
 		// Check if the user is logged in
-		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
+		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		if userID == 0 {
 			return "", nil, errormsg.HTTPError{
 				Code:    http.StatusUnauthorized,
@@ -416,7 +415,7 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 		comments := buildCommentTree(flatComments)
 
 		// Determine if the user is an admin and pass it to the template
-		userID, _ := r.Context().Value(ctxKeyUserID{}).(int)
+		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		var isAdmin bool
 		if userID != 0 {
 			err := db.QueryRowContext(r.Context(),

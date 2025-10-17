@@ -1,5 +1,5 @@
 {{ define "content" }}
-<h2>{{ .Post.Title }}</h2>
+<h2>{{ .Post.Title | html }}</h2>
 
 {{ if .IsAdmin }}
 <form method="POST" action="/posts/delete">
@@ -13,7 +13,7 @@
     on {{ .Post.CreatedAt.Format "2006-01-02 15:04" }}
 </p>
 
-<p class="post-body">{{ .Post.Body }}</p>
+<p class="post-body">{{ .Post.Body | html }}</p>
 
 <p>
     Categories:
@@ -75,7 +75,7 @@
         <strong>{{ .Username }}</strong>
         on {{ .CreatedAt.Format "2006-01-02 15:04" }}:
     </p>
-    <p>{{ .Content }}</p>
+    <p>{{ .Content | html }}</p>
     <p>Likes: {{ .Likes }} | Dislikes: {{ .Dislikes }}</p>
 
     {{ if $.IsAdmin }}
