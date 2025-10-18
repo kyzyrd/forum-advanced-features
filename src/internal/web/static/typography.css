@@ -1,38 +1,25 @@
 /* ==================== */
 /* Typography           */
 /* ==================== */
-
+/* typography.css */
+header h1, h2, h3 {
+    color: #fe9d3d;
+    line-height: 1.4;
+    letter-spacing: 0.3px;
+    overflow-wrap: break-word;
+    text-shadow: 0 0 6px rgba(254, 157, 61, 0.3);
+}
 header h1 {
-  margin-bottom: 0.5rem;
-  font-size: 16px;
-  font-weight: normal;
-  color: #fe9d3d;
-  text-shadow: 0 0 8px #fe9d3d;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-  text-transform: uppercase;
+    font-size: 16px;
+    font-weight: normal;
+    margin-bottom: 0.5rem;
 }
-
-h1, h2, h3 {
-  line-height: 1.4;
-  letter-spacing: 0.3px;
-}
-
-h2, h3 {
-  color: #fe9d3d;
-  margin-bottom: 0.75rem;
-  overflow-wrap: break-word;
-  word-break: break-all;
-  white-space: normal;
-  text-shadow: 0 0 6px rgba(254, 157, 61, 0.3);
-}
-
 h2 {
-  font-size: 16px;
-  font-weight: bold;
+    font-size: 16px;
+    font-weight: bold;
+    margin-bottom: 0.75rem;
 }
-
 h3 {
-  font-size: 14px;
-  margin-bottom: 0.5rem;
+    font-size: 14px;
+    margin-bottom: 0.5rem;
 }

@@ -2,17 +2,8 @@
 /* General Reset        */
 /* ==================== */
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
 html, body {
   height: 100%;
-  font-family: "Verdana", "Geneva", "Lucida", sans-serif;
-  color: #eee;
-  background: #0d0d0d;
 }
 
 img, picture, video, canvas, svg {

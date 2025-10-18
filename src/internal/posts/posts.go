@@ -428,12 +428,21 @@ func GetPostByIDHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandle
 			}
 		}
 
-		// Pass the post and comments to the template
+		// In posts.go PostHandler
+		var userLike int
+		if userID > 0 {
+			db.QueryRowContext(r.Context(),
+				`SELECT value FROM likes WHERE user_id = ? AND target_id = ? AND target_type = 'post'`,
+				userID).Scan(&userLike)
+		}
+
 		return "post.html", map[string]any{
 			"Post":     post,
 			"Comments": comments,
 			"UserID":   userID,
 			"IsAdmin":  isAdmin,
+			"UserLike": userLike,
+			"maxDepth": 3,
 		}, nil
 	}
 }

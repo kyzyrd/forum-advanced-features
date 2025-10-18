@@ -5,11 +5,11 @@
 {{end}}
 <form method="POST" action="/register">
     <label for="email">Email:</label>
-    <input type="email" name="email" id="email" required aria-label="Email">
+    <input type="email" name="email" id="email" required maxlength="254" pattern="[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}" aria-label="Email">
     <label for="username">Username:</label>
-    <input type="text" name="username" id="username" required aria-label="Username">
+    <input type="text" name="username" id="username" required minlength="3" maxlength="16" pattern="[a-zA-Z0-9]+" aria-label="Username">
     <label for="password">Password:</label>
-    <input type="password" name="password" id="password" required aria-label="Password">
+    <input type="password" name="password" id="password" required minlength="8" aria-label="Password">
     <button type="submit" aria-label="Register">Register</button>
 </form>
 <p>

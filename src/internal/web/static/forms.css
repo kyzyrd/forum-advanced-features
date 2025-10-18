@@ -45,14 +45,6 @@ textarea {
 }
 
 /* ==================== */
-/* Comment Form         */
-/* ==================== */
-
-form.comment-form textarea {
-  max-width: 100%;
-}
-
-/* ==================== */
 /* Filter               */
 /* ==================== */
 
@@ -181,44 +173,48 @@ form button:not(.like-dislike button):hover {
   background: #e68a00;
 }
 
+button:disabled, form.like-dislike button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: #666;
+    color: #ccc;
+}
+
 /* ==================== */
 /* Error Messages       */
 /* ==================== */
 
 .error {
-  background: #e74c3c;
-  color: #fff;
-  padding: 1rem;
-  margin-bottom: 1.2rem;
-  border-radius: 4px;
-  font-weight: bold;
-  border: 2px solid #222;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
+    background: #2a1b1b;
+    color: #ff6666; 
+    padding: 1rem;
+    margin-bottom: 1.2rem;
+    border-radius: 4px;
+    font-weight: bold;
+    border: 2px solid #222;
+}
+
+form, label, input, textarea, select, fieldset, .error {
+    overflow-wrap: break-word;
 }
 
 /* ==================== */
 /* Responsive Design    */
 /* ==================== */
 
-@media (max-width: 600px) {
-  form, fieldset {
-    margin: 0.5rem;
-  }
-  .categories-grid {
-    grid-template-columns: 1fr;
-  }
-  .filter-form {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .filter-form select, 
-  .filter-form button {
-    width: 100%;
-  }
-}
-
-input:focus, textarea:focus, select:focus {
-  outline: 2px solid #fe9d3d;
-  transition: outline-color 0.2s ease;
+@media (max-width: 768px) {
+    form, fieldset {
+        margin: 0.5rem;
+    }
+    .categories-grid {
+        grid-template-columns: 1fr;
+    }
+    .filter-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .filter-form select, 
+    .filter-form button {
+        width: 100%;
+    }
 }

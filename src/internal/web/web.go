@@ -83,7 +83,9 @@ func (ts *TemplateStore) Sanitize(input string) string {
 func FileServer() http.Handler {
 	fs := http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", defaultStaticDir)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// In web.go FileServer
 		w.Header().Set("Cache-Control", "public, max-age=31536000")
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		fs.ServeHTTP(w, r)
 	})
 }

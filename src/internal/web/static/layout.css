@@ -1,20 +1,15 @@
 *,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
 /* ==================== */
 /* Body and Layout      */
 /* ==================== */
 
 body {
-  font-family: "Verdana", "Geneva", "Lucida", sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #eee;
-  background: #0d0d0d;
-  padding: 0.5rem 1rem;
+    font-family: "Verdana", "Geneva", "Lucida", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #eee;
+    background: #0d0d0d;
+    padding: 0.5rem 1rem;
 }
 
 section, article, h2, h3 {
@@ -54,8 +49,15 @@ nav a {
 }
 
 nav a:hover {
-  color: #fe9d3d;
-  text-shadow: 0 0 8px #fe9d3d;
+    color: #ffbf80; /* Higher contrast */
+    text-shadow: 0 0 8px #ffbf80;
+}
+.error {
+    color: #ff5555;
+    background: #2a1b1b;
+    padding: 0.5rem;
+    border-radius: 4px;
+    margin-bottom: 1rem;
 }
 
 /* ==================== */
@@ -63,33 +65,37 @@ nav a:hover {
 /* ==================== */
 
 main {
-  width: 100%;
-  max-width: 1200px;
-  margin: 2rem auto;
-  padding: 1.5rem;
-  background: #121212;
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0,0,0,0.8);
-  border: 2px solid #222;
-  scroll-margin-top: 1.5rem;
+    width: 100%;
+    max-width: 1200px;
+    margin: 2rem auto;
+    padding: 1.5rem;
+    background: #121212;
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.8);
+    border: 2px solid #222;
+    scroll-margin-top: 5rem; 
 }
 
 /* ==================== */
 /* Responsive Design    */
 /* ==================== */
 
-@media (max-width: 600px) {
-  nav {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  body {
-    padding: 0.25rem 0.5rem;
-    font-size: 15px;
-  }
-  header, main {
-    max-width: 100%;
-    margin: 0.5rem;
-  }
+@media (max-width: 768px) {
+    nav {
+        flex-direction: column;
+        gap: 0.5rem;
+        align-items: stretch;
+    }
+    nav a {
+        padding: 0.75rem;
+    }
+    body {
+        padding: 0.5rem;
+        font-size: 16px;
+    }
+    header, main {
+        max-width: 100%;
+        margin: 0.5rem;
+    }
 }
 
