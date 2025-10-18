@@ -8,13 +8,17 @@ import (
 	"time"
 )
 
+//--------------------------------------------------------------------------------------|
+// Constants and variables
+//--------------------------------------------------------------------------------------|
+
 type CtxKeyUserID struct{}
 
-// --------------------------------------------------------------------------------------|
+//--------------------------------------------------------------------------------------|
 // GetClientIP returns the client IP address from the request header or the remote address
 // if the header is not present or empty and the remote address is not empty or invalid
 // it is returned as is
-// --------------------------------------------------------------------------------------|
+//--------------------------------------------------------------------------------------|
 
 func GetClientIP(r *http.Request) string {
 	host := r.RemoteAddr

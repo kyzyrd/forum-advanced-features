@@ -18,10 +18,6 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Context keys
-//--------------------------------------------------------------------------------------|
-
-//--------------------------------------------------------------------------------------|
 // View models
 //--------------------------------------------------------------------------------------|
 
@@ -157,11 +153,11 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 			cats, err := repo.GetCategories(r.Context())
 			if err != nil {
 				log.Printf("Failed to fetch categories: %v", err)
-				return "", nil, errormsg.WrapError(
-					err,
-					http.StatusInternalServerError,
-					"Failed to fetch categories",
-				)
+				return "create_post.html", map[string]any{
+					"Error":      "Failed to load categories",
+					"UserID":     userID,
+					"Categories": []models.Category{},
+				}, nil
 			}
 			return "create_post.html", map[string]any{
 				"UserID":     userID,
@@ -200,9 +196,13 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 
 			// Parse the category IDs from the form data
 			var categoryIDs []int
+			seen := make(map[int]struct{})
 			for _, idStr := range r.Form["category_ids"] {
-				if id, err := strconv.Atoi(idStr); err == nil {
-					categoryIDs = append(categoryIDs, id)
+				if id, err := strconv.Atoi(idStr); err == nil && id > 0 {
+					if _, exists := seen[id]; !exists {
+						seen[id] = struct{}{}
+						categoryIDs = append(categoryIDs, id)
+					}
 				}
 			}
 
@@ -218,10 +218,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 				log.Printf("Failed to create post: %v", err)
 				return "create_post.html", map[string]any{"Error": "Failed to create post"}, nil
 			}
-
-			// Redirect the user to the post page
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
-			return "", nil, nil
+			return "", map[string]string{"Redirect": "/posts"}, nil
 
 		// If the request method is not GET or POST, return an error
 		default:
@@ -616,7 +613,7 @@ func (r *DBRepo) GetPosts(
 func (r *DBRepo) CreatePost(
 	ctx context.Context,
 	userID int,
-	title, content string,
+	title, body string,
 	categoryIDs []int,
 ) (*models.Post, error) {
 	// Begin a transaction
@@ -630,11 +627,41 @@ func (r *DBRepo) CreatePost(
 	}
 	defer tx.Rollback()
 
+	// Check if the user is blocked
+	var blocked bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT blocked FROM users WHERE id = ?`,
+		userID,
+	).Scan(&blocked)
+	if err != nil || blocked {
+		tx.Rollback()
+		return nil, errormsg.HTTPError{
+			Code:    http.StatusForbidden,
+			Message: "User is blocked or not found",
+		}
+	}
+
+	// Validate title and body
+	if len([]rune(title)) == 0 || len([]rune(title)) > 200 {
+		tx.Rollback()
+		return nil, errormsg.HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "Title must be 1-200 characters",
+		}
+	}
+	if len([]rune(body)) == 0 || len([]rune(body)) > 3000 {
+		tx.Rollback()
+		return nil, errormsg.HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "body must be 1-3000 characters",
+		}
+	}
+
 	// Insert the post into the database
 	createdAt := time.Now()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
-		userID, title, content, createdAt)
+		userID, title, body, createdAt)
 	if err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -655,46 +682,24 @@ func (r *DBRepo) CreatePost(
 
 	// Insert the post_categories into the database
 	if len(categoryIDs) > 0 {
-		validCats := map[int]struct{}{}
-		rows, _ := r.db.QueryContext(ctx, "SELECT id FROM categories")
-		defer rows.Close()
-		for rows.Next() {
-			var id int
-			rows.Scan(&id)
-			validCats[id] = struct{}{}
+		placeholders := strings.Repeat("?,", len(categoryIDs)-1) + "?"
+		query := `SELECT COUNT(*) FROM categories WHERE id IN (` + placeholders + `)`
+		var count int
+		err := tx.QueryRowContext(ctx, query, toInterfaceSlice(categoryIDs)...).Scan(&count)
+		if err != nil || count != len(categoryIDs) {
+			tx.Rollback()
+			return nil, errormsg.HTTPError{Code: http.StatusBadRequest, Message: "Invalid category IDs"}
 		}
 
-		// Filter out invalid category IDs and update the categoryIDs slice
-		filtered := categoryIDs[:0]
-		for _, id := range categoryIDs {
-			if _, ok := validCats[id]; ok {
-				filtered = append(filtered, id)
-			}
-		}
-		categoryIDs = filtered
-	}
-
-	// Insert the post_categories into the database
-	if len(categoryIDs) > 0 {
-		stmt, err := tx.PrepareContext(ctx,
-			`INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`,
-		)
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`)
 		if err != nil {
-			return nil, errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"Failed to prepare post_categories statement",
-			)
+			return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to prepare post_categories statement")
 		}
 		defer stmt.Close()
 
 		for _, catID := range categoryIDs {
 			if _, err := stmt.ExecContext(ctx, postID, catID); err != nil {
-				return nil, errormsg.WrapError(
-					err,
-					http.StatusInternalServerError,
-					"Failed to insert post_category",
-				)
+				return nil, errormsg.WrapError(err, http.StatusInternalServerError, "Failed to insert post_category")
 			}
 		}
 	}
@@ -713,9 +718,17 @@ func (r *DBRepo) CreatePost(
 		ID:        int(postID),
 		UserID:    userID,
 		Title:     title,
-		Body:      content,
-		CreatedAt: time.Now(),
+		Body:      body,
+		CreatedAt: createdAt,
 	}, nil
+}
+
+func toInterfaceSlice(ids []int) []interface{} {
+	result := make([]interface{}, len(ids))
+	for i, id := range ids {
+		result[i] = id
+	}
+	return result
 }
 
 //--------------------------------------------------------------------------------------|

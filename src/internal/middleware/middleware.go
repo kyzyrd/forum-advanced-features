@@ -36,17 +36,22 @@ func NewAuthMiddleware() *AuthMiddleware {
 func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tmplName, data, err := h(w, r)
-
 		if err != nil {
-			errormsg.RespondError(
-				w,
-				errormsg.AsHTTPError(
-					err,
-					http.StatusInternalServerError,
-				), r)
+			errormsg.RespondError(w, errormsg.AsHTTPError(err, http.StatusInternalServerError), r)
 			return
 		}
-		if redirect, ok := data.(map[string]string)["Redirect"]; ok {
+
+		// Check for redirect
+		var redirect string
+		var ok bool
+		if m, isMap := data.(map[string]interface{}); isMap {
+			if val, exists := m["Redirect"]; exists {
+				redirect, ok = val.(string)
+			}
+		} else if m, isStrMap := data.(map[string]string); isStrMap {
+			redirect, ok = m["Redirect"]
+		}
+		if ok {
 			http.Redirect(w, r, redirect, http.StatusSeeOther)
 			return
 		}
@@ -57,11 +62,7 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 		}
 
 		if err := ts.RenderTemplate(w, tmplName, data); err != nil {
-			httpErr := errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"template render error",
-			)
+			httpErr := errormsg.WrapError(err, http.StatusInternalServerError, "template render error")
 			log.Printf("[middleware] template render failed (%s → %q): %v", r.URL.Path, tmplName, err)
 			errormsg.RespondError(w, httpErr, r)
 			return

@@ -104,8 +104,8 @@ func Setup() (*Config, error) {
 	storage := sessions.NewDBSessionStorage(database)
 	sessionMgr := sessions.NewSessionManager(storage, defaultSessionTTL)
 	rateLimiter := security.NewRateLimiter(defaultRateLimitAttempts, defaultRateLimitWindow)
-	go sessionMgr.Cleanup(cacheIntrvl, ctx.Done())
-	go rateLimiter.Cleanup(15*time.Minute, ctx.Done())
+	go sessionMgr.Cleanup(defaultSessionCleanupInterval, ctx.Done())
+	go rateLimiter.Cleanup(defaultRateLimitWindow, ctx.Done())
 
 	// init dependencies
 	d := Dependencies{

@@ -19,19 +19,18 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_ci ON users(LOWER(email));
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci ON users(LOWER(username));
-UPDATE users SET role = 'admin' WHERE email = 'kyzyrd@gmail.com'; -- manually setting up Admin
 
 -- ------------------------------------------------------------
 -- SESSIONS
 -- Tracks user sessions for authentication and persistence.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS sessions (
-    id              TEXT PRIMARY KEY,
-    user_id         INTEGER NOT NULL,
-    ip_address      TEXT,
-    user_agent      TEXT,
-    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    expires_at      DATETIME NOT NULL,
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    ip_address TEXT,
+    user_agent TEXT,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NOT NULL CHECK(expires_at > CURRENT_TIMESTAMP),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -43,12 +42,12 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 -- Main content table. Each post belongs to one user.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS posts (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id         INTEGER NOT NULL,
-    title           TEXT NOT NULL,
-    body            TEXT NOT NULL,
-    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      DATETIME,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL CHECK(length(TRIM(title)) BETWEEN 1 AND 200),
+    body TEXT NOT NULL CHECK(length(TRIM(body)) BETWEEN 1 AND 3000),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -82,6 +81,7 @@ CREATE TABLE IF NOT EXISTS comments (
 CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
 CREATE INDEX IF NOT EXISTS idx_comments_parent_id ON comments(parent_id);
 
+-- Optional trigger to auto-update timestamps
 CREATE TRIGGER IF NOT EXISTS trg_comments_updated_at
 AFTER UPDATE ON comments
 FOR EACH ROW
@@ -94,8 +94,8 @@ END;
 -- Simple list of categories for classifying posts.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS categories (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    name            TEXT NOT NULL UNIQUE
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 50)
 );
 
 -- ------------------------------------------------------------
@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS post_categories (
     FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_post_categories_post_category ON post_categories(post_id, category_id);
 CREATE INDEX IF NOT EXISTS idx_post_categories_post_id ON post_categories(post_id);
 CREATE INDEX IF NOT EXISTS idx_post_categories_category_id ON post_categories(category_id);
 
