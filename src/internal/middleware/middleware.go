@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"src/internal/errormsg"
@@ -59,11 +60,7 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 				"template render error",
 			)
 			log.Printf("[middleware] template render failed (%s → %q): %v", r.URL.Path, tmplName, err)
-			errormsg.RespondError(
-				w,
-				httpErr,
-				r,
-			)
+			errormsg.RespondError(w, httpErr, r)
 			return
 		}
 	}
@@ -81,18 +78,19 @@ func FormMiddleware(next PageHandler) PageHandler {
 			ct := r.Header.Get("Content-Type")
 			if strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
 				if err := r.ParseForm(); err != nil {
-					return "", nil, errormsg.HTTPError{
-						Code:    http.StatusBadRequest,
-						Message: "Invalid form data",
-					}
+					return "", nil, errormsg.ErrInvalidFormData
 				}
 			} else if strings.HasPrefix(ct, "application/json") {
-				// JSON body can be decoded in handler
-			} else {
-				return "", nil, errormsg.HTTPError{
-					Code:    http.StatusUnsupportedMediaType,
-					Message: "Unsupported content type",
+				var formData map[string]string
+				if err := json.NewDecoder(r.Body).Decode(&formData); err != nil {
+					return "", nil, errormsg.ErrInvalidFormData
 				}
+				r.Form = make(map[string][]string)
+				for k, v := range formData {
+					r.Form[k] = []string{v}
+				}
+			} else {
+				return "", nil, errormsg.ErrUnsupportedContentType
 			}
 		}
 		return next(w, r)

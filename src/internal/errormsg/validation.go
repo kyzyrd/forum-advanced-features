@@ -12,52 +12,139 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const (
-	MinUsernameLen = 3
-	MaxUsernameLen = 16
-	MaxEmailLen    = 254
-	MinPasswordLen = 8
+	minUsernameLen = 3
+	maxUsernameLen = 16
+	maxEmailLen    = 254
+	minPasswordLen = 8
+	maxPasswordLen = 16
 )
+
+//--------------------------------------------------------------------------------------|
+// HTTPError struct
+//--------------------------------------------------------------------------------------|
+
+type HTTPError struct {
+	Code    int
+	Message string
+}
+
+func (e HTTPError) Error() string {
+	return e.Message
+}
 
 //--------------------------------------------------------------------------------------|
 // Errors and constants for HTTP responses
 //--------------------------------------------------------------------------------------|
 
 var (
-	ErrDuplicateEmail = HTTPError{
-		Code:    http.StatusConflict,
-		Message: "email already used",
+	// HTTP Status 400 (Bad Request)
+	ErrInvalidCategoryIDs = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Invalid category IDs",
 	}
-	ErrDuplicateUsername = HTTPError{
-		Code:    http.StatusConflict,
-		Message: "username already taken",
+	ErrInvalidCategoryName = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Category name must be 1-50 characters",
+	}
+	ErrInvalidComment = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Comment must be 1-1250 characters",
+	}
+	ErrInvalidCommentID = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Invalid comment ID",
 	}
 	ErrInvalidEmail = HTTPError{
 		Code:    http.StatusBadRequest,
-		Message: "invalid email format",
+		Message: "Invalid email",
 	}
-	ErrInvalidUsername = HTTPError{
+	ErrInvalidFormData = HTTPError{
 		Code:    http.StatusBadRequest,
-		Message: "invalid username format",
+		Message: "Invalid form data",
 	}
 	ErrInvalidPassword = HTTPError{
 		Code:    http.StatusBadRequest,
-		Message: "invalid password format",
+		Message: "Invalid password",
 	}
-	ErrInvalidLogin = HTTPError{
-		Code:    http.StatusUnauthorized,
-		Message: "invalid email or password",
+	ErrInvalidPostBody = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Post body must be 1-3000 characters",
 	}
-	ErrRateLimitExceeded = HTTPError{
-		Code:    http.StatusTooManyRequests,
-		Message: "rate limit exceeded. Please try again later.",
+	ErrInvalidPostID = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Invalid post ID",
 	}
+	ErrInvalidPostTitle = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Post title must be 1-200 characters",
+	}
+	ErrInvalidTargetType = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Invalid target type: must be post or comment",
+	}
+	ErrInvalidUsername = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Invalid username",
+	}
+	ErrParentCommentNotFound = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Parent comment not found or mismatched post",
+	}
+	ErrPostNotFound = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Post not found",
+	}
+	ErrUnsupportedContentType = HTTPError{
+		Code:    http.StatusBadRequest,
+		Message: "Unsupported content type",
+	}
+
+	// HTTP Status 401 (Unauthorized)
 	ErrUnauthorized = HTTPError{
 		Code:    http.StatusUnauthorized,
-		Message: "unauthorized",
+		Message: "Please log in to access this resource",
+	}
+
+	// HTTP Status 403 (Forbidden)
+	ErrCannotLikeOwnPostOrComment = HTTPError{
+		Code:    http.StatusForbidden,
+		Message: "Cannot like own post or comment",
 	}
 	ErrForbidden = HTTPError{
 		Code:    http.StatusForbidden,
-		Message: "admin access required",
+		Message: "Access denied: admin access required or user is blocked",
+	}
+
+	// HTTP Status 405 (Method Not Allowed)
+	ErrMethodNotAllowed = HTTPError{
+		Code:    http.StatusMethodNotAllowed,
+		Message: "Method not allowed",
+	}
+
+	// HTTP Status 409 (Conflict)
+	ErrDuplicateCategory = HTTPError{
+		Code:    http.StatusConflict,
+		Message: "Category already exists",
+	}
+	ErrDuplicateEmail = HTTPError{
+		Code:    http.StatusConflict,
+		Message: "Email already used",
+	}
+	ErrDuplicateUsername = HTTPError{
+		Code:    http.StatusConflict,
+		Message: "Username already taken",
+	}
+
+	// HTTP Status 429 (Too Many Requests)
+	ErrRateLimitExceeded = HTTPError{
+		Code:    http.StatusTooManyRequests,
+		Message: "Rate limit exceeded. Please try again later",
+	}
+
+	// HTTP Status 500 (Internal Server Error)
+	ErrInternalServerError = HTTPError{
+		Code:    http.StatusInternalServerError,
+		Message: "Internal server error",
 	}
 )
 
@@ -71,20 +158,7 @@ var (
 )
 
 //--------------------------------------------------------------------------------------|
-// HTTPError type for error responses from handlers and middleware
-//--------------------------------------------------------------------------------------|
-
-type HTTPError struct {
-	Code    int
-	Message string
-}
-
-func (e HTTPError) Error() string {
-	return e.Message
-}
-
-//--------------------------------------------------------------------------------------|
-// Helper functions
+// HTTPError helpers
 //--------------------------------------------------------------------------------------|
 
 // RespondError sends an HTTP error response
@@ -117,135 +191,100 @@ func AsHTTPError(err error, defaultCode int) HTTPError {
 }
 
 //--------------------------------------------------------------------------------------|
-// ValidateEmail checks if the email is valid and not already in use
+// ValidateEmail checks if the email is valid
 //--------------------------------------------------------------------------------------|
 
 func ValidateEmail(email string) error {
 	email = strings.TrimSpace(email)
-	if email == "" {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "email is required",
-		}
-	}
-	if len([]rune(email)) > MaxEmailLen {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "email too long (max 254 chars)",
-		}
-	}
-	if !emailRegex.MatchString(email) {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "invalid email format"}
+	if email == "" || len([]rune(email)) > maxEmailLen || !emailRegex.MatchString(email) {
+		return ErrInvalidEmail
 	}
 	parts := strings.Split(email, "@")
 	if len(parts) != 2 || len(parts[1]) < 3 || strings.Contains(parts[1], "..") {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "invalid email domain",
-		}
+		return ErrInvalidEmail
 	}
 	return nil
 }
 
 //--------------------------------------------------------------------------------------|
-// ValidateUsername checks if the username is valid and not already in use
-// --------------------------------------------------------------------------------------|
+// ValidateUsername checks if the username is valid
+//--------------------------------------------------------------------------------------|
 
 func ValidateUsername(username string) error {
 	username = strings.TrimSpace(username)
-	if username == "" {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "username is required",
-		}
-	}
-	if len([]rune(username)) < MinUsernameLen || len([]rune(username)) > MaxUsernameLen {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "username must be 3-16 characters",
-		}
-	}
-	if !usernameRegex.MatchString(username) {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "username must be alphanumeric",
-		}
+	if username == "" ||
+		len([]rune(username)) < minUsernameLen ||
+		len([]rune(username)) > maxUsernameLen ||
+		!usernameRegex.MatchString(username) {
+		return ErrInvalidUsername
 	}
 	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 // ValidatePassword checks if the password is valid
-// --------------------------------------------------------------------------------------|
+//--------------------------------------------------------------------------------------|
 
 func ValidatePassword(password string) error {
 	password = strings.TrimSpace(password)
-	if password == "" {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "password is required",
-		}
-	}
-	if len([]rune(password)) < MinPasswordLen {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "password must be 8+ characters",
-		}
+	if password == "" ||
+		len([]rune(password)) < minPasswordLen ||
+		len([]rune(password)) > maxPasswordLen {
+		return ErrInvalidPassword
 	}
 	if !regexp.MustCompile(`[A-Z]`).MatchString(password) ||
 		!regexp.MustCompile(`[a-z]`).MatchString(password) ||
 		!regexp.MustCompile(`[0-9]`).MatchString(password) ||
 		!regexp.MustCompile(`[!@#$%^&*]`).MatchString(password) {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "password must include uppercase, lowercase, number, and special character",
-		}
+		return ErrInvalidPassword
 	}
 	return nil
 }
+
+//--------------------------------------------------------------------------------------|
+// ValidatePostTitle checks if the post title is valid
+//--------------------------------------------------------------------------------------|
 
 func ValidatePostTitle(title string) error {
 	title = strings.TrimSpace(title)
 	if len([]rune(title)) == 0 || len([]rune(title)) > 200 {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "title must be 1-200 characters",
-		}
+		return ErrInvalidPostTitle
 	}
 	return nil
 }
+
+//--------------------------------------------------------------------------------------|
+// ValidatePostBody checks if the post body is valid
+//--------------------------------------------------------------------------------------|
 
 func ValidatePostBody(body string) error {
 	body = strings.TrimSpace(body)
 	if len([]rune(body)) == 0 || len([]rune(body)) > 3000 {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "body must be 1-3000 characters",
-		}
+		return ErrInvalidPostBody
 	}
 	return nil
 }
+
+//--------------------------------------------------------------------------------------|
+// ValidateCategoryName checks if the category name is valid
+//--------------------------------------------------------------------------------------|
 
 func ValidateCategoryName(name string) error {
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) == 0 || len([]rune(name)) > 50 {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "category name must be 1-50 characters",
-		}
+		return ErrInvalidCategoryName
 	}
 	return nil
 }
 
+//--------------------------------------------------------------------------------------|
+// ValidateComment checks if the comment is valid
+//--------------------------------------------------------------------------------------|
+
 func ValidateComment(comment string) error {
 	comment = strings.TrimSpace(comment)
-	if len([]rune(comment)) == 0 || len([]rune(comment)) > 1000 {
-		return HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "comment must be 1-1250 characters",
-		}
+	if len([]rune(comment)) == 0 || len([]rune(comment)) > 1250 {
+		return ErrInvalidComment
 	}
 	return nil
 }

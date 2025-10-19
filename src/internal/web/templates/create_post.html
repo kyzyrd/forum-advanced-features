@@ -3,6 +3,7 @@
 {{if .Error}}
     <p class="error">{{ .Error | html }}</p>
 {{end}}
+{{ if $.UserID }}
 <form method="POST" action="/posts/create" class="post-form">
     <label for="title">Title (max 200 characters):</label>
     <input type="text" name="title" id="title" maxlength="200" required aria-label="Post title">
@@ -28,8 +29,14 @@
     </fieldset>
     <button type="submit" aria-label="Create post">Create Post</button>
 </form>
+{{ else }}
+<p><a href="/login">Login to create a post</a></p>
+{{ end }}
 <p>
-    <a href="/posts">Back to Posts</a>
+    <a href="/posts">Back to Posts</a> |
     <a href="/categories">Categories</a>
+    {{ if $.UserID }}
+        | <a href="/categories/create">Create Category</a>
+    {{ end }}
 </p>
 {{ end }}

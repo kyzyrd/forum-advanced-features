@@ -20,14 +20,11 @@ import (
 
 func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] /comments/create handler triggered")
+		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
 		// Only allow POST requests
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
 		// Get user ID from context
@@ -39,29 +36,20 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 
 		// Get form values and validate them
 		postID := r.FormValue("post_id")
-		content := ts.Sanitize(r.FormValue("content"))
+		comment := ts.Sanitize(r.FormValue("comment"))
 		parentID := r.FormValue("parent_id")
 
-		if postID == "" || content == "" {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Post ID and comment content required",
-			}
-		}
-		if len([]rune(content)) > 1250 {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Comment too long (max 1250 chars)",
-			}
+		// Validate the comment
+		if err := errormsg.ValidateComment(comment); err != nil {
+			return "create_comment.html", map[string]any{
+				"Error": err.Error(),
+			}, nil
 		}
 
 		// Check if the post exists
 		postIDInt, err := strconv.Atoi(postID)
 		if err != nil {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Invalid post_id",
-			}
+			return "", nil, errormsg.ErrInvalidPostID
 		}
 
 		// Check if the post exists
@@ -74,10 +62,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			postIDInt,
 		).Scan(&exists)
 		if err != nil || !exists {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Post not found",
-			}
+			return "", nil, errormsg.ErrPostNotFound
 		}
 
 		// Check if the parent comment exists and belongs to the post we're commenting on
@@ -93,10 +78,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 				parentID,
 				postIDInt,
 			).Scan(&count); err != nil || count == 0 {
-				return "", nil, errormsg.HTTPError{
-					Code:    http.StatusBadRequest,
-					Message: "Parent comment not found or mismatched post",
-				}
+				return "", nil, errormsg.ErrParentCommentNotFound
 			}
 			var p int
 			if err := db.QueryRowContext(
@@ -119,7 +101,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 				userID,
 				postIDInt,
 				parentIDInt.Int64,
-				content,
+				comment,
 				time.Now(),
 			)
 		} else {
@@ -129,7 +111,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 				 VALUES (?, ?, ?, ?)`,
 				userID,
 				postIDInt,
-				content,
+				comment,
 				time.Now(),
 			)
 		}
@@ -154,48 +136,42 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 
 func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] /comments/delete handler triggered")
+		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
-		// Only allow POST requests
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
-		// Get comment ID from form
+		userID, ok := r.Context().Value(utils.CtxKeyUserID{}).(int)
+		if !ok || userID == 0 {
+			return "", nil, errormsg.ErrUnauthorized
+		}
+
+		isAdmin, _ := r.Context().Value(utils.CtxKeyIsAdmin{}).(bool)
+
 		commentIDStr := r.FormValue("comment_id")
 		commentID, err := strconv.Atoi(commentIDStr)
 		if err != nil {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Invalid comment ID",
-			}
+			return "", nil, errormsg.ErrInvalidCommentID
 		}
 
-		// Check if the comment exists
-		var postID int
+		var postID, commentUserID int
 		err = db.QueryRowContext(
 			r.Context(),
-			`SELECT post_id 
-			FROM comments 
-			WHERE id = ?`,
+			`SELECT post_id, user_id FROM comments WHERE id = ?`,
 			commentID,
-		).Scan(&postID)
+		).Scan(&postID, &commentUserID)
 		if err != nil {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Comment not found",
-			}
+			return "", nil, errormsg.ErrInvalidCommentID
 		}
 
-		// Delete the comment from the database
+		if !isAdmin && commentUserID != userID {
+			return "", nil, errormsg.ErrForbidden
+		}
+
 		_, err = db.ExecContext(
 			r.Context(),
-			`DELETE 
-			FROM comments 
-			WHERE id = ?`,
+			`DELETE FROM comments WHERE id = ?`,
 			commentID,
 		)
 		if err != nil {
@@ -206,7 +182,6 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 			)
 		}
 
-		// Redirect to the post
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 		return "", nil, nil
 	}

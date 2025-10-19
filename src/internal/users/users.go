@@ -58,23 +58,23 @@ type DBRepo struct {
 // NewDBRepo returns a new DBRepo instance with the provided database connection
 //--------------------------------------------------------------------------------------|
 
-func NewDBRepo(db *sql.DB) *DBRepo {
-	registerStmt, err := db.PrepareContext(context.Background(),
+func NewDBRepo(db *sql.DB, ctx context.Context) *DBRepo {
+	registerStmt, err := db.PrepareContext(ctx,
 		`INSERT INTO users (username, email, password_hash, created_at, role, blocked) VALUES (?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		log.Fatalf("Failed to prepare register statement: %v", err)
 	}
-	loginStmt, err := db.PrepareContext(context.Background(),
+	loginStmt, err := db.PrepareContext(ctx,
 		`SELECT id, username, email, password_hash, created_at, role, blocked FROM users WHERE email = ?`)
 	if err != nil {
 		log.Fatalf("Failed to prepare login statement: %v", err)
 	}
-	checkEmailStmt, err := db.PrepareContext(context.Background(),
+	checkEmailStmt, err := db.PrepareContext(ctx,
 		`SELECT EXISTS(SELECT 1 FROM users WHERE email = ?)`)
 	if err != nil {
 		log.Fatalf("Failed to prepare checkEmail statement: %v", err)
 	}
-	checkUsernameStmt, err := db.PrepareContext(context.Background(),
+	checkUsernameStmt, err := db.PrepareContext(ctx,
 		`SELECT EXISTS(SELECT 1 FROM users WHERE username = ?)`)
 	if err != nil {
 		log.Fatalf("Failed to prepare checkUsername statement: %v", err)
@@ -197,7 +197,7 @@ func (r *DBRepo) Login(
 		&user.Role,
 		&user.Blocked)
 	if err == sql.ErrNoRows {
-		return nil, errormsg.ErrInvalidLogin
+		return nil, errormsg.ErrUnauthorized
 	}
 	if err != nil {
 		return nil, errormsg.WrapError(
@@ -209,7 +209,7 @@ func (r *DBRepo) Login(
 
 	// Compare the provided password with the stored password hash
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
-		return nil, errormsg.ErrInvalidLogin
+		return nil, errormsg.ErrUnauthorized
 	}
 	return &user, nil
 }
@@ -222,19 +222,13 @@ func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Check if the request method is POST
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
 		// Get the user ID from the form
 		userID, err := strconv.Atoi(r.FormValue("user_id"))
 		if err != nil {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Invalid user ID",
-			}
+			return "", nil, errormsg.ErrInvalidTargetType
 		}
 
 		// Update the user in the database to be blocked with the provided user ID
@@ -264,10 +258,7 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		// Check if the request method is GET
 		if r.Method != http.MethodGet {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
 		// Query the database for all users

@@ -103,10 +103,7 @@ func RateLimitMiddleware(limiter *RateLimiter) func(middleware.PageHandler) midd
 			// Check if the rate limiter allows the request
 			ip := utils.GetClientIP(r)
 			if !limiter.Allow(ip) {
-				return "", nil, errormsg.HTTPError{
-					Code:    http.StatusTooManyRequests,
-					Message: "Too Many Requests",
-				}
+				return "", nil, errormsg.ErrRateLimitExceeded
 			}
 			// If the rate limiter allows the request, call the next middleware
 			return next(w, r)

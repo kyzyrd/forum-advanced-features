@@ -10,6 +10,7 @@ import (
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/models"
+	"src/internal/security"
 	"src/internal/web"
 )
 
@@ -43,27 +44,22 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 // CreateCategoryHandler creates a new category and redirects to the categories page
 //--------------------------------------------------------------------------------------|
 
-func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] /categories/create handler triggered")
+func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, limiter *security.RateLimiter) middleware.PageHandler {
+	return security.RateLimitMiddleware(limiter)(func(w http.ResponseWriter, r *http.Request) (string, any, error) {
+		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
-		// Check if the request method is POST
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
-		// Get the category name from the form
 		name := ts.Sanitize(r.FormValue("name"))
-		if name == "" || len([]rune(name)) > 50 {
+
+		if err := errormsg.ValidateCategoryName(name); err != nil {
 			return "categories.html", map[string]any{
-				"Error": "Category name required",
+				"Error": err.Error(),
 			}, nil
 		}
 
-		// Create the category in the database
 		repo := NewDBRepo(db)
 		_, err := repo.CreateCategory(r.Context(), name)
 		if err != nil {
@@ -73,10 +69,9 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHan
 			}, nil
 		}
 
-		// Redirect to the categories page
 		http.Redirect(w, r, "/categories", http.StatusSeeOther)
 		return "", nil, nil
-	}
+	})
 }
 
 //--------------------------------------------------------------------------------------|
@@ -85,14 +80,11 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHan
 
 func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] /categories handler triggered")
+		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
 		// Check if the request method is GET
 		if r.Method != http.MethodGet {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
 		// Query the database for all categories ordered by name
@@ -104,10 +96,7 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		)
 		if err != nil {
 			log.Printf("Failed to load categories: %v", err)
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusInternalServerError,
-				Message: "Database query failed",
-			}
+			return "", nil, errormsg.ErrInternalServerError
 		}
 		defer rows.Close()
 
@@ -117,20 +106,14 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			var c models.Category
 			if err := rows.Scan(&c.ID, &c.Name); err != nil {
 				log.Printf("Failed to scan category: %v", err)
-				return "", nil, errormsg.HTTPError{
-					Code:    http.StatusInternalServerError,
-					Message: "Database scan failed",
-				}
+				return "", nil, errormsg.ErrInternalServerError
 			}
 			categories = append(categories, c)
 		}
 
 		// Check for any errors during iteration
 		if err := rows.Err(); err != nil {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusInternalServerError,
-				Message: "Database iteration failed",
-			}
+			return "", nil, errormsg.ErrInternalServerError
 		}
 
 		// Render the categories page with the list of categories and any errors
@@ -146,6 +129,11 @@ func (r *DBRepo) CreateCategory(
 	ctx context.Context,
 	name string,
 ) (*models.Category, error) {
+	// Validate the category name
+	if err := errormsg.ValidateCategoryName(name); err != nil {
+		return nil, err
+	}
+
 	// Begin a transaction
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -153,42 +141,21 @@ func (r *DBRepo) CreateCategory(
 	}
 	defer tx.Rollback()
 
-	// Validate the category name
-	if name == "" {
-		tx.Rollback()
-		return nil, errormsg.HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "Category name cannot be empty",
-		}
-	}
-
 	// Insert the category into the database
-	res, err := r.db.ExecContext(
-		ctx,
-		`INSERT INTO categories (name) 
-		VALUES (?)`,
-		name,
-	)
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO categories (name)
+		VALUES (?)
+	`, name)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "unique") {
-			tx.Rollback()
-			return nil, errormsg.HTTPError{
-				Code:    http.StatusConflict,
-				Message: "Category already exists",
-			}
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") || strings.Contains(err.Error(), "Duplicate entry") {
+			return nil, errormsg.ErrDuplicateCategory
 		}
-		tx.Rollback()
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"Failed to insert category",
-		)
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to insert category")
 	}
 
 	// Retrieve the ID of the inserted row
 	id, err := res.LastInsertId()
 	if err != nil {
-		tx.Rollback()
 		return nil, errormsg.WrapError(
 			err,
 			http.StatusInternalServerError,

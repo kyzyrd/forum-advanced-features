@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"database/sql"
+	"time"
+)
 
 //--------------------------------------------------------------------------------------|
 // Model interface for all models
@@ -31,11 +34,16 @@ func (User) Table() string { return "users" }
 //--------------------------------------------------------------------------------------|
 
 type Post struct {
-	ID        int       `db:"id" json:"id"`
-	UserID    int       `db:"user_id" json:"user_id"`
-	Title     string    `db:"title" json:"title"`
-	Body      string    `db:"body" json:"body"`
-	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	ID         int        `db:"id" json:"id"`
+	UserID     int        `db:"user_id" json:"user_id"`
+	Username   string     `db:"username" json:"username"`
+	Title      string     `db:"title" json:"title"`
+	Body       string     `db:"body" json:"body"`
+	CreatedAt  time.Time  `db:"created_at" json:"created_at"`
+	Likes      int        `db:"likes" json:"likes"`
+	Dislikes   int        `db:"dislikes" json:"dislikes"`
+	UserLike   int        `db:"user_like" json:"user_like"`
+	Categories []Category `json:"categories"`
 }
 
 func (Post) Table() string { return "posts" }
@@ -63,13 +71,19 @@ func (PostWithDetails) Table() string { return "posts" }
 //--------------------------------------------------------------------------------------|
 
 type Comment struct {
-	ID        int       `db:"id" json:"id"`
-	PostID    int       `db:"post_id" json:"post_id"`
-	UserID    int       `db:"user_id" json:"user_id"`
-	ParentID  *int      `db:"parent_id" json:"parent_id,omitempty"`
-	Children  []Comment `json:"children"`
-	Content   string    `db:"content" json:"content"`
-	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	ID        int           `db:"id" json:"id"`
+	PostID    int           `db:"post_id" json:"post_id"`
+	UserID    int           `db:"user_id" json:"user_id"`
+	Username  string        `db:"username" json:"username"`
+	ParentID  sql.NullInt64 `db:"parent_id" json:"parent_id,omitempty"`
+	Children  []Comment     `json:"children"`
+	Content   string        `db:"content" json:"content"`
+	CreatedAt time.Time     `db:"created_at" json:"created_at"`
+	Likes     int           `db:"likes" json:"likes"`
+	Dislikes  int           `db:"dislikes" json:"dislikes"`
+	UserLike  int           `db:"user_like" json:"user_like"`
+	Depth     int           `json:"depth"`
+	MaxDepth  int           `json:"max_depth"`
 }
 
 func (Comment) Table() string { return "comments" }

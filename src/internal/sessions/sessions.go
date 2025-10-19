@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,13 +26,10 @@ const defaultSessionTTL = 24 * time.Hour
 //--------------------------------------------------------------------------------------|
 
 type SessionStorage interface {
-	CreateSession(
-		ctx context.Context,
-		userID int,
-		ip, userAgent string,
-	) (*models.Session, error)
+	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
+	UpdateSessionExpiry(ctx context.Context, id string, expiresAt time.Time) error
 }
 
 //--------------------------------------------------------------------------------------|
@@ -39,13 +37,10 @@ type SessionStorage interface {
 //--------------------------------------------------------------------------------------|
 
 type SessionService interface {
-	CreateSession(
-		ctx context.Context,
-		userID int,
-		ip, userAgent string,
-	) (*models.Session, error)
+	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
 	GetSession(ctx context.Context, id string) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
+	UpdateSessionExpiry(ctx context.Context, id string, expiresAt time.Time) error
 }
 
 //--------------------------------------------------------------------------------------|
@@ -78,15 +73,11 @@ type lruCache struct {
 }
 
 //--------------------------------------------------------------------------------------|
-// Functions
-//--------------------------------------------------------------------------------------|
-
-//--------------------------------------------------------------------------------------|
 // NewDBSessionStorage returns a new DBSessionStorage instance
 // with the provided database connection
 //--------------------------------------------------------------------------------------|
 
-func NewDBSessionStorage(db *sql.DB) *DBSessionStorage {
+func NewDBSessionStorage(db *sql.DB, ctx context.Context) *DBSessionStorage {
 	return &DBSessionStorage{db: db}
 }
 
@@ -109,20 +100,6 @@ func NewSessionID() (string, error) {
 }
 
 //--------------------------------------------------------------------------------------|
-// CleanupExpiredSessions deletes expired sessions from the database every interval
-//--------------------------------------------------------------------------------------|
-
-func CleanupExpiredSessions(db *sql.DB, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for range ticker.C {
-		if _, err := db.Exec(`DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP`); err != nil {
-			log.Printf("Failed to cleanup expired sessions: %v", err)
-		}
-	}
-}
-
-//--------------------------------------------------------------------------------------|
 // CreateSession creates a new session in the database and returns it as a Session object
 //--------------------------------------------------------------------------------------|
 
@@ -131,34 +108,48 @@ func (s *DBSessionStorage) CreateSession(
 	userID int,
 	ip, ua string,
 ) (*models.Session, error) {
-	id, err := NewSessionID()
-	if err != nil {
-		return nil, err
-	}
-	expiresAt := time.Now().Add(defaultSessionTTL)
+	const maxRetries = 3
+	var lastErr error
 
-	// Insert the session into the database with the provided parameters
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		id, userID, ip, ua, time.Now(), expiresAt)
-	if err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"failed to create session",
-		)
+	for attempt := 0; attempt < maxRetries; attempt++ {
+		id, err := NewSessionID()
+		if err != nil {
+			return nil, err
+		}
+		expiresAt := time.Now().Add(defaultSessionTTL)
+
+		_, err = s.db.ExecContext(ctx,
+			`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at)
+			 VALUES (?, ?, ?, ?, ?, ?)`,
+			id, userID, ip, ua, time.Now(), expiresAt)
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") ||
+				strings.Contains(err.Error(), "Duplicate entry") {
+				lastErr = err
+				continue
+			}
+			return nil, errormsg.WrapError(
+				err,
+				http.StatusInternalServerError,
+				"failed to create session",
+			)
+		}
+
+		return &models.Session{
+			ID:        id,
+			UserID:    userID,
+			IPAddress: ip,
+			UserAgent: ua,
+			CreatedAt: time.Now(),
+			ExpiresAt: expiresAt,
+		}, nil
 	}
 
-	// Return the created session as a Session object
-	return &models.Session{
-		ID:        id,
-		UserID:    userID,
-		IPAddress: ip,
-		UserAgent: ua,
-		CreatedAt: time.Now(),
-		ExpiresAt: expiresAt,
-	}, nil
+	return nil, errormsg.WrapError(
+		lastErr,
+		http.StatusInternalServerError,
+		"failed to create unique session ID after retries",
+	)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -168,7 +159,9 @@ func (s *DBSessionStorage) CreateSession(
 func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at FROM sessions WHERE id = ?`,
+		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at 
+		FROM sessions 
+		WHERE id = ?`,
 		id,
 	).Scan(
 		&session.ID,
@@ -178,14 +171,47 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 		&session.CreatedAt,
 		&session.ExpiresAt,
 	)
+	if err == sql.ErrNoRows {
+		return nil, errormsg.ErrUnauthorized
+	}
 	if err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"failed to get session",
-		)
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to get session")
 	}
 	return &session, nil
+}
+
+//--------------------------------------------------------------------------------------|
+// UpdateSessionExpiry updates the session's expiration time in the database
+//--------------------------------------------------------------------------------------|
+
+func (s *DBSessionStorage) UpdateSessionExpiry(ctx context.Context, id string, expiresAt time.Time) error {
+	result, err := s.db.ExecContext(
+		ctx,
+		`UPDATE sessions 
+		SET expires_at = ? 
+		WHERE id = ?`,
+		expiresAt,
+		id,
+	)
+	if err != nil {
+		return errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"failed to update session expiry",
+		)
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"failed to check rows affected",
+		)
+	}
+	if rowsAffected == 0 {
+		return errormsg.ErrUnauthorized
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -194,7 +220,9 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 
 func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM sessions WHERE id = ?`,
+		`DELETE 
+		FROM sessions 
+		WHERE id = ?`,
 		id,
 	)
 	if err != nil {
@@ -226,12 +254,10 @@ func NewLRUCache(maxSize int) *lruCache {
 func (c *lruCache) Store(key string, value models.Session) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
+
 	if value.ExpiresAt.Before(time.Now()) {
 		return
 	}
-
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
 
 	if len(c.cache) >= c.maxSize {
 		delete(c.cache, c.keys[0])
@@ -296,7 +322,9 @@ func (sm *SessionManager) CreateSession(
 	if err != nil {
 		return nil, err
 	}
-	sm.cache.Store(s.ID, *s)
+	if s.ExpiresAt.After(time.Now()) {
+		sm.cache.Store(s.ID, *s)
+	}
 	return s, nil
 }
 
@@ -308,23 +336,35 @@ func (sm *SessionManager) GetSession(
 	ctx context.Context,
 	id string,
 ) (*models.Session, error) {
-	// check cache
 	if s, ok := sm.cache.Load(id); ok && s.ExpiresAt.After(time.Now()) {
 		return &s, nil
 	}
 
-	// check database
 	s, err := sm.storage.GetSession(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
-	// store in cache
 	if s.ExpiresAt.After(time.Now()) {
 		sm.cache.Store(id, *s)
 	}
-
 	return s, nil
+}
+
+//--------------------------------------------------------------------------------------|
+// UpdateSessionExpiry updates the session's expiration time in the cache and database
+//--------------------------------------------------------------------------------------|
+
+func (sm *SessionManager) UpdateSessionExpiry(ctx context.Context, id string, expiresAt time.Time) error {
+	if s, ok := sm.cache.Load(id); ok {
+		s.ExpiresAt = expiresAt
+		if s.ExpiresAt.After(time.Now()) {
+			sm.cache.Store(id, s)
+		} else {
+			sm.cache.Delete(id)
+		}
+	}
+	return sm.UpdateSessionExpiry(ctx, id, expiresAt)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -362,6 +402,14 @@ func (sm *SessionManager) Cleanup(
 				i++
 			}
 			sm.cache.mutex.Unlock()
+
+			if dbStorage, ok := sm.storage.(*DBSessionStorage); ok {
+				_, err := dbStorage.db.ExecContext(context.Background(),
+					`DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP`)
+				if err != nil {
+					log.Printf("[error] failed to cleanup expired sessions in database: %v", err)
+				}
+			}
 		case <-stop:
 			return
 		}

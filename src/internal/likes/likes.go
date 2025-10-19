@@ -6,9 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"time"
 
-	"src/internal/auth"
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/sessions"
@@ -26,61 +24,30 @@ func ToggleLikeHandler(
 	sessions sessions.SessionService,
 ) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] /likes handler triggered")
+		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
-		// Only allow POST requests
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "posts.html", map[string]any{"Error": errormsg.ErrMethodNotAllowed.Message}, nil
 		}
 
-		// Get user ID from context
 		userID, ok := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		if !ok {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return "", nil, nil
+			return "posts.html", map[string]any{"Error": "Please log in to like content"}, nil
 		}
 
-		// Get session ID from cookie and validate it
-		sessionID, err := r.Cookie("session_id")
-		if err != nil || sessionID == nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return "", nil, nil
-		}
-		// Get session from database
-		session, err := sessions.GetSession(r.Context(), sessionID.Value)
-		if err != nil || session == nil || session.ExpiresAt.Before(time.Now()) {
-			auth.ClearSessionCookie(w, r)
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return "", nil, nil
-		}
-		// Get user ID from session
-		userID = session.UserID
-
-		// Get target ID, target type, and value from form data and validate
 		targetID := r.FormValue("target_id")
 		targetType := r.FormValue("target_type")
 		value := r.FormValue("value")
 
 		if targetID == "" || targetType == "" || value == "" {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "target_id, target_type, and value are required",
-			}
+			return "posts.html", map[string]any{"Error": errormsg.ErrInvalidTargetType.Message}, nil
 		}
 
-		// Convert target ID and value to integers
 		targetIDInt, err := strconv.Atoi(targetID)
 		if err != nil {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Invalid target_id: must be an integer",
-			}
+			return "posts.html", map[string]any{"Error": errormsg.ErrInvalidTargetType.Message}, nil
 		}
 
-		// Validate target ID based on target type and user ID
 		if targetType == "post" {
 			var postUserID int
 			err = db.QueryRowContext(
@@ -89,10 +56,7 @@ func ToggleLikeHandler(
 				targetIDInt,
 			).Scan(&postUserID)
 			if err != nil || postUserID == userID {
-				return "", nil, errormsg.HTTPError{
-					Code:    http.StatusBadRequest,
-					Message: "Cannot like own post",
-				}
+				return "posts.html", map[string]any{"Error": errormsg.ErrCannotLikeOwnPostOrComment.Message}, nil
 			}
 		} else {
 			var commentUserID int
@@ -102,31 +66,19 @@ func ToggleLikeHandler(
 				targetIDInt,
 			).Scan(&commentUserID)
 			if err != nil || commentUserID == userID {
-				return "", nil, errormsg.HTTPError{
-					Code:    http.StatusBadRequest,
-					Message: "Cannot like own comment",
-				}
+				return "posts.html", map[string]any{"Error": errormsg.ErrCannotLikeOwnPostOrComment.Message}, nil
 			}
 		}
 
-		// Validate target type
 		if targetType != "post" && targetType != "comment" {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Invalid target_type: must be 'post' or 'comment'",
-			}
+			return "posts.html", map[string]any{"Error": errormsg.ErrInvalidTargetType.Message}, nil
 		}
 
-		// Validate value
 		valueInt, err := strconv.Atoi(value)
 		if err != nil || (valueInt != 1 && valueInt != -1) {
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusBadRequest,
-				Message: "Invalid value: must be 1 or -1",
-			}
+			return "posts.html", map[string]any{"Error": errormsg.ErrInvalidTargetType.Message}, nil
 		}
 
-		// Save like/dislike to database
 		_, err = db.ExecContext(
 			r.Context(),
 			`INSERT INTO likes (user_id, target_id, target_type, value)
@@ -139,14 +91,9 @@ func ToggleLikeHandler(
 			valueInt,
 		)
 		if err != nil {
-			return "", nil, errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"Failed to save like/dislike",
-			)
+			return "posts.html", map[string]any{"Error": "Failed to save like/dislike"}, nil
 		}
 
-		// Redirect to post or comment page depending on target type
 		var redirectURL string
 		if targetType == "comment" {
 			var postID int

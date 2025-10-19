@@ -27,7 +27,7 @@ func RegisterHandler(
 	ts *web.TemplateStore,
 ) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] /register handler triggered")
+		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
 		switch r.Method {
 		case http.MethodGet:
@@ -42,13 +42,19 @@ func RegisterHandler(
 
 			// Validate the email, username, and password
 			if err := errormsg.ValidateEmail(email); err != nil {
-				return "register.html", map[string]any{"Error": err.Error()}, nil
+				return "register.html", map[string]any{
+					"Error": err.Error(),
+				}, nil
 			}
 			if err := errormsg.ValidateUsername(username); err != nil {
-				return "register.html", map[string]any{"Error": err.Error()}, nil
+				return "register.html", map[string]any{
+					"Error": err.Error(),
+				}, nil
 			}
 			if err := errormsg.ValidatePassword(password); err != nil {
-				return "register.html", map[string]any{"Error": err.Error()}, nil
+				return "register.html", map[string]any{
+					"Error": err.Error(),
+				}, nil
 			}
 
 			// Register the user with the provided email, username, and password
@@ -67,10 +73,7 @@ func RegisterHandler(
 
 		// If the request method is not GET or POST, return an error
 		default:
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 	}
 }
@@ -85,7 +88,7 @@ func LoginHandler(
 	rl *security.RateLimiter,
 ) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] /login handler triggered")
+		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
 		switch r.Method {
 		// If the request method is GET, render the login page
@@ -101,18 +104,19 @@ func LoginHandler(
 			// Check if the user exists in the database and if the password is correct and not blocked
 			user, err := repo.Login(r.Context(), email, password)
 			if err != nil {
-				return "login.html", map[string]any{"Error": errormsg.ErrInvalidLogin.Message}, nil
+				return "login.html", map[string]any{"Error": errormsg.ErrUnauthorized.Message}, nil
 			}
 			if user.Blocked {
-				return "login.html", map[string]any{"Error": "Account is blocked"}, nil
+				return "login.html", map[string]any{"Error": errormsg.ErrForbidden.Message}, nil
 			}
 
+			// Check if the user has exceeded the rate limit
 			if !rl.Allow(r.RemoteAddr) {
 				return "login.html", map[string]any{"Error": errormsg.ErrRateLimitExceeded.Message}, nil
 			}
 
 			// Set the session cookie
-			setSessionCookie(w, r, &models.Session{})
+			setSessionCookie(w, &models.Session{})
 
 			// Set the user ID and admin status in the context
 			ctx := context.WithValue(r.Context(), utils.CtxKeyUserID{}, user.ID)
@@ -124,10 +128,7 @@ func LoginHandler(
 
 		// If the request method is not GET or POST, return an error
 		default:
-			return "", nil, errormsg.HTTPError{
-				Code:    http.StatusMethodNotAllowed,
-				Message: "Method not allowed",
-			}
+			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 	}
 }
@@ -159,14 +160,14 @@ func RequireAuthMiddleware(
 ) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-			// Check if the user is authenticated
+			// Get the session ID from the cookie
 			cookie, err := r.Cookie("session_id")
 			if err != nil || cookie.Value == "" {
 				http.Redirect(w, r, "/login", http.StatusSeeOther)
 				return "", nil, nil
 			}
 
-			// Check if the session is valid
+			// Get the session from the database
 			session, err := sessions.GetSession(r.Context(), cookie.Value)
 			if err != nil || session.ExpiresAt.Before(time.Now()) {
 				ClearSessionCookie(w, r)
@@ -174,13 +175,11 @@ func RequireAuthMiddleware(
 				return "", nil, nil
 			}
 
-			// Check if the user is blocked in the database and redirect to the login page
+			// Check if the user is blocked
 			var blocked bool
 			err = db.QueryRowContext(
 				r.Context(),
-				`SELECT blocked 
-				FROM users 
-				WHERE id = ?`,
+				`SELECT blocked FROM users WHERE id = ?`,
 				session.UserID,
 			).Scan(&blocked)
 			if err != nil || blocked {
@@ -189,16 +188,19 @@ func RequireAuthMiddleware(
 				return "", nil, nil
 			}
 
-			// Set the user ID in the context
-			ctx := context.WithValue(r.Context(), utils.CtxKeyUserID{}, session.UserID)
+			// Refresh session expiry
+			newExpiry := time.Now().Add(24 * time.Hour)
+			err = sessions.UpdateSessionExpiry(r.Context(), session.ID, newExpiry)
+			if err == nil {
+				setSessionCookie(w, &models.Session{ID: session.ID, UserID: session.UserID, ExpiresAt: newExpiry})
+			}
 
-			// Set the admin status in the context and call the next handler
+			// Set the user ID and admin status in the context
+			ctx := context.WithValue(r.Context(), utils.CtxKeyUserID{}, session.UserID)
 			var role string
 			err = db.QueryRowContext(
 				r.Context(),
-				`SELECT role 
-				FROM users 
-				WHERE id = ?`,
+				`SELECT role FROM users WHERE id = ?`,
 				session.UserID,
 			).Scan(&role)
 			if err != nil {
@@ -208,7 +210,7 @@ func RequireAuthMiddleware(
 			}
 			ctx = context.WithValue(ctx, utils.CtxKeyIsAdmin{}, role == "admin")
 
-			// Call the next handler
+			// Pass the request to the next handler
 			return next(w, r.WithContext(ctx))
 		}
 	}
@@ -261,13 +263,14 @@ func AdminMiddleware(db *sql.DB) func(middleware.PageHandler) middleware.PageHan
 // setSessionCookie sets the session cookie with the given session ID and expiration date
 //--------------------------------------------------------------------------------------|
 
-func setSessionCookie(w http.ResponseWriter, r *http.Request, session *models.Session) {
+func setSessionCookie(w http.ResponseWriter, session *models.Session) {
+	secure := utils.Getenv("FORCE_HTTPS", "false") == "true"
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_id",
 		Value:    session.ID,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   r.TLS != nil,
+		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
 		Expires:  session.ExpiresAt,
 		MaxAge:   int(time.Until(session.ExpiresAt).Seconds()),
@@ -307,11 +310,7 @@ func PageHandlerToHTTP(h middleware.PageHandler, ts *web.TemplateStore) http.Han
 				errormsg.RespondError(w, httpErr, r)
 				return
 			}
-			errormsg.RespondError(w,
-				errormsg.HTTPError{
-					Code:    http.StatusInternalServerError,
-					Message: "Internal server error",
-				}, r)
+			errormsg.RespondError(w, errormsg.ErrInternalServerError, r)
 			return
 		}
 
@@ -322,11 +321,7 @@ func PageHandlerToHTTP(h middleware.PageHandler, ts *web.TemplateStore) http.Han
 				if httpErr, ok := err.(errormsg.HTTPError); ok {
 					errormsg.RespondError(w, httpErr, r)
 				} else {
-					errormsg.RespondError(w,
-						errormsg.HTTPError{
-							Code:    http.StatusInternalServerError,
-							Message: "Failed to render template",
-						}, r)
+					errormsg.RespondError(w, errormsg.ErrInternalServerError, r)
 				}
 				return
 			}
