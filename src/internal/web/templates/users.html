@@ -5,7 +5,7 @@
 <div class="user">
     <p><strong>Username:</strong> {{ .Username }}</p>
     <p><strong>Email:</strong> {{ .Email }}</p>
-    <p><strong>Blocked:</strong> {{ .Blocked }}</p>
+    <p><strong>Blocked:</strong> <span class="{{ if .Blocked }}blocked{{ end }}">{{ .Blocked }}</span></p>
 
     {{ if $.IsAdmin }}
     <form method="POST" action="/users/block">

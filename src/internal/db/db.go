@@ -22,7 +22,7 @@ func Migrate(db *sql.DB) error {
 		return err
 	}
 
-	// Read and execute schema file
+	// Read schema file
 	schemaPath := os.Getenv("SCHEMA_PATH")
 	if schemaPath == "" {
 		schemaPath = "internal/db/schema.sql"

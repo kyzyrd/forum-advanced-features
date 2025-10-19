@@ -25,7 +25,10 @@ type Repository interface {
 		filter string,
 		limit, offset int,
 	) ([]models.Post, error)
-	CreateCategory(ctx context.Context, name string) (*models.Category, error)
+	CreateCategory(
+		ctx context.Context,
+		name string,
+	) (*models.Category, error)
 }
 
 type DBRepo struct {
@@ -37,16 +40,12 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 }
 
 //--------------------------------------------------------------------------------------|
-// Handlers
-//--------------------------------------------------------------------------------------|
-
-//--------------------------------------------------------------------------------------|
 // CreateCategoryHandler creates a new category and redirects to the categories page
 //--------------------------------------------------------------------------------------|
 
 func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /categories/create handler triggered")
+		log.Printf("[handler] /categories/create handler triggered")
 
 		// Check if the request method is POST
 		if r.Method != http.MethodPost {
@@ -57,7 +56,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHan
 		}
 
 		// Get the category name from the form
-		name := strings.TrimSpace(r.FormValue("name"))
+		name := ts.Sanitize(r.FormValue("name"))
 		if name == "" || len([]rune(name)) > 50 {
 			return "categories.html", map[string]any{
 				"Error": "Category name required",
@@ -86,7 +85,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHan
 
 func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /categories handler triggered")
+		log.Printf("[handler] /categories handler triggered")
 
 		// Check if the request method is GET
 		if r.Method != http.MethodGet {
@@ -99,7 +98,9 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		// Query the database for all categories ordered by name
 		rows, err := db.QueryContext(
 			r.Context(),
-			`SELECT id, name FROM categories ORDER BY name ASC`,
+			`SELECT id, name 
+			FROM categories 
+			ORDER BY name ASC`,
 		)
 		if err != nil {
 			log.Printf("Failed to load categories: %v", err)
@@ -132,10 +133,8 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			}
 		}
 
-		// Render the categories page
-		return "categories.html", map[string]any{
-			"Categories": categories,
-		}, nil
+		// Render the categories page with the list of categories and any errors
+		return "categories.html", map[string]any{"Categories": categories}, nil
 	}
 }
 
@@ -147,9 +146,16 @@ func (r *DBRepo) CreateCategory(
 	ctx context.Context,
 	name string,
 ) (*models.Category, error) {
+	// Begin a transaction
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to begin transaction")
+	}
+	defer tx.Rollback()
 
 	// Validate the category name
 	if name == "" {
+		tx.Rollback()
 		return nil, errormsg.HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "Category name cannot be empty",
@@ -157,17 +163,21 @@ func (r *DBRepo) CreateCategory(
 	}
 
 	// Insert the category into the database
-	res, err := r.db.ExecContext(ctx,
-		`INSERT INTO categories (name) VALUES (?)`,
+	res, err := r.db.ExecContext(
+		ctx,
+		`INSERT INTO categories (name) 
+		VALUES (?)`,
 		name,
 	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			tx.Rollback()
 			return nil, errormsg.HTTPError{
 				Code:    http.StatusConflict,
 				Message: "Category already exists",
 			}
 		}
+		tx.Rollback()
 		return nil, errormsg.WrapError(
 			err,
 			http.StatusInternalServerError,
@@ -178,10 +188,20 @@ func (r *DBRepo) CreateCategory(
 	// Retrieve the ID of the inserted row
 	id, err := res.LastInsertId()
 	if err != nil {
+		tx.Rollback()
 		return nil, errormsg.WrapError(
 			err,
 			http.StatusInternalServerError,
 			"Failed to retrieve last insert ID",
+		)
+	}
+
+	// Commit the transaction
+	if err := tx.Commit(); err != nil {
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"Failed to commit transaction",
 		)
 	}
 
@@ -196,7 +216,8 @@ func (r *DBRepo) CreateCategory(
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 
 	// Query the database for all categories ordered by name
-	rows, err := r.db.QueryContext(ctx,
+	rows, err := r.db.QueryContext(
+		ctx,
 		`SELECT id, name 
 		FROM categories 
 		ORDER BY name ASC`,
@@ -304,16 +325,16 @@ func (r *DBRepo) GetPostsByCategory(
 	// Iterate over the rows
 	var posts []models.PostWithDetails
 	for rows.Next() {
-		var p models.PostWithDetails
+		var post models.PostWithDetails
 		if err := rows.Scan(
-			&p.ID,
-			&p.UserID,
-			&p.Title,
-			&p.Body,
-			&p.CreatedAt,
-			&p.Username,
-			&p.Likes,
-			&p.Dislikes,
+			&post.ID,
+			&post.UserID,
+			&post.Title,
+			&post.Body,
+			&post.CreatedAt,
+			&post.Username,
+			&post.Likes,
+			&post.Dislikes,
 		); err != nil {
 			return nil, errormsg.WrapError(
 				err,
@@ -323,12 +344,13 @@ func (r *DBRepo) GetPostsByCategory(
 		}
 
 		// Query the database for categories associated with the post
-		catRows, err := r.db.QueryContext(ctx,
+		catRows, err := r.db.QueryContext(
+			ctx,
 			`SELECT c.id, c.name
 			FROM categories c
 			JOIN post_categories pc ON pc.category_id = c.id
 			WHERE pc.post_id = ?`,
-			p.ID,
+			post.ID,
 		)
 		if err != nil {
 			return nil, errormsg.WrapError(
@@ -349,12 +371,12 @@ func (r *DBRepo) GetPostsByCategory(
 					"Failed to scan post category row",
 				)
 			}
-			p.Categories = append(p.Categories, cat)
+			post.Categories = append(post.Categories, cat)
 		}
 		catRows.Close()
 
 		// Append the post to the slice
-		posts = append(posts, p)
+		posts = append(posts, post)
 	}
 
 	// Check for any errors during iteration

@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS posts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id);
+CREATE INDEX IF NOT EXISTS idx_posts_created_at ON posts(created_at);
 
 -- Optional trigger to auto-update timestamps
 CREATE TRIGGER IF NOT EXISTS trg_posts_updated_at
@@ -70,9 +71,10 @@ CREATE TABLE IF NOT EXISTS comments (
     user_id INTEGER NOT NULL,
     post_id INTEGER NOT NULL,
     parent_id INTEGER DEFAULT NULL,
-    content TEXT NOT NULL CHECK(length(content) <= 1250),
+    content TEXT NOT NULL CHECK(length(TRIM(content)) BETWEEN 1 AND 1250),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME,
+    depth INTEGER NOT NULL DEFAULT 0 CHECK(depth >= 0 AND depth <= 5),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
     FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE
@@ -80,6 +82,18 @@ CREATE TABLE IF NOT EXISTS comments (
 
 CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
 CREATE INDEX IF NOT EXISTS idx_comments_parent_id ON comments(parent_id);
+CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
+
+-- Trigger to set comment depth based on parent comment
+CREATE TRIGGER IF NOT EXISTS trg_comments_set_depth
+BEFORE INSERT ON comments
+FOR EACH ROW
+WHEN NEW.parent_id IS NOT NULL
+BEGIN
+    UPDATE comments
+    SET depth = (SELECT depth + 1 FROM comments WHERE id = NEW.parent_id)
+    WHERE id = NEW.id;
+END;
 
 -- Optional trigger to auto-update timestamps
 CREATE TRIGGER IF NOT EXISTS trg_comments_updated_at

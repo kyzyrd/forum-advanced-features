@@ -99,13 +99,15 @@ type Repository interface {
 
 func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /posts handler triggered")
+		log.Printf("[handler] /posts handler triggered")
 
-		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
+		// Check if the user is logged in
+		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int) //????
 		filter := r.URL.Query().Get("filter")
 		categoryIDStr := r.URL.Query().Get("category")
 		limit, offset := web.GetLimitOffset(r)
 
+		// Get the list of posts
 		categoryID, _ := strconv.Atoi(categoryIDStr)
 		repo := NewDBRepo(db)
 		posts, err := repo.GetPosts(
@@ -134,7 +136,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 
 func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /posts/create handler triggered")
+		log.Printf("[handler] /posts/create handler triggered")
 
 		// Check if the user is logged in
 		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
@@ -218,7 +220,8 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 				log.Printf("Failed to create post: %v", err)
 				return "create_post.html", map[string]any{"Error": "Failed to create post"}, nil
 			}
-			return "", map[string]string{"Redirect": "/posts"}, nil
+			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			return "", nil, nil
 
 		// If the request method is not GET or POST, return an error
 		default:
@@ -236,7 +239,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler
 
 func DeletePostHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /posts/delete handler triggered")
+		log.Printf("[handler] /posts/delete handler triggered")
 
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.HTTPError{
@@ -456,25 +459,25 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 
 	// Build a map of comments by ID for quick lookup
 	for i := range flat {
-		c := &flat[i]
-		byID[c.ID] = c
+		comment := &flat[i]
+		byID[comment.ID] = comment
 	}
 
 	// Build the comment tree by adding comments to their parents
-	for _, c := range byID {
-		if c.ParentID != nil {
-			if parent, ok := byID[*c.ParentID]; ok && parentDepth(parent) < maxDepth {
-				parent.Children = append(parent.Children, c)
+	for _, comment := range byID {
+		if comment.ParentID != nil {
+			if parent, ok := byID[*comment.ParentID]; ok && parentDepth(parent) < maxDepth {
+				parent.Children = append(parent.Children, comment)
 				continue
 			}
 		}
-		roots = append(roots, c)
+		roots = append(roots, comment)
 	}
 
 	// Sort the comments by creation date for each level of the tree
-	for _, c := range byID {
-		sort.SliceStable(c.Children, func(i, j int) bool {
-			return c.Children[i].CreatedAt.Before(c.Children[j].CreatedAt)
+	for _, comment := range byID {
+		sort.SliceStable(comment.Children, func(i, j int) bool {
+			return comment.Children[i].CreatedAt.Before(comment.Children[j].CreatedAt)
 		})
 	}
 
@@ -485,9 +488,9 @@ func buildCommentTree(flat []CommentView) []*CommentView {
 // Determine the depth of a comment in the comment tree (0 = root)
 //--------------------------------------------------------------------------------------|
 
-func parentDepth(c *CommentView) int {
+func parentDepth(comment *CommentView) int {
 	depth := 0
-	for c.ParentID != nil && depth < 100 {
+	for comment.ParentID != nil && depth < 100 {
 		depth++
 	}
 	return depth
@@ -568,10 +571,10 @@ func (r *DBRepo) GetPosts(
 	// Scan the rows into the PostWithDetails struct and append to the posts slice
 	var posts []models.PostWithDetails
 	for rows.Next() {
-		var p models.PostWithDetails
+		var post models.PostWithDetails
 		var catIDs, catNames sql.NullString
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Title, &p.Body, &p.CreatedAt,
-			&p.Username, &p.Likes, &p.Dislikes, &catIDs, &catNames); err != nil {
+		if err := rows.Scan(&post.ID, &post.UserID, &post.Title, &post.Body, &post.CreatedAt,
+			&post.Username, &post.Likes, &post.Dislikes, &catIDs, &catNames); err != nil {
 			return nil, errormsg.WrapError(
 				err,
 				http.StatusInternalServerError,
@@ -586,11 +589,11 @@ func (r *DBRepo) GetPosts(
 					continue
 				}
 				if id, err := strconv.Atoi(ids[i]); err == nil {
-					p.Categories = append(p.Categories, models.Category{ID: id, Name: names[i]})
+					post.Categories = append(post.Categories, models.Category{ID: id, Name: names[i]})
 				}
 			}
 		}
-		posts = append(posts, p)
+		posts = append(posts, post)
 	}
 
 	// Check for any errors during iteration
@@ -641,20 +644,12 @@ func (r *DBRepo) CreatePost(
 		}
 	}
 
-	// Validate title and body
-	if len([]rune(title)) == 0 || len([]rune(title)) > 200 {
-		tx.Rollback()
-		return nil, errormsg.HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "Title must be 1-200 characters",
-		}
+	if err := errormsg.ValidatePostTitle(title); err != nil {
+		
 	}
-	if len([]rune(body)) == 0 || len([]rune(body)) > 3000 {
-		tx.Rollback()
-		return nil, errormsg.HTTPError{
-			Code:    http.StatusBadRequest,
-			Message: "body must be 1-3000 characters",
-		}
+
+	if err := errormsg.ValidatePostBody(body); err != nil {
+
 	}
 
 	// Insert the post into the database
@@ -770,13 +765,15 @@ func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
 
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	// Query the database for all categories ordered by name
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.db.QueryContext(
+		ctx, `
 		SELECT id, name 
 		FROM categories 
 		ORDER BY name ASC`,
 	)
 	if err != nil {
-		return nil, errormsg.WrapError(err,
+		return nil, errormsg.WrapError(
+			err,
 			http.StatusInternalServerError,
 			"Failed to query categories",
 		)

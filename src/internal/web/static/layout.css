@@ -49,15 +49,8 @@ nav a {
 }
 
 nav a:hover {
-    color: #ffbf80; /* Higher contrast */
-    text-shadow: 0 0 8px #ffbf80;
-}
-.error {
-    color: #ff5555;
-    background: #2a1b1b;
-    padding: 0.5rem;
-    border-radius: 4px;
-    margin-bottom: 1rem;
+    color: #ffbf80;
+    background: rgba(255, 191, 128, 0.1);
 }
 
 /* ==================== */

@@ -15,16 +15,12 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// Context keys
-//--------------------------------------------------------------------------------------|
-
-//--------------------------------------------------------------------------------------|
 // CreateCommentHandler creates a new comment and redirects to the post
 //--------------------------------------------------------------------------------------|
 
 func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /comments/create handler triggered")
+		log.Printf("[handler] /comments/create handler triggered")
 
 		// Only allow POST requests
 		if r.Method != http.MethodPost {
@@ -72,7 +68,9 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		var exists bool
 		err = db.QueryRowContext(
 			r.Context(),
-			`SELECT EXISTS(SELECT 1 FROM posts WHERE id = ?)`,
+			`SELECT EXISTS(SELECT 1 
+			FROM posts 
+			WHERE id = ?)`,
 			postIDInt,
 		).Scan(&exists)
 		if err != nil || !exists {
@@ -87,9 +85,13 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		var parentIDInt sql.NullInt64
 		if parentID != "" {
 			var count int
-			if err := db.QueryRowContext(r.Context(),
-				`SELECT COUNT(*) FROM comments WHERE id = ? AND post_id = ?`,
-				parentID, postIDInt,
+			if err := db.QueryRowContext(
+				r.Context(),
+				`SELECT COUNT(*) 
+				FROM comments 
+				WHERE id = ? AND post_id = ?`,
+				parentID,
+				postIDInt,
 			).Scan(&count); err != nil || count == 0 {
 				return "", nil, errormsg.HTTPError{
 					Code:    http.StatusBadRequest,
@@ -99,7 +101,9 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			var p int
 			if err := db.QueryRowContext(
 				r.Context(),
-				`SELECT id FROM comments WHERE id = ?`,
+				`SELECT id 
+				FROM comments 
+				WHERE id = ?`,
 				parentID,
 			).Scan(&p); err == nil {
 				parentIDInt = sql.NullInt64{Int64: int64(p), Valid: true}
@@ -108,15 +112,26 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 
 		// Save the comment to the database
 		if parentIDInt.Valid {
-			_, err = db.ExecContext(r.Context(),
+			_, err = db.ExecContext(
+				r.Context(),
 				`INSERT INTO comments (user_id, post_id, parent_id, content, created_at)
 				 VALUES (?, ?, ?, ?, ?)`,
-				userID, postIDInt, parentIDInt.Int64, content, time.Now())
+				userID,
+				postIDInt,
+				parentIDInt.Int64,
+				content,
+				time.Now(),
+			)
 		} else {
-			_, err = db.ExecContext(r.Context(),
+			_, err = db.ExecContext(
+				r.Context(),
 				`INSERT INTO comments (user_id, post_id, content, created_at)
 				 VALUES (?, ?, ?, ?)`,
-				userID, postIDInt, content, time.Now())
+				userID,
+				postIDInt,
+				content,
+				time.Now(),
+			)
 		}
 		if err != nil {
 			log.Printf("Failed to save comment: %v", err)
@@ -139,7 +154,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 
 func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Println(">>> /comments/delete handler triggered")
+		log.Printf("[handler] /comments/delete handler triggered")
 
 		// Only allow POST requests
 		if r.Method != http.MethodPost {
@@ -161,8 +176,11 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 
 		// Check if the comment exists
 		var postID int
-		err = db.QueryRowContext(r.Context(),
-			`SELECT post_id FROM comments WHERE id = ?`,
+		err = db.QueryRowContext(
+			r.Context(),
+			`SELECT post_id 
+			FROM comments 
+			WHERE id = ?`,
 			commentID,
 		).Scan(&postID)
 		if err != nil {
@@ -173,8 +191,11 @@ func DeleteCommentHandler(db *sql.DB) middleware.PageHandler {
 		}
 
 		// Delete the comment from the database
-		_, err = db.ExecContext(r.Context(),
-			`DELETE FROM comments WHERE id = ?`,
+		_, err = db.ExecContext(
+			r.Context(),
+			`DELETE 
+			FROM comments 
+			WHERE id = ?`,
 			commentID,
 		)
 		if err != nil {

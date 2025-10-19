@@ -26,7 +26,6 @@
 .post-body {
   max-width: 100%;
   overflow-wrap: break-word;
-  word-break: break-word;
 }
 
 .post p, .comment p {
@@ -53,6 +52,11 @@
     border-left: 2px solid #555;
 }
 
+.blocked {
+    color: #ff6666;
+    font-weight: bold;
+}
+
 .user {
   border: 1px solid #333;
   border-radius: 8px;
@@ -74,7 +78,6 @@
     color: #eee;
     transition: border-color 0.2s ease-in-out, background 0.2s, color 0.2s;
 }
-
 
 .posts, .post, .comment, .post-body, .user {
     overflow-wrap: break-word;

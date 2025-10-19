@@ -5,15 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ .Title }}</title>
-    {{ $protocol := "https" }}
-    {{ if eq .ForceHTTP "true" }}
-        {{ $protocol = "http" }}
-    {{ end }}
-    <link rel="stylesheet" href="{{ $protocol }}://{{ .Host }}/static/reset.css">
-    <link rel="stylesheet" href="{{ $protocol }}://{{ .Host }}/static/layout.css">
-    <link rel="stylesheet" href="{{ $protocol }}://{{ .Host }}/static/typography.css">
-    <link rel="stylesheet" href="{{ $protocol }}://{{ .Host }}/static/components.css">
-    <link rel="stylesheet" href="{{ $protocol }}://{{ .Host }}/static/forms.css">
+    <link rel="stylesheet" href="/static/reset.css">
+    <link rel="stylesheet" href="/static/layout.css">
+    <link rel="stylesheet" href="/static/typography.css">
+    <link rel="stylesheet" href="/static/components.css">
+    <link rel="stylesheet" href="/static/forms.css">
 </head>
 <body>
     <header>

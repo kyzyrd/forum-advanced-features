@@ -13,6 +13,7 @@ import (
 //--------------------------------------------------------------------------------------|
 
 type CtxKeyUserID struct{}
+type CtxKeyIsAdmin struct{}
 
 //--------------------------------------------------------------------------------------|
 // GetClientIP returns the client IP address from the request header or the remote address

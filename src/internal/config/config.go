@@ -86,7 +86,7 @@ func Setup() (*Config, error) {
 
 	// init config for the server routes
 	port := utils.GetIntEnv("PORT", defaultPort)
-	cacheIntrvl := utils.GetDurationEnv("CACHE_CLEANUP_INTERVAL", defaultCacheInterval)
+	cacheInterval := utils.GetDurationEnv("CACHE_CLEANUP_INTERVAL", defaultCacheInterval)
 
 	// init server config and dependencies
 	ctx, cancel := context.WithCancel(context.Background())
@@ -95,7 +95,7 @@ func Setup() (*Config, error) {
 		Template:             tmpl,
 		Mux:                  http.NewServeMux(),
 		Port:                 port,
-		CacheCleanupInterval: cacheIntrvl,
+		CacheCleanupInterval: cacheInterval,
 		Ctx:                  ctx,
 		Cancel:               cancel,
 	}
@@ -156,12 +156,10 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 						d.Template,
 					),
 				)},
-				{"/login", middleware.FormMiddleware(
-					auth.LoginHandler(
-						users.NewDBRepo(d.DB),
-						d.Template,
-						d.RateLimiter,
-					),
+				{"/login", auth.LoginHandler(
+					users.NewDBRepo(d.DB),
+					d.Template,
+					d.RateLimiter,
 				),
 				},
 				{"/posts", posts.GetPostsHandler(d.DB, d.Template)},
@@ -266,8 +264,7 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 
 func chainPageMiddleware(
 	h middleware.PageHandler,
-	middlewares ...func(middleware.PageHandler,
-	) middleware.PageHandler,
+	middlewares ...func(middleware.PageHandler) middleware.PageHandler,
 ) middleware.PageHandler {
 	for _, m := range middlewares {
 		h = m(h)
@@ -291,10 +288,12 @@ func (c *Config) Close() {
 //--------------------------------------------------------------------------------------|
 
 func StartServer(cfg *Config) {
-	// start listener on configured port
+	// setup listener
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	log.Printf("[debug] starting listener on %s", addr)
-	lstnr, err := net.Listen("tcp", addr)
+
+	// start listener
+	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatalf("[fatal] listen on port %d: %v", cfg.Port, err)
 	}
@@ -318,7 +317,7 @@ func StartServer(cfg *Config) {
 
 	// start server
 	log.Printf("[server] running at http://localhost:%d", cfg.Port)
-	if err := srv.Serve(lstnr); err != nil && err != http.ErrServerClosed {
+	if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("[fatal] server failed: %v", err)
 	}
 }

@@ -117,27 +117,34 @@ func AsHTTPError(err error, defaultCode int) HTTPError {
 }
 
 //--------------------------------------------------------------------------------------|
-// Validation functions
-//--------------------------------------------------------------------------------------|
-
-//--------------------------------------------------------------------------------------|
 // ValidateEmail checks if the email is valid and not already in use
 //--------------------------------------------------------------------------------------|
 
 func ValidateEmail(email string) error {
 	email = strings.TrimSpace(email)
 	if email == "" {
-		return HTTPError{Code: http.StatusBadRequest, Message: "email is required"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "email is required",
+		}
 	}
 	if len([]rune(email)) > MaxEmailLen {
-		return HTTPError{Code: http.StatusBadRequest, Message: "email too long (max 254 chars)"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "email too long (max 254 chars)",
+		}
 	}
 	if !emailRegex.MatchString(email) {
-		return HTTPError{Code: http.StatusBadRequest, Message: "invalid email format"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "invalid email format"}
 	}
 	parts := strings.Split(email, "@")
 	if len(parts) != 2 || len(parts[1]) < 3 || strings.Contains(parts[1], "..") {
-		return HTTPError{Code: http.StatusBadRequest, Message: "invalid email domain"}
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "invalid email domain",
+		}
 	}
 	return nil
 }
@@ -194,6 +201,50 @@ func ValidatePassword(password string) error {
 		return HTTPError{
 			Code:    http.StatusBadRequest,
 			Message: "password must include uppercase, lowercase, number, and special character",
+		}
+	}
+	return nil
+}
+
+func ValidatePostTitle(title string) error {
+	title = strings.TrimSpace(title)
+	if len([]rune(title)) == 0 || len([]rune(title)) > 200 {
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "title must be 1-200 characters",
+		}
+	}
+	return nil
+}
+
+func ValidatePostBody(body string) error {
+	body = strings.TrimSpace(body)
+	if len([]rune(body)) == 0 || len([]rune(body)) > 3000 {
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "body must be 1-3000 characters",
+		}
+	}
+	return nil
+}
+
+func ValidateCategoryName(name string) error {
+	name = strings.TrimSpace(name)
+	if len([]rune(name)) == 0 || len([]rune(name)) > 50 {
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "category name must be 1-50 characters",
+		}
+	}
+	return nil
+}
+
+func ValidateComment(comment string) error {
+	comment = strings.TrimSpace(comment)
+	if len([]rune(comment)) == 0 || len([]rune(comment)) > 1000 {
+		return HTTPError{
+			Code:    http.StatusBadRequest,
+			Message: "comment must be 1-1250 characters",
 		}
 	}
 	return nil

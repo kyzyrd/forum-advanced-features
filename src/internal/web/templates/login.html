@@ -5,7 +5,7 @@
 {{end}}
 <form method="POST" action="/login">
     <label for="email">Email:</label>
-    <input type="email" name="email" id="email" required aria-label="Email">
+    <input type="email" name="email" id="email" maxlength="254" required aria-label="Email">
     <label for="password">Password:</label>
     <input type="password" name="password" id="password" required aria-label="Password">
     <button type="submit" aria-label="Login">Login</button>

@@ -7,7 +7,6 @@ header h1, h2, h3 {
     line-height: 1.4;
     letter-spacing: 0.3px;
     overflow-wrap: break-word;
-    text-shadow: 0 0 6px rgba(254, 157, 61, 0.3);
 }
 header h1 {
     font-size: 16px;
