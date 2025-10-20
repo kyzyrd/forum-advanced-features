@@ -70,16 +70,13 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
-		// Check if the user is logged in
 		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		isAdmin, _ := r.Context().Value(utils.CtxKeyIsAdmin{}).(bool)
 
-		// Get the query parameters
 		filter := r.URL.Query().Get("filter")
 		categoryIDStr := r.URL.Query().Get("category")
 		limit, offset := web.GetLimitOffset(r)
 
-		// Parse the category ID
 		var categoryID int
 		if categoryIDStr != "" {
 			var err error
@@ -92,7 +89,6 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			}
 		}
 
-		// Get the posts from the database based on the provided filters
 		repo := NewDBRepo(db)
 		posts, err := repo.GetPosts(r.Context(), userID, filter, categoryID, limit, offset)
 		if err != nil {
@@ -102,7 +98,6 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			}, nil
 		}
 
-		// Get the categories from the database to be used in the template
 		categories, err := repo.GetCategories(r.Context())
 		if err != nil {
 			log.Printf("Failed to get categories: %v", err)
@@ -131,11 +126,9 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
-		// Check if the user is logged in
 		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		isAdmin, _ := r.Context().Value(utils.CtxKeyIsAdmin{}).(bool)
 
-		// Get the post ID from the URL
 		postIDStr := strings.TrimPrefix(r.URL.Path, "/posts/")
 		postID, err := strconv.Atoi(postIDStr)
 		if err != nil {
@@ -144,7 +137,6 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			}, nil
 		}
 
-		// Get the post from the database
 		repo := NewDBRepo(db)
 		post, err := repo.GetPost(r.Context(), postID, userID)
 		if err != nil {
@@ -154,7 +146,6 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			}, nil
 		}
 
-		// Get the comments from the database
 		comments, err := repo.GetComments(r.Context(), postID, userID)
 		if err != nil {
 			log.Printf("Failed to get comments: %v", err)
@@ -163,7 +154,6 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			}, nil
 		}
 
-		// Render the post page with the retrieved data
 		return "post.html", map[string]any{
 			"Post":     post,
 			"Comments": comments,
@@ -177,11 +167,14 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 // CreatePostHandler creates a new post and redirects to the post page
 //--------------------------------------------------------------------------------------|
 
-func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, limiter *security.RateLimiter) middleware.PageHandler {
+func CreatePostHandler(
+	db *sql.DB,
+	ts *web.TemplateStore,
+	limiter *security.RateLimiter,
+) middleware.PageHandler {
 	return security.RateLimitMiddleware(limiter)(func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
-		// Check if the user is logged in and has the required permissions
 		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 		if userID == 0 {
 			return "", nil, errormsg.ErrUnauthorized
@@ -284,7 +277,12 @@ func DeletePostHandler(db *sql.DB) middleware.PageHandler {
 // Get posts from the database based on the provided filters
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, categoryID, limit, offset int) ([]models.Post, error) {
+func (r *DBRepo) GetPosts(
+	ctx context.Context,
+	userID int,
+	filter string,
+	categoryID, limit, offset int,
+) ([]models.Post, error) {
 	query := `
 		SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
 			COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) as likes,
@@ -364,7 +362,10 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID int, filter string, catego
 	return posts, nil
 }
 
-func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
+func (r *DBRepo) GetPost(
+	ctx context.Context,
+	postID, userID int,
+) (*models.Post, error) {
 	var post models.Post
 	err := r.db.QueryRowContext(ctx,
 		`SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
@@ -425,7 +426,10 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 
 	return &post, nil
 }
-func (r *DBRepo) GetComments(ctx context.Context, postID, userID int) ([]models.Comment, error) {
+func (r *DBRepo) GetComments(
+	ctx context.Context,
+	postID, userID int,
+) ([]models.Comment, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT c.id, c.user_id, u.username, c.content, c.created_at, c.parent_id,
 				COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) as likes,
@@ -483,7 +487,6 @@ func (r *DBRepo) GetComments(ctx context.Context, postID, userID int) ([]models.
 		)
 	}
 
-	// Build comment hierarchy with depth limit
 	for i, c := range comments {
 		if c.ParentID.Valid {
 			if parent, ok := commentMap[int(c.ParentID.Int64)]; ok && comments[i].Depth < maxDepth {
@@ -493,7 +496,6 @@ func (r *DBRepo) GetComments(ctx context.Context, postID, userID int) ([]models.
 		}
 	}
 
-	// Filter top-level comments
 	var topLevel []models.Comment
 	for _, c := range comments {
 		if !c.ParentID.Valid {
@@ -640,7 +642,11 @@ func toInterfaceSlice(ids []int) []interface{} {
 // Delete a post from the database by ID and return an error if it fails
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) DeletePost(ctx context.Context, id, userID int, isAdmin bool) error {
+func (r *DBRepo) DeletePost(
+	ctx context.Context,
+	id, userID int,
+	isAdmin bool,
+) error {
 	if !isAdmin {
 		var postUserID int
 		err := r.db.QueryRowContext(ctx, `SELECT user_id FROM posts WHERE id = ?`, id).Scan(&postUserID)

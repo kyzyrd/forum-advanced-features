@@ -91,7 +91,6 @@ func (r *DBRepo) Register(
 	ctx context.Context,
 	email, username, password string,
 ) (*models.User, error) {
-	// Check if email already exists in the database or not
 	var exists bool
 	if err := r.checkEmailStmt.QueryRowContext(ctx, email).Scan(&exists); err != nil {
 		return nil, errormsg.WrapError(err,
@@ -103,7 +102,6 @@ func (r *DBRepo) Register(
 		return nil, errormsg.ErrDuplicateEmail
 	}
 
-	// Check if username already exists in the database or not
 	if err := r.checkUsernameStmt.QueryRowContext(ctx, username).Scan(&exists); err != nil {
 		return nil, errormsg.WrapError(err,
 			http.StatusInternalServerError,
@@ -114,7 +112,6 @@ func (r *DBRepo) Register(
 		return nil, errormsg.ErrDuplicateUsername
 	}
 
-	// Hash the password using bcrypt with a cost of 2
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost+2)
 	if err != nil {
 		return nil, errormsg.WrapError(err,
@@ -123,7 +120,6 @@ func (r *DBRepo) Register(
 		)
 	}
 
-	// Insert the user into the database with the provided parameters
 	now := time.Now()
 	res, err := r.registerStmt.ExecContext(
 		ctx,
@@ -148,7 +144,6 @@ func (r *DBRepo) Register(
 		)
 	}
 
-	// Return the user
 	return &models.User{
 		ID:           int(id),
 		Username:     username,
@@ -168,7 +163,6 @@ func (r *DBRepo) Login(
 	ctx context.Context,
 	email, password string,
 ) (*models.User, error) {
-	// Validate the email
 	if err := errormsg.ValidateEmail(email); err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -177,7 +171,6 @@ func (r *DBRepo) Login(
 		)
 	}
 
-	// Validate the password
 	if err := errormsg.ValidatePassword(password); err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -186,7 +179,6 @@ func (r *DBRepo) Login(
 		)
 	}
 
-	// Fetch the user from the database with the provided email and password hash
 	var user models.User
 	err := r.loginStmt.QueryRowContext(ctx, email).Scan(
 		&user.ID,
@@ -207,7 +199,6 @@ func (r *DBRepo) Login(
 		)
 	}
 
-	// Compare the provided password with the stored password hash
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
 		return nil, errormsg.ErrUnauthorized
 	}
@@ -220,18 +211,15 @@ func (r *DBRepo) Login(
 
 func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		// Check if the request method is POST
 		if r.Method != http.MethodPost {
 			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
-		// Get the user ID from the form
 		userID, err := strconv.Atoi(r.FormValue("user_id"))
 		if err != nil {
 			return "", nil, errormsg.ErrInvalidTargetType
 		}
 
-		// Update the user in the database to be blocked with the provided user ID
 		if _, err := db.ExecContext(
 			r.Context(),
 			`UPDATE users SET blocked = true WHERE id = ?`,
@@ -244,7 +232,6 @@ func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 			)
 		}
 
-		// Redirect the user to the users page
 		http.Redirect(w, r, "/users", http.StatusSeeOther)
 		return "", nil, errormsg.HTTPError{}
 	}
@@ -256,12 +243,10 @@ func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 
 func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		// Check if the request method is GET
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
-		// Query the database for all users
 		limit, offset := web.GetLimitOffset(r)
 		rows, err := db.QueryContext(r.Context(),
 			`SELECT id, username, email, blocked FROM users ORDER BY id LIMIT ? OFFSET ?`,
@@ -275,7 +260,6 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		}
 		defer rows.Close()
 
-		// Iterate over the rows and append each user to the slice
 		var users []userView
 		for rows.Next() {
 			var u userView
@@ -289,7 +273,6 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			users = append(users, u)
 		}
 
-		// Check for any errors during iteration
 		if err := rows.Err(); err != nil {
 			return "", nil, errormsg.WrapError(
 				err,
@@ -298,10 +281,8 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			)
 		}
 
-		// Get the user ID from the context
 		userID, _ := r.Context().Value(utils.CtxKeyUserID{}).(int)
 
-		// Check if the user is an admin
 		var isAdmin bool
 		if userID != 0 {
 			if err := db.QueryRowContext(
@@ -317,7 +298,6 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			}
 		}
 
-		// Render the users page with the users and user ID and admin status
 		return "users.html", map[string]any{
 			"Users":   users,
 			"UserID":  userID,

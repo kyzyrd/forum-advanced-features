@@ -44,7 +44,11 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 // CreateCategoryHandler creates a new category and redirects to the categories page
 //--------------------------------------------------------------------------------------|
 
-func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, limiter *security.RateLimiter) middleware.PageHandler {
+func CreateCategoryHandler(
+	db *sql.DB,
+	ts *web.TemplateStore,
+	limiter *security.RateLimiter,
+) middleware.PageHandler {
 	return security.RateLimitMiddleware(limiter)(func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
@@ -139,7 +143,8 @@ func (r *DBRepo) CreateCategory(
 		VALUES (?)
 	`, name)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") || strings.Contains(err.Error(), "Duplicate entry") {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") ||
+			strings.Contains(err.Error(), "Duplicate entry") {
 			return nil, errormsg.ErrDuplicateCategory
 		}
 		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to insert category")
@@ -219,7 +224,7 @@ func (r *DBRepo) GetPostsByCategory(
 	categoryID, userID int,
 	filter string,
 	limit, offset int,
-) ([]models.PostWithDetails, error) {
+) ([]models.Post, error) {
 
 	query := `
 		SELECT 
@@ -268,9 +273,9 @@ func (r *DBRepo) GetPostsByCategory(
 	}
 	defer rows.Close()
 
-	var posts []models.PostWithDetails
+	var posts []models.Post
 	for rows.Next() {
-		var post models.PostWithDetails
+		var post models.Post
 		if err := rows.Scan(
 			&post.ID,
 			&post.UserID,

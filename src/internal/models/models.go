@@ -49,24 +49,6 @@ type Post struct {
 func (Post) Table() string { return "posts" }
 
 //--------------------------------------------------------------------------------------|
-// PostWithDetails represents a post with additional details.
-//--------------------------------------------------------------------------------------|
-
-type PostWithDetails struct {
-	ID         int        `db:"id" json:"id"`
-	UserID     int        `db:"user_id" json:"user_id"`
-	Title      string     `db:"title" json:"title"`
-	Body       string     `db:"body" json:"body"`
-	CreatedAt  time.Time  `db:"created_at" json:"created_at"`
-	Username   string     `db:"username" json:"username"`
-	Likes      int        `db:"likes" json:"likes"`
-	Dislikes   int        `db:"dislikes" json:"dislikes"`
-	Categories []Category `json:"categories"`
-}
-
-func (PostWithDetails) Table() string { return "posts" }
-
-//--------------------------------------------------------------------------------------|
 // Comment represents a comment under a post.
 //--------------------------------------------------------------------------------------|
 
@@ -87,25 +69,6 @@ type Comment struct {
 }
 
 func (Comment) Table() string { return "comments" }
-
-//--------------------------------------------------------------------------------------|
-// CommentWithDetails represents a comment with additional details.
-//--------------------------------------------------------------------------------------|
-
-type CommentWithDetails struct {
-	ID        int                  `db:"id" json:"id"`
-	PostID    int                  `db:"post_id" json:"post_id"`
-	UserID    int                  `db:"user_id" json:"user_id"`
-	ParentID  *int                 `db:"parent_id" json:"parent_id,omitempty"`
-	Children  []CommentWithDetails `json:"children"`
-	Content   string               `db:"content" json:"content"`
-	CreatedAt time.Time            `db:"created_at" json:"created_at"`
-	Username  string               `db:"username" json:"username"`
-	Likes     int                  `db:"likes" json:"likes"`
-	Dislikes  int                  `db:"dislikes" json:"dislikes"`
-}
-
-func (CommentWithDetails) Table() string { return "comments" }
 
 //--------------------------------------------------------------------------------------|
 // Like represents a like or dislike on a post or comment.

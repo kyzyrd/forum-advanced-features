@@ -141,7 +141,9 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 	})
 
 	commentsRepo := comments.NewDBRepo(d.DB, d.Ctx)
-	// postsRepo := posts.NewDBRepo(d.DB, d.Ctx)
+	likeRepo := likes.NewLikeRepo(d.DB, d.Ctx)
+	// postsRepo := posts.NewDBRepo(d.DB)
+	// usersRepo := users.NewDBRepo(d.DB, d.Ctx)
 
 	routeGroups := []struct {
 		routes []struct {
@@ -175,7 +177,7 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				{"/posts/create", middleware.FormMiddleware(posts.CreatePostHandler(d.DB, d.Template, d.RateLimiter))},
 				{"/categories/create", middleware.FormMiddleware(categories.CreateCategoryHandler(d.DB, d.Template, d.RateLimiter))},
 				{"/comments/create", middleware.FormMiddleware(comments.CreateCommentHandler(commentsRepo, d.Template))},
-				{"/likes", middleware.FormMiddleware(likes.ToggleLikeHandler(d.DB, d.Template, d.Sessions))},
+				{"/likes", middleware.FormMiddleware(likes.ToggleLikeHandler(likeRepo, d.Template))},
 				{"/logout", auth.LogoutHandler(d.Sessions)},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
@@ -244,9 +246,9 @@ func (c *Config) Close() {
 
 func StartServer(cfg *Config) {
 	addr := fmt.Sprintf(":%d", cfg.Port)
+
 	log.Printf("[debug] attempting to start listener on %s", addr)
 
-	// Attempt to bind port with retry
 	var listener net.Listener
 	var err error
 	for retries := 3; retries > 0; retries-- {

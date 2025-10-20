@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
+	"strings"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -51,10 +53,13 @@ func Exists(
 	value interface{},
 ) (bool, error) {
 	var exists bool
-	err := db.QueryRowContext(
-		ctx,
-		fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s WHERE %s = ?)", table, column),
-		value,
-	).Scan(&exists)
+	query := fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s WHERE %s = ?)", table, column)
+	if strings.HasPrefix(column, "LOWER(") {
+		query = fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s WHERE %s)", table, column)
+	}
+	err := db.QueryRowContext(ctx, query, value).Scan(&exists)
+	if err != nil {
+		log.Printf("[error] Exists check failed for %s.%s = %v: %v", table, column, value, err)
+	}
 	return exists, err
 }
