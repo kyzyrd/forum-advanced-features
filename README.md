@@ -145,7 +145,7 @@ erDiagram
    ```
 3. Run the application:
    ```bash
-   go run main.go
+   go run cmd/server/main.go
    ```
    - Creates `internal/databse/src.db` automatically via migrations.
 4. Access at `http://localhost:8080` (use HTTPS in production).
