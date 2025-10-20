@@ -35,20 +35,20 @@ forum/
 │   │   └── utils.go      # Utility functions
 │   └── web/
 │       └── web.go        # Template rendering and static file serving
-├── web    
-│    ├── static/
-│    │   ├── reset.css              # CSS reset
-│    │   └── layout.css             # Styling for templates
-│    └── templates/
-│        ├── layout.html            # Base template
-│        ├── login.html             # User login form
-│        ├── register.html          # User registration form
-│        ├── posts.html             # Posts list
-│        ├── post.html              # Single post with comments
-│        ├── categories.html        # Categories list
-│        ├── create_post.html       # Post creation form
-│        ├── category_create.html   # Category creation form
-│        └── like_dislike.html      # Like/dislike buttons
+└── web    
+    ├── static/
+    │   ├── reset.css              # CSS reset
+    │   └── layout.css             # Styling for templates
+    └── templates/
+        ├── layout.html            # Base template
+        ├── login.html             # User login form
+        ├── register.html          # User registration form
+        ├── posts.html             # Posts list
+        ├── post.html              # Single post with comments
+        ├── categories.html        # Categories list
+        ├── create_post.html       # Post creation form
+        ├── category_create.html   # Category creation form
+        └── like_dislike.html      # Like/dislike buttons
 ```
 
 ## Database Schema
