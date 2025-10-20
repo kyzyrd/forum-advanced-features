@@ -52,7 +52,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, limiter *security.
 			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
-		name := ts.Sanitize(r.FormValue("name"))
+		name := r.FormValue("name")
 
 		if err := errormsg.ValidateCategoryName(name); err != nil {
 			return "categories.html", map[string]any{
@@ -82,12 +82,10 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
 		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 
-		// Check if the request method is GET
 		if r.Method != http.MethodGet {
 			return "", nil, errormsg.ErrMethodNotAllowed
 		}
 
-		// Query the database for all categories ordered by name
 		rows, err := db.QueryContext(
 			r.Context(),
 			`SELECT id, name 
@@ -100,7 +98,6 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 		}
 		defer rows.Close()
 
-		// Iterate over the rows and append each category to the slice
 		var categories []models.Category
 		for rows.Next() {
 			var c models.Category
@@ -111,12 +108,10 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHand
 			categories = append(categories, c)
 		}
 
-		// Check for any errors during iteration
 		if err := rows.Err(); err != nil {
 			return "", nil, errormsg.ErrInternalServerError
 		}
 
-		// Render the categories page with the list of categories and any errors
 		return "categories.html", map[string]any{"Categories": categories}, nil
 	}
 }
@@ -129,19 +124,16 @@ func (r *DBRepo) CreateCategory(
 	ctx context.Context,
 	name string,
 ) (*models.Category, error) {
-	// Validate the category name
 	if err := errormsg.ValidateCategoryName(name); err != nil {
 		return nil, err
 	}
 
-	// Begin a transaction
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to begin transaction")
 	}
 	defer tx.Rollback()
 
-	// Insert the category into the database
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO categories (name)
 		VALUES (?)
@@ -153,7 +145,6 @@ func (r *DBRepo) CreateCategory(
 		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to insert category")
 	}
 
-	// Retrieve the ID of the inserted row
 	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, errormsg.WrapError(
@@ -163,7 +154,6 @@ func (r *DBRepo) CreateCategory(
 		)
 	}
 
-	// Commit the transaction
 	if err := tx.Commit(); err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -172,7 +162,6 @@ func (r *DBRepo) CreateCategory(
 		)
 	}
 
-	// Return the category with the ID and name
 	return &models.Category{ID: int(id), Name: name}, nil
 }
 
@@ -182,7 +171,6 @@ func (r *DBRepo) CreateCategory(
 
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 
-	// Query the database for all categories ordered by name
 	rows, err := r.db.QueryContext(
 		ctx,
 		`SELECT id, name 
@@ -198,7 +186,6 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	}
 	defer rows.Close()
 
-	// Iterate over the rows and append each category to the slice
 	var categories []models.Category
 	for rows.Next() {
 		var c models.Category
@@ -212,7 +199,6 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 		categories = append(categories, c)
 	}
 
-	// Check for any errors during iteration
 	if err := rows.Err(); err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -221,7 +207,6 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 		)
 	}
 
-	// Return the list of categories
 	return categories, nil
 }
 
@@ -236,7 +221,6 @@ func (r *DBRepo) GetPostsByCategory(
 	limit, offset int,
 ) ([]models.PostWithDetails, error) {
 
-	// Query the database for posts in the specified category
 	query := `
 		SELECT 
 			p.id,
@@ -256,29 +240,24 @@ func (r *DBRepo) GetPostsByCategory(
 
 	args := []any{categoryID}
 
-	// Filter by user ID
 	if userID > 0 {
 		query += " AND p.user_id = ?"
 		args = append(args, userID)
 	}
 
-	// Filter by title or body
 	if filter != "" {
 		filter = "%" + strings.ToLower(filter) + "%"
 		query += " AND (LOWER(p.title) LIKE ? OR LOWER(p.body) LIKE ?)"
 		args = append(args, "%"+strings.ToLower(filter)+"%", "%"+strings.ToLower(filter)+"%")
 	}
 
-	// Apply pagination
 	query += `
 		GROUP BY p.id, u.username
 		ORDER BY p.created_at DESC
 		LIMIT ? OFFSET ?`
 
-	// Add pagination parameters
 	args = append(args, limit, offset)
 
-	// Execute the query
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errormsg.WrapError(
@@ -289,7 +268,6 @@ func (r *DBRepo) GetPostsByCategory(
 	}
 	defer rows.Close()
 
-	// Iterate over the rows
 	var posts []models.PostWithDetails
 	for rows.Next() {
 		var post models.PostWithDetails
@@ -310,7 +288,6 @@ func (r *DBRepo) GetPostsByCategory(
 			)
 		}
 
-		// Query the database for categories associated with the post
 		catRows, err := r.db.QueryContext(
 			ctx,
 			`SELECT c.id, c.name
@@ -327,7 +304,6 @@ func (r *DBRepo) GetPostsByCategory(
 			)
 		}
 
-		// Iterate over the rows and append each category to the slice
 		for catRows.Next() {
 			var cat models.Category
 			if err := catRows.Scan(&cat.ID, &cat.Name); err != nil {
@@ -342,11 +318,9 @@ func (r *DBRepo) GetPostsByCategory(
 		}
 		catRows.Close()
 
-		// Append the post to the slice
 		posts = append(posts, post)
 	}
 
-	// Check for any errors during iteration
 	if err := rows.Err(); err != nil {
 		return nil, errormsg.WrapError(
 			err,
@@ -355,6 +329,5 @@ func (r *DBRepo) GetPostsByCategory(
 		)
 	}
 
-	// Return the list of posts
 	return posts, nil
 }

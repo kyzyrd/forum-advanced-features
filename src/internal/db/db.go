@@ -1,7 +1,9 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"os"
 )
 
@@ -10,19 +12,16 @@ import (
 //--------------------------------------------------------------------------------------|
 
 func Migrate(db *sql.DB) error {
-	// Begin transaction and check error
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 
-	// Enable foreign key constraints
 	if _, err := tx.Exec("PRAGMA foreign_keys = ON"); err != nil {
 		tx.Rollback()
 		return err
 	}
 
-	// Read schema file
 	schemaPath := os.Getenv("SCHEMA_PATH")
 	if schemaPath == "" {
 		schemaPath = "internal/db/schema.sql"
@@ -33,12 +32,29 @@ func Migrate(db *sql.DB) error {
 		return err
 	}
 
-	// Execute schema file
 	if _, err := tx.Exec(string(schema)); err != nil {
 		tx.Rollback()
 		return err
 	}
 
-	// Commit transaction and return error
 	return tx.Commit()
+}
+
+//--------------------------------------------------------------------------------------|
+// Check if a value exists in a table
+//--------------------------------------------------------------------------------------|
+
+func Exists(
+	ctx context.Context,
+	db *sql.DB,
+	table, column string,
+	value interface{},
+) (bool, error) {
+	var exists bool
+	err := db.QueryRowContext(
+		ctx,
+		fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s WHERE %s = ?)", table, column),
+		value,
+	).Scan(&exists)
+	return exists, err
 }

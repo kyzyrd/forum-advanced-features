@@ -34,7 +34,6 @@ CREATE TABLE IF NOT EXISTS sessions (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
-DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP;
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 
 -- ------------------------------------------------------------
@@ -54,14 +53,6 @@ CREATE TABLE IF NOT EXISTS posts (
 CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id);
 CREATE INDEX IF NOT EXISTS idx_posts_created_at ON posts(created_at);
 
--- Optional trigger to auto-update timestamps
-CREATE TRIGGER IF NOT EXISTS trg_posts_updated_at
-AFTER UPDATE ON posts
-FOR EACH ROW
-BEGIN
-    UPDATE posts SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
-END;
-
 -- ------------------------------------------------------------
 -- COMMENTS
 -- Threaded comment system supporting nesting via parent_id.
@@ -71,7 +62,7 @@ CREATE TABLE IF NOT EXISTS comments (
     user_id INTEGER NOT NULL,
     post_id INTEGER NOT NULL,
     parent_id INTEGER DEFAULT NULL,
-    content TEXT NOT NULL CHECK(length(TRIM(content)) BETWEEN 1 AND 1250),
+    body TEXT NOT NULL CHECK(length(TRIM(body)) BETWEEN 1 AND 1250),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME,
     depth INTEGER NOT NULL DEFAULT 0 CHECK(depth >= 0 AND depth <= 5),
@@ -80,6 +71,7 @@ CREATE TABLE IF NOT EXISTS comments (
     FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_comments_user_id ON comments(user_id);
 CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
 CREATE INDEX IF NOT EXISTS idx_comments_parent_id ON comments(parent_id);
 CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
@@ -91,16 +83,15 @@ FOR EACH ROW
 WHEN NEW.parent_id IS NOT NULL
 BEGIN
     UPDATE comments
-    SET depth = (SELECT depth + 1 FROM comments WHERE id = NEW.parent_id)
+    SET depth = (
+        SELECT CASE
+            WHEN depth >= 5 THEN RAISE(ABORT, 'Parent comment depth limit reached')
+            ELSE depth + 1
+        END
+        FROM comments
+        WHERE id = NEW.parent_id
+    )
     WHERE id = NEW.id;
-END;
-
--- Optional trigger to auto-update timestamps
-CREATE TRIGGER IF NOT EXISTS trg_comments_updated_at
-AFTER UPDATE ON comments
-FOR EACH ROW
-BEGIN
-    UPDATE comments SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
 END;
 
 -- ------------------------------------------------------------
@@ -124,7 +115,6 @@ CREATE TABLE IF NOT EXISTS post_categories (
     FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_post_categories_post_category ON post_categories(post_id, category_id);
 CREATE INDEX IF NOT EXISTS idx_post_categories_post_id ON post_categories(post_id);
 CREATE INDEX IF NOT EXISTS idx_post_categories_category_id ON post_categories(category_id);
 
@@ -143,4 +133,3 @@ CREATE TABLE IF NOT EXISTS likes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_likes_target ON likes(target_id, target_type);
-

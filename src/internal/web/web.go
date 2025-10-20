@@ -8,6 +8,7 @@ import (
 	"src/internal/utils"
 	"strconv"
 	"text/template"
+	"time"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -28,25 +29,18 @@ type TemplateStore struct {
 }
 
 //--------------------------------------------------------------------------------------|
-// Functions
-//--------------------------------------------------------------------------------------|
-
-//--------------------------------------------------------------------------------------|
 // NewTemplateStore returns a new TemplateStore instance
 //--------------------------------------------------------------------------------------|
 
 func NewTemplateStore() (*TemplateStore, error) {
-	// load templates
 	templateDir := utils.Getenv("TEMPLATE_DIR", defaultTemplateDir)
 	tmpl, err := template.ParseGlob(templateDir + "/*.html")
 	if err != nil {
 		return nil, err
 	}
 
-	// log loaded templates
 	log.Printf("[templates] loaded: %v", tmpl.DefinedTemplates())
 
-	// create template store
 	return &TemplateStore{templates: tmpl}, nil
 }
 
@@ -55,7 +49,6 @@ func NewTemplateStore() (*TemplateStore, error) {
 //--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
-	// lookup template
 	tmpl := ts.templates.Lookup(name)
 	if tmpl == nil {
 		return errormsg.HTTPError{
@@ -64,16 +57,7 @@ func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data
 		}
 	}
 
-	// execute template
 	return tmpl.ExecuteTemplate(w, "layout.html", data)
-}
-
-//--------------------------------------------------------------------------------------|
-// Sanitize returns the given input string escaped for HTML output
-//--------------------------------------------------------------------------------------|
-
-func (ts *TemplateStore) Sanitize(input string) string {
-	return template.HTMLEscapeString(input)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -83,9 +67,12 @@ func (ts *TemplateStore) Sanitize(input string) string {
 func FileServer() http.Handler {
 	fs := http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", defaultStaticDir)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// In web.go FileServer
 		w.Header().Set("Cache-Control", "public, max-age=31536000")
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("ETag", fmt.Sprintf("%x", time.Now().UnixNano()))
+		if r.Header.Get("If-None-Match") == w.Header().Get("ETag") {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
 		fs.ServeHTTP(w, r)
 	})
 }

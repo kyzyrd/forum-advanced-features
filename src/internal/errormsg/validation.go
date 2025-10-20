@@ -115,6 +115,12 @@ var (
 		Message: "Access denied: admin access required or user is blocked",
 	}
 
+	// HTTP Status 404 (Notfound)
+	ErrPageNotFound = HTTPError{
+		Code:    http.StatusNotFound,
+		Message: "Page not found",
+	}
+
 	// HTTP Status 405 (Method Not Allowed)
 	ErrMethodNotAllowed = HTTPError{
 		Code:    http.StatusMethodNotAllowed,

@@ -7,6 +7,7 @@ import (
 	"src/internal/errormsg"
 	"src/internal/web"
 	"strings"
+	"text/template"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -36,7 +37,6 @@ func NewAuthMiddleware() *AuthMiddleware {
 
 func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// call PageHandler
 		tmplName, data, err := h(w, r)
 		if err != nil {
 			errormsg.RespondError(
@@ -52,7 +52,6 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 			return
 		}
 
-		// render template
 		if err := ts.RenderTemplate(w, tmplName, data); err != nil {
 			httpErr := errormsg.WrapError(
 				err,
@@ -80,14 +79,17 @@ func FormMiddleware(next PageHandler) PageHandler {
 				if err := r.ParseForm(); err != nil {
 					return "", nil, errormsg.ErrInvalidFormData
 				}
+				for key, value := range r.Form {
+					r.Form[key] = []string{template.HTMLEscapeString(value[0])}
+				}
 			} else if strings.HasPrefix(ct, "application/json") {
 				var formData map[string]string
 				if err := json.NewDecoder(r.Body).Decode(&formData); err != nil {
 					return "", nil, errormsg.ErrInvalidFormData
 				}
 				r.Form = make(map[string][]string)
-				for k, v := range formData {
-					r.Form[k] = []string{v}
+				for key, value := range formData {
+					r.Form[key] = []string{template.HTMLEscapeString(value)}
 				}
 			} else {
 				return "", nil, errormsg.ErrUnsupportedContentType

@@ -209,8 +209,8 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, limiter *security.Rate
 				return "create_post.html", map[string]any{"Error": errormsg.ErrInvalidFormData.Message}, nil
 			}
 
-			title := ts.Sanitize(r.FormValue("title"))
-			body := ts.Sanitize(r.FormValue("body"))
+			title := r.FormValue("title")
+			body := r.FormValue("body")
 
 			if err := errormsg.ValidatePostTitle(title); err != nil {
 				return "create_post.html", map[string]any{"Error": err.Error()}, nil
@@ -457,7 +457,7 @@ func (r *DBRepo) GetComments(ctx context.Context, postID, userID int) ([]models.
 			&c.ID,
 			&c.UserID,
 			&c.Username,
-			&c.Content,
+			&c.Body,
 			&c.CreatedAt,
 			&c.ParentID,
 			&c.Likes,

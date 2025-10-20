@@ -364,7 +364,7 @@ func (sm *SessionManager) UpdateSessionExpiry(ctx context.Context, id string, ex
 			sm.cache.Delete(id)
 		}
 	}
-	return sm.UpdateSessionExpiry(ctx, id, expiresAt)
+	return sm.storage.UpdateSessionExpiry(ctx, id, expiresAt)
 }
 
 //--------------------------------------------------------------------------------------|

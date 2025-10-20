@@ -1,0 +1,16 @@
+{{ define "like_dislike" }}
+<div class="like-dislike-container">
+    <form method="POST" action="/likes" class="like-dislike">
+        <input type="hidden" name="target_id" value="{{ .ID }}">
+        <input type="hidden" name="target_type" value="{{ .Type }}">
+        <input type="hidden" name="value" value="1">
+        <button type="submit" {{ if eq .UserLike 1 }}disabled{{ end }} aria-label="Like {{ .Type }}">👍 Like</button>
+    </form>
+    <form method="POST" action="/likes" class="like-dislike">
+        <input type="hidden" name="target_id" value="{{ .ID }}">
+        <input type="hidden" name="target_type" value="{{ .Type }}">
+        <input type="hidden" name="value" value="-1">
+        <button type="submit" {{ if eq .UserLike -1 }}disabled{{ end }} aria-label="Dislike {{ .Type }}">👎 Dislike</button>
+    </form>
+</div>
+{{ end }}

@@ -77,7 +77,7 @@ type Comment struct {
 	Username  string        `db:"username" json:"username"`
 	ParentID  sql.NullInt64 `db:"parent_id" json:"parent_id,omitempty"`
 	Children  []Comment     `json:"children"`
-	Content   string        `db:"content" json:"content"`
+	Body      string        `db:"body" json:"body"`
 	CreatedAt time.Time     `db:"created_at" json:"created_at"`
 	Likes     int           `db:"likes" json:"likes"`
 	Dislikes  int           `db:"dislikes" json:"dislikes"`

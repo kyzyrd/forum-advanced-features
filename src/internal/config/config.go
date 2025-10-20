@@ -128,20 +128,20 @@ func Setup() (*Config, error) {
 //--------------------------------------------------------------------------------------|
 
 func registerRoutes(mux *http.ServeMux, d Dependencies) {
-	fileServer := http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", defaultStaticDir)))
+	fileServer := web.FileServer()
 	mux.Handle("/static/", http.StripPrefix("/static/", fileServer))
 	mux.Handle("/favicon.ico", http.StripPrefix("/", fileServer))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
-			errormsg.RespondError(w, errormsg.HTTPError{
-				Code:    http.StatusNotFound,
-				Message: "Page not found",
-			}, r)
+			errormsg.RespondError(w, errormsg.ErrPageNotFound, r)
 			return
 		}
 		http.Redirect(w, r, "/posts", http.StatusFound)
 	})
+
+	commentsRepo := comments.NewDBRepo(d.DB, d.Ctx)
+	// postsRepo := posts.NewDBRepo(d.DB, d.Ctx)
 
 	routeGroups := []struct {
 		routes []struct {
@@ -158,9 +158,9 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 			}{
 				{"/register", middleware.FormMiddleware(auth.RegisterHandler(users.NewDBRepo(d.DB, d.Ctx), d.Template))},
 				{"/login", middleware.FormMiddleware(auth.LoginHandler(users.NewDBRepo(d.DB, d.Ctx), d.Template, d.RateLimiter))},
-				{"/posts", middleware.FormMiddleware(posts.GetPostsHandler(d.DB, d.Template))},
-				{"/posts/", middleware.FormMiddleware(posts.GetPostHandler(d.DB, d.Template))},
-				{"/categories", middleware.FormMiddleware(categories.GetCategoriesHandler(d.DB, d.Template))},
+				{"/posts", posts.GetPostsHandler(d.DB, d.Template)},
+				{"/posts/", posts.GetPostHandler(d.DB, d.Template)},
+				{"/categories", categories.GetCategoriesHandler(d.DB, d.Template)},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
 				security.RateLimitMiddleware(d.RateLimiter),
@@ -174,9 +174,9 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 			}{
 				{"/posts/create", middleware.FormMiddleware(posts.CreatePostHandler(d.DB, d.Template, d.RateLimiter))},
 				{"/categories/create", middleware.FormMiddleware(categories.CreateCategoryHandler(d.DB, d.Template, d.RateLimiter))},
-				{"/comments/create", middleware.FormMiddleware(comments.CreateCommentHandler(d.DB, d.Template))},
+				{"/comments/create", middleware.FormMiddleware(comments.CreateCommentHandler(commentsRepo, d.Template))},
 				{"/likes", middleware.FormMiddleware(likes.ToggleLikeHandler(d.DB, d.Template, d.Sessions))},
-				{"/logout", auth.HTTPToPageHandler(auth.LogoutHandler(d.Sessions))},
+				{"/logout", auth.LogoutHandler(d.Sessions)},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{
 				auth.RequireAuthMiddleware(d.DB, d.Sessions),
@@ -190,8 +190,8 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 				handler middleware.PageHandler
 			}{
 				{"/posts/delete", middleware.FormMiddleware(posts.DeletePostHandler(d.DB))},
-				{"/comments/delete", middleware.FormMiddleware(comments.DeleteCommentHandler(d.DB))},
-				{"/users", middleware.FormMiddleware(users.GetUsersHandler(d.DB, d.Template))},
+				{"/comments/delete", middleware.FormMiddleware(comments.DeleteCommentHandler(commentsRepo))},
+				{"/users", users.GetUsersHandler(d.DB, d.Template)},
 				{"/users/block", middleware.FormMiddleware(users.BlockUserHandler(d.DB))},
 			},
 			middlewares: []func(middleware.PageHandler) middleware.PageHandler{

@@ -32,20 +32,7 @@
 <p>Likes: {{ .Post.Likes }} | Dislikes: {{ .Post.Dislikes }}</p>
 
 {{ if $.UserID }}
-<div class="like-dislike-container">
-    <form method="POST" action="/likes" class="like-dislike">
-        <input type="hidden" name="target_id" value="{{ .Post.ID }}">
-        <input type="hidden" name="target_type" value="post">
-        <input type="hidden" name="value" value="1">
-        <button type="submit" {{ if eq .Post.UserLike 1 }}disabled{{ end }} aria-label="Like post">👍 Like</button>
-    </form>
-    <form method="POST" action="/likes" class="like-dislike">
-        <input type="hidden" name="target_id" value="{{ .Post.ID }}">
-        <input type="hidden" name="target_type" value="post">
-        <input type="hidden" name="value" value="-1">
-        <button type="submit" {{ if eq .Post.UserLike -1 }}disabled{{ end }} aria-label="Dislike post">👎 Dislike</button>
-    </form>
-</div>
+    {{ template "like_dislike" . }}
 {{ else }}
 <p><a href="/login">Login to like or dislike this post</a></p>
 {{ end }}
@@ -96,28 +83,7 @@
     {{ end }}
 
     {{ if $.UserID }}
-    <div class="like-dislike-container">
-        <form method="POST" action="/likes" class="like-dislike">
-            <input type="hidden" name="target_id" value="{{ .ID }}">
-            <input type="hidden" name="target_type" value="comment">
-            <input type="hidden" name="value" value="1">
-            <button type="submit" {{ if eq .UserLike 1 }}disabled{{ end }} aria-label="Like comment">👍 Like</button>
-        </form>
-        <form method="POST" action="/likes" class="like-dislike">
-            <input type="hidden" name="target_id" value="{{ .ID }}">
-            <input type="hidden" name="target_type" value="comment">
-            <input type="hidden" name="value" value="-1">
-            <button type="submit" {{ if eq .UserLike -1 }}disabled{{ end }} aria-label="Dislike comment">👎 Dislike</button>
-        </form>
-    </div>
-
-    <form method="POST" action="/comments/create" class="reply-form">
-        <input type="hidden" name="post_id" value="{{ $.Post.ID }}">
-        <input type="hidden" name="parent_id" value="{{ .ID }}">
-        <label for="content-{{ .ID }}">Reply:</label>
-        <textarea name="content" id="content-{{ .ID }}" required maxlength="1250" aria-label="Reply content"></textarea>
-        <button type="submit" aria-label="Reply">Reply</button>
-    </form>
+        {{ template "like_dislike" . }} 
     {{ else }}
     <p><a href="/login">Login to like, dislike, or reply to this comment</a></p>
     {{ end }}
