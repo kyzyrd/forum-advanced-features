@@ -5,17 +5,9 @@ import (
 	"time"
 )
 
-//--------------------------------------------------------------------------------------|
-// Model interface for all models
-//--------------------------------------------------------------------------------------|
-
 type Model interface {
 	Table() string
 }
-
-//--------------------------------------------------------------------------------------|
-// User represents a registered user.
-//--------------------------------------------------------------------------------------|
 
 type User struct {
 	ID           int       `db:"id" json:"id"`
@@ -28,10 +20,6 @@ type User struct {
 }
 
 func (User) Table() string { return "users" }
-
-//--------------------------------------------------------------------------------------|
-// Post represents a post created by a user.
-//--------------------------------------------------------------------------------------|
 
 type Post struct {
 	ID         int        `db:"id" json:"id"`
@@ -48,17 +36,12 @@ type Post struct {
 
 func (Post) Table() string { return "posts" }
 
-//--------------------------------------------------------------------------------------|
-// Comment represents a comment under a post.
-//--------------------------------------------------------------------------------------|
-
 type Comment struct {
 	ID        int           `db:"id" json:"id"`
 	PostID    int           `db:"post_id" json:"post_id"`
 	UserID    int           `db:"user_id" json:"user_id"`
 	Username  string        `db:"username" json:"username"`
 	ParentID  sql.NullInt64 `db:"parent_id" json:"parent_id,omitempty"`
-	Children  []Comment     `json:"children"`
 	Body      string        `db:"body" json:"body"`
 	CreatedAt time.Time     `db:"created_at" json:"created_at"`
 	Likes     int           `db:"likes" json:"likes"`
@@ -66,27 +49,10 @@ type Comment struct {
 	UserLike  int           `db:"user_like" json:"user_like"`
 	Depth     int           `json:"depth"`
 	MaxDepth  int           `json:"max_depth"`
+	Children  []Comment     `json:"children"`
 }
 
 func (Comment) Table() string { return "comments" }
-
-//--------------------------------------------------------------------------------------|
-// Like represents a like or dislike on a post or comment.
-//--------------------------------------------------------------------------------------|
-
-type Like struct {
-	ID         int    `db:"id" json:"id"`
-	UserID     int    `db:"user_id" json:"user_id"`
-	TargetID   int    `db:"target_id" json:"target_id"`
-	TargetType string `db:"target_type" json:"target_type"`
-	Value      int    `db:"value" json:"value"`
-}
-
-func (Like) Table() string { return "likes" }
-
-//--------------------------------------------------------------------------------------|
-// Category represents a category assigned to posts.
-//--------------------------------------------------------------------------------------|
 
 type Category struct {
 	ID   int    `db:"id" json:"id"`
@@ -94,21 +60,6 @@ type Category struct {
 }
 
 func (Category) Table() string { return "categories" }
-
-//--------------------------------------------------------------------------------------|
-// PostCategory represents a link between a Post and a Category.
-//--------------------------------------------------------------------------------------|
-
-type PostCategory struct {
-	PostID     int `db:"post_id" json:"post_id"`
-	CategoryID int `db:"category_id" json:"category_id"`
-}
-
-func (PostCategory) Table() string { return "post_categories" }
-
-//--------------------------------------------------------------------------------------|
-// Session represents a user session (authentication).
-//--------------------------------------------------------------------------------------|
 
 type Session struct {
 	ID        string    `db:"id" json:"id"`

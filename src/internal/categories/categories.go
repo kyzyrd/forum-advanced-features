@@ -3,33 +3,16 @@ package categories
 import (
 	"context"
 	"database/sql"
-	"log"
 	"net/http"
-	"strings"
-
 	"src/internal/errormsg"
-	"src/internal/middleware"
 	"src/internal/models"
-	"src/internal/security"
-	"src/web"
+	"src/internal/sessions"
+	"src/internal/web"
 )
-
-//--------------------------------------------------------------------------------------|
-// Repository
-//--------------------------------------------------------------------------------------|
 
 type Repository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)
-	GetPostsByCategory(
-		ctx context.Context,
-		categoryID, userID int,
-		filter string,
-		limit, offset int,
-	) ([]models.Post, error)
-	CreateCategory(
-		ctx context.Context,
-		name string,
-	) (*models.Category, error)
+	CreateCategory(ctx context.Context, name string) (*models.Category, error)
 }
 
 type DBRepo struct {
@@ -40,162 +23,70 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
-//--------------------------------------------------------------------------------------|
-// CreateCategoryHandler creates a new category and redirects to the categories page
-//--------------------------------------------------------------------------------------|
+func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		repo := NewDBRepo(db)
+		categories, err := repo.GetCategories(r.Context())
+		if err != nil {
+			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
+			return
+		}
+		ts.RenderTemplate(w, "categories.html", map[string]any{
+			"Categories": categories,
+			"UserID":     getUserID(r),
+		})
+	}
+}
 
-func CreateCategoryHandler(
-	db *sql.DB,
-	ts *web.TemplateStore,
-	limiter *security.RateLimiter,
-) middleware.PageHandler {
-	return security.RateLimitMiddleware(limiter)(func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
+func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userID := getUserID(r)
+		if userID == 0 {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+
+		if r.Method == http.MethodGet {
+			ts.RenderTemplate(w, "category_create.html", map[string]any{"UserID": userID})
+			return
+		}
 
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.ErrMethodNotAllowed
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Invalid form data", http.StatusBadRequest)
+			return
 		}
 
 		name := r.FormValue("name")
-
 		if err := errormsg.ValidateCategoryName(name); err != nil {
-			return "categories.html", map[string]any{
-				"Error": err.Error(),
-			}, nil
+			ts.RenderTemplate(w, "category_create.html", map[string]any{
+				"Error":  err.Error(),
+				"UserID": userID,
+			})
+			return
 		}
 
 		repo := NewDBRepo(db)
 		_, err := repo.CreateCategory(r.Context(), name)
 		if err != nil {
-			log.Printf("Failed to create category: %v", err)
-			return "categories.html", map[string]any{
-				"Error": err.Error(),
-			}, nil
+			ts.RenderTemplate(w, "category_create.html", map[string]any{
+				"Error":  "Failed to create category",
+				"UserID": userID,
+			})
+			return
 		}
-
 		http.Redirect(w, r, "/categories", http.StatusSeeOther)
-		return "", nil, nil
-	})
-}
-
-//--------------------------------------------------------------------------------------|
-// GetCategoriesHandler returns a list of categories for the categories page
-//--------------------------------------------------------------------------------------|
-
-func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
-
-		if r.Method != http.MethodGet {
-			return "", nil, errormsg.ErrMethodNotAllowed
-		}
-
-		rows, err := db.QueryContext(
-			r.Context(),
-			`SELECT id, name 
-			FROM categories 
-			ORDER BY name ASC`,
-		)
-		if err != nil {
-			log.Printf("Failed to load categories: %v", err)
-			return "", nil, errormsg.ErrInternalServerError
-		}
-		defer rows.Close()
-
-		var categories []models.Category
-		for rows.Next() {
-			var c models.Category
-			if err := rows.Scan(&c.ID, &c.Name); err != nil {
-				log.Printf("Failed to scan category: %v", err)
-				return "", nil, errormsg.ErrInternalServerError
-			}
-			categories = append(categories, c)
-		}
-
-		if err := rows.Err(); err != nil {
-			return "", nil, errormsg.ErrInternalServerError
-		}
-
-		return "categories.html", map[string]any{"Categories": categories}, nil
 	}
 }
-
-//--------------------------------------------------------------------------------------|
-// CreateCategory creates a new category in the database and returns the category
-//--------------------------------------------------------------------------------------|
-
-func (r *DBRepo) CreateCategory(
-	ctx context.Context,
-	name string,
-) (*models.Category, error) {
-	if err := errormsg.ValidateCategoryName(name); err != nil {
-		return nil, err
-	}
-
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"failed to begin transaction",
-		)
-	}
-	defer tx.Rollback()
-
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO categories (name)
-		VALUES (?)
-	`, name)
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") ||
-			strings.Contains(err.Error(), "Duplicate entry") {
-			return nil, errormsg.ErrDuplicateCategory
-		}
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"failed to insert category",
-		)
-	}
-
-	id, err := res.LastInsertId()
-	if err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"Failed to retrieve last insert ID",
-		)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"Failed to commit transaction",
-		)
-	}
-
-	return &models.Category{ID: int(id), Name: name}, nil
-}
-
-//--------------------------------------------------------------------------------------|
-// GetCategories returns a list of categories from the database in alphabetical order
-//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
-
-	rows, err := r.db.QueryContext(
-		ctx,
-		`SELECT id, name 
-		FROM categories 
-		ORDER BY name ASC`,
-	)
+	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM categories ORDER BY name ASC`)
 	if err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"Failed to query categories",
-		)
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -203,144 +94,30 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	for rows.Next() {
 		var c models.Category
 		if err := rows.Scan(&c.ID, &c.Name); err != nil {
-			return nil, errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"Failed to scan category row",
-			)
+			return nil, err
 		}
 		categories = append(categories, c)
 	}
-
-	if err := rows.Err(); err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"Category iteration error",
-		)
-	}
-
 	return categories, nil
 }
 
-//--------------------------------------------------------------------------------------|
-// GetPostsByCategory returns a list of posts for a specific category from the database
-//--------------------------------------------------------------------------------------|
-
-func (r *DBRepo) GetPostsByCategory(
-	ctx context.Context,
-	categoryID, userID int,
-	filter string,
-	limit, offset int,
-) ([]models.Post, error) {
-
-	query := `
-		SELECT 
-			p.id,
-			p.user_id,
-			p.title,
-			p.body,
-			p.created_at,
-			u.username,
-			COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-			COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes
-		FROM posts p
-		JOIN users u ON u.id = p.user_id
-		JOIN post_categories pc ON pc.post_id = p.id
-		JOIN categories c ON c.id = pc.category_id
-		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
-		WHERE c.id = ?`
-
-	args := []any{categoryID}
-
-	if userID > 0 {
-		query += " AND p.user_id = ?"
-		args = append(args, userID)
-	}
-
-	if filter != "" {
-		filter = "%" + strings.ToLower(filter) + "%"
-		query += " AND (LOWER(p.title) LIKE ? OR LOWER(p.body) LIKE ?)"
-		args = append(args, "%"+strings.ToLower(filter)+"%", "%"+strings.ToLower(filter)+"%")
-	}
-
-	query += `
-		GROUP BY p.id, u.username
-		ORDER BY p.created_at DESC
-		LIMIT ? OFFSET ?`
-
-	args = append(args, limit, offset)
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
+func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
+	result, err := r.db.ExecContext(ctx, `INSERT INTO categories (name) VALUES (?)`, name)
 	if err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"Failed to query posts by category",
-		)
+		return nil, err
 	}
-	defer rows.Close()
+	id, _ := result.LastInsertId()
+	return &models.Category{ID: int(id), Name: name}, nil
+}
 
-	var posts []models.Post
-	for rows.Next() {
-		var post models.Post
-		if err := rows.Scan(
-			&post.ID,
-			&post.UserID,
-			&post.Title,
-			&post.Body,
-			&post.CreatedAt,
-			&post.Username,
-			&post.Likes,
-			&post.Dislikes,
-		); err != nil {
-			return nil, errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"Failed to scan post row",
-			)
-		}
-
-		catRows, err := r.db.QueryContext(
-			ctx,
-			`SELECT c.id, c.name
-			FROM categories c
-			JOIN post_categories pc ON pc.category_id = c.id
-			WHERE pc.post_id = ?`,
-			post.ID,
-		)
-		if err != nil {
-			return nil, errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"Failed to query post categories",
-			)
-		}
-
-		for catRows.Next() {
-			var cat models.Category
-			if err := catRows.Scan(&cat.ID, &cat.Name); err != nil {
-				catRows.Close()
-				return nil, errormsg.WrapError(
-					err,
-					http.StatusInternalServerError,
-					"Failed to scan post category row",
-				)
-			}
-			post.Categories = append(post.Categories, cat)
-		}
-		catRows.Close()
-
-		posts = append(posts, post)
+func getUserID(r *http.Request) int {
+	cookie, err := r.Cookie("session_id")
+	if err != nil {
+		return 0
 	}
-
-	if err := rows.Err(); err != nil {
-		return nil, errormsg.WrapError(
-			err,
-			http.StatusInternalServerError,
-			"Post iteration error",
-		)
+	session, err := sessions.NewSessionManager(nil, 0).GetSession(r.Context(), cookie.Value)
+	if err != nil {
+		return 0
 	}
-
-	return posts, nil
+	return session.UserID
 }

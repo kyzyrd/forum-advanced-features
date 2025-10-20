@@ -1,16 +1,14 @@
 {{ define "content" }}
 <h2>Login</h2>
-{{if .Error}}
-    <p class="error">{{ .Error | html}}</p>
-{{end}}
+{{ if .Error }}
+    <p class="error">{{ .Error }}</p>
+{{ end }}
 <form method="POST" action="/login">
     <label for="email">Email:</label>
-    <input type="email" name="email" id="email" maxlength="254" required aria-label="Email">
+    <input type="email" name="email" id="email" maxlength="254" required>
     <label for="password">Password:</label>
-    <input type="password" name="password" id="password" required aria-label="Password">
-    <button type="submit" aria-label="Login">Login</button>
+    <input type="password" name="password" id="password" required>
+    <button type="submit">Login</button>
 </form>
-<p>
-    <a href="/register">Need an account? Register</a>
-</p>
+<p><a href="/register">Need an account? Register</a></p>
 {{ end }}

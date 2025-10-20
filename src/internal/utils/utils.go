@@ -5,19 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 )
-
-//--------------------------------------------------------------------------------------|
-// Constants and variables
-//--------------------------------------------------------------------------------------|
-
-type CtxKeyUserID struct{}
-type CtxKeyIsAdmin struct{}
-
-//--------------------------------------------------------------------------------------|
-// GetClientIP returns the client IP address from the request header or the remote address
-//--------------------------------------------------------------------------------------|
 
 func GetClientIP(r *http.Request) string {
 	host := r.RemoteAddr
@@ -31,20 +19,12 @@ func GetClientIP(r *http.Request) string {
 	return host
 }
 
-//--------------------------------------------------------------------------------------|
-// Getenv returns the value of the environment variable key
-//--------------------------------------------------------------------------------------|
-
 func Getenv(key, defaultVal string) string {
 	if val := os.Getenv(key); val != "" {
 		return val
 	}
 	return defaultVal
 }
-
-//--------------------------------------------------------------------------------------|
-// GetIntEnv returns the value of the environment variable key
-//--------------------------------------------------------------------------------------|
 
 func GetIntEnv(key string, defaultVal int) int {
 	if val := os.Getenv(key); val != "" {
@@ -53,31 +33,4 @@ func GetIntEnv(key string, defaultVal int) int {
 		}
 	}
 	return defaultVal
-}
-
-//--------------------------------------------------------------------------------------|
-// GetDurationEnv returns the value of the environment variable key
-//--------------------------------------------------------------------------------------|
-
-func GetDurationEnv(key string, defaultVal time.Duration) time.Duration {
-	if val := os.Getenv(key); val != "" {
-		if d, err := time.ParseDuration(val); err == nil {
-			return d
-		}
-	}
-	return defaultVal
-}
-
-//--------------------------------------------------------------------------------------|
-// NormalizePath returns the path without trailing slash
-//--------------------------------------------------------------------------------------|
-
-func NormalizePath(path string) string {
-	if path == "" {
-		return "/"
-	}
-	if len(path) > 1 && path[len(path)-1] == '/' {
-		return path[:len(path)-1]
-	}
-	return path
 }

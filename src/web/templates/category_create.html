@@ -1,19 +1,16 @@
 {{ define "content" }}
 <h2>Create Category</h2>
-{{if .Error}}
-    <p class="error">{{ .Error | html }}</p>
-{{end}}
-{{ if $.UserID }}
-<form method="POST" action="/categories/create">
-    <label for="name">Category Name:</label>
-    <input type="text" name="name" id="name" maxlength="50" required aria-label="Category name">
-    <button type="submit" aria-label="Create category">Create Category</button>
-</form>
-{{ else }}
-<p><a href="/login">Login to create a category</a></p>
+{{ if .Error }}
+    <p class="error">{{ .Error }}</p>
 {{ end }}
-<p>
-    <a href="/posts">Back to Posts</a> |
-    <a href="/categories">Categories</a>
-</p>
+{{ if .UserID }}
+    <form method="POST" action="/categories/create">
+        <label for="name">Category Name:</label>
+        <input type="text" name="name" id="name" maxlength="50" required>
+        <button type="submit">Create Category</button>
+    </form>
+{{ else }}
+    <p><a href="/login">Login to create a category</a></p>
+{{ end }}
+<p><a href="/posts">Back to Posts</a> | <a href="/categories">Categories</a></p>
 {{ end }}

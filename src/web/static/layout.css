@@ -1,94 +1,54 @@
-*,
-/* ==================== */
-/* Body and Layout      */
-/* ==================== */
-
 body {
-    font-family: "Verdana", "Geneva", "Lucida", sans-serif;
-    font-size: 14px;
-    line-height: 1.5;
-    color: #eee;
-    background: #0d0d0d;
-    padding: 0.5rem 1rem;
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 20px;
 }
-
-section, article, h2, h3 {
-  scroll-margin-top: 1.5rem;
-}
-
-/* ==================== */
-/* Header and Navigation */
-/* ==================== */
-
 header {
-  background: #1a1a1a;
-  color: #eee;
-  padding: 1rem;
-  border-radius: 8px;
-  border: 2px solid #222;
-  position: sticky;
-  top: 0;
-  z-index: 1000;
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
+    background: #f8f8f8;
+    padding: 10px;
+    border-bottom: 1px solid #ddd;
 }
-
-nav {
-  display: flex;
-  gap: 0.75rem;
-  text-align: center;
+header h1 {
+    display: inline;
+    margin-right: 20px;
 }
-
 nav a {
-  color: #ecf0f1;
-  padding: 0.5rem;
-  text-decoration: none;
-  font-size: 14px;
-  transition: color 0.2s;
+    margin-right: 10px;
+    text-decoration: none;
+    color: #007bff;
 }
-
-nav a:hover {
-    color: #ffbf80;
-    background: rgba(255, 191, 128, 0.1);
-}
-
-/* ==================== */
-/* Main Content         */
-/* ==================== */
-
 main {
+    max-width: 800px;
+    margin: 20px auto;
+}
+.post, .comment {
+    border: 1px solid #ddd;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+.error {
+    color: red;
+}
+form {
+    margin-bottom: 20px;
+}
+label {
+    display: block;
+    margin: 5px 0;
+}
+input, textarea, select {
     width: 100%;
-    max-width: 1200px;
-    margin: 2rem auto;
-    padding: 1.5rem;
-    background: #121212;
-    border-radius: 8px;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.8);
-    border: 2px solid #222;
-    scroll-margin-top: 5rem; 
+    max-width: 500px;
+    margin-bottom: 10px;
+    padding: 5px;
 }
-
-/* ==================== */
-/* Responsive Design    */
-/* ==================== */
-
-@media (max-width: 768px) {
-    nav {
-        flex-direction: column;
-        gap: 0.5rem;
-        align-items: stretch;
-    }
-    nav a {
-        padding: 0.75rem;
-    }
-    body {
-        padding: 0.5rem;
-        font-size: 16px;
-    }
-    header, main {
-        max-width: 100%;
-        margin: 0.5rem;
-    }
+button {
+    padding: 5px 10px;
+    background: #007bff;
+    color: white;
+    border: none;
+    cursor: pointer;
 }
-
+button:disabled {
+    background: #ccc;
+}

@@ -4,231 +4,148 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
 
 	"src/internal/errormsg"
-	"src/internal/middleware"
-	"src/internal/utils"
-	"src/web"
+	"src/internal/sessions"
 )
-
-//--------------------------------------------------------------------------------------|
-// CommentRepository interface for comment-related database operations
-//--------------------------------------------------------------------------------------|
 
 type CommentRepository interface {
 	CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error
-	DeleteComment(ctx context.Context, commentID, userID int, isAdmin bool) error
+	DeleteComment(ctx context.Context, commentID, userID int) error
 }
-
-//--------------------------------------------------------------------------------------|
-// DBRepo implements CommentRepository using a database connection
-//--------------------------------------------------------------------------------------|
 
 type DBRepo struct {
-	db                   *sql.DB
-	createStmt           *sql.Stmt
-	createWithParentStmt *sql.Stmt
-	deleteStmt           *sql.Stmt
-	existsPostStmt       *sql.Stmt
-	existsParentStmt     *sql.Stmt
-	commentOwnerStmt     *sql.Stmt
+	db *sql.DB
 }
 
-func NewDBRepo(db *sql.DB, ctx context.Context) *DBRepo {
-	createStmt, _ := db.PrepareContext(ctx,
-		`INSERT INTO comments (user_id, post_id, content, created_at)
-		 VALUES (?, ?, ?, ?)`)
-	createWithParentStmt, _ := db.PrepareContext(ctx,
-		`INSERT INTO comments (user_id, post_id, parent_id, content, created_at)
-		 VALUES (?, ?, ?, ?, ?)`)
-	deleteStmt, _ := db.PrepareContext(ctx,
-		`DELETE FROM comments WHERE id = ?`)
-	existsPostStmt, _ := db.PrepareContext(ctx,
-		`SELECT EXISTS(SELECT 1 FROM posts WHERE id = ?)`)
-	existsParentStmt, _ := db.PrepareContext(ctx,
-		`SELECT COUNT(*) FROM comments WHERE id = ? AND post_id = ?`)
-	commentOwnerStmt, _ := db.PrepareContext(ctx,
-		`SELECT post_id, user_id FROM comments WHERE id = ?`)
-
-	return &DBRepo{
-		db:                   db,
-		createStmt:           createStmt,
-		createWithParentStmt: createWithParentStmt,
-		deleteStmt:           deleteStmt,
-		existsPostStmt:       existsPostStmt,
-		existsParentStmt:     existsParentStmt,
-		commentOwnerStmt:     commentOwnerStmt,
-	}
+func NewDBRepo(db *sql.DB) *DBRepo {
+	return &DBRepo{db: db}
 }
 
-//--------------------------------------------------------------------------------------|
-// CreateComment creates a new comment in the database
-//--------------------------------------------------------------------------------------|
-
-func (r *DBRepo) CreateComment(
-	ctx context.Context,
-	userID, postID int,
-	body string,
-	parentID sql.NullInt64,
-) error {
-	var exists bool
-	if err := r.existsPostStmt.QueryRowContext(
-		ctx,
-		postID,
-	).Scan(&exists); err != nil || !exists {
-		return errormsg.ErrPostNotFound
-	}
-
-	if parentID.Valid {
-		var count int
-		if err := r.existsParentStmt.QueryRowContext(
-			ctx,
-			parentID.Int64,
-			postID,
-		).Scan(&count); err != nil || count == 0 {
-			return errormsg.ErrParentCommentNotFound
-		}
-		_, err := r.createWithParentStmt.ExecContext(
-			ctx,
-			userID,
-			postID,
-			parentID.Int64,
-			body,
-			time.Now(),
-		)
-		return err
-	}
-	_, err := r.createStmt.ExecContext(ctx, userID, postID, body, time.Now())
-	return err
-}
-
-//--------------------------------------------------------------------------------------|
-// DeleteComment deletes a comment from the database
-//--------------------------------------------------------------------------------------|
-
-func (r *DBRepo) DeleteComment(
-	ctx context.Context,
-	commentID, userID int,
-	isAdmin bool,
-) error {
-	var postID, commentUserID int
-	if err := r.commentOwnerStmt.QueryRowContext(
-		ctx,
-		commentID,
-	).Scan(&postID, &commentUserID); err != nil {
-		return errormsg.ErrInvalidCommentID
-	}
-
-	if !isAdmin && commentUserID != userID {
-		return errormsg.ErrForbidden
-	}
-
-	_, err := r.deleteStmt.ExecContext(ctx, commentID)
-	return err
-}
-
-//--------------------------------------------------------------------------------------|
-// CreateCommentHandler creates a new comment and redirects to the post
-//--------------------------------------------------------------------------------------|
-
-func CreateCommentHandler(
-	repo CommentRepository,
-	ts *web.TemplateStore,
-) middleware.PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
-
+func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.ErrMethodNotAllowed
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
 		}
 
-		userID, ok := r.Context().Value(utils.CtxKeyUserID{}).(int)
-		if !ok {
+		userID := getUserID(r)
+		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return "", nil, nil
+			return
 		}
 
-		postIDStr := r.FormValue("post_id")
-		comment := r.FormValue("comment")
-		parentIDStr := r.FormValue("parent_id")
-
-		if err := errormsg.ValidateComment(comment); err != nil {
-			return "create_comment.html", map[string]any{"Error": err.Error()}, nil
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Invalid form data", http.StatusBadRequest)
+			return
 		}
 
-		postID, err := strconv.Atoi(postIDStr)
+		postID, err := strconv.Atoi(r.FormValue("post_id"))
 		if err != nil {
-			return "", nil, errormsg.ErrInvalidPostID
+			http.Error(w, "Invalid post ID", http.StatusBadRequest)
+			return
+		}
+		content := r.FormValue("content")
+		if len(content) == 0 || len(content) > 1250 {
+			http.Error(w, "Invalid comment content", http.StatusBadRequest)
+			return
 		}
 
 		var parentID sql.NullInt64
-		if parentIDStr != "" {
+		if parentIDStr := r.FormValue("parent_id"); parentIDStr != "" {
 			p, err := strconv.Atoi(parentIDStr)
 			if err == nil {
 				parentID = sql.NullInt64{Int64: int64(p), Valid: true}
 			}
 		}
 
-		if err := repo.CreateComment(r.Context(), userID, postID, comment, parentID); err != nil {
-			log.Printf("Failed to save comment: %v", err)
-			return "", nil, errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"Failed to save comment",
-			)
+		repo := NewDBRepo(db)
+		if err := repo.CreateComment(r.Context(), userID, postID, content, parentID); err != nil {
+			http.Error(w, "Failed to save comment", http.StatusInternalServerError)
+			return
 		}
-
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
-		return "", nil, nil
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// DeleteCommentHandler deletes a comment and redirects to the post
-//--------------------------------------------------------------------------------------|
-
-func DeleteCommentHandler(repo CommentRepository) middleware.PageHandler {
-	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-		log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
-
+func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			return "", nil, errormsg.ErrMethodNotAllowed
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
 		}
 
-		userID, ok := r.Context().Value(utils.CtxKeyUserID{}).(int)
-		if !ok || userID == 0 {
-			return "", nil, errormsg.ErrUnauthorized
+		userID := getUserID(r)
+		if userID == 0 {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
 		}
 
-		isAdmin, _ := r.Context().Value(utils.CtxKeyIsAdmin{}).(bool)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Invalid form data", http.StatusBadRequest)
+			return
+		}
 
-		commentIDStr := r.FormValue("comment_id")
-		commentID, err := strconv.Atoi(commentIDStr)
+		commentID, err := strconv.Atoi(r.FormValue("comment_id"))
 		if err != nil {
-			return "", nil, errormsg.ErrInvalidCommentID
+			http.Error(w, "Invalid comment ID", http.StatusBadRequest)
+			return
 		}
 
-		if err := repo.DeleteComment(r.Context(), commentID, userID, isAdmin); err != nil {
-			return "", nil, errormsg.WrapError(
-				err,
-				http.StatusInternalServerError,
-				"Failed to delete comment",
-			)
+		repo := NewDBRepo(db)
+		if err := repo.DeleteComment(r.Context(), commentID, userID); err != nil {
+			http.Error(w, "Failed to delete comment", http.StatusInternalServerError)
+			return
 		}
 
 		var postID int
-		if err := repo.(*DBRepo).commentOwnerStmt.QueryRowContext(
-			r.Context(),
-			commentID,
-		).Scan(&postID, new(int)); err == nil {
-			http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
-		} else {
+		err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
+		if err != nil {
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			return
 		}
-		return "", nil, nil
+		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 	}
+}
+
+func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error {
+	query := `INSERT INTO comments (user_id, post_id, content, created_at`
+	args := []any{userID, postID, body, time.Now()}
+	if parentID.Valid {
+		query += `, parent_id`
+		args = append(args, parentID.Int64)
+	}
+	query += `) VALUES (?, ?, ?, ?`
+	if parentID.Valid {
+		query += `, ?`
+	}
+	query += `)`
+
+	_, err := r.db.ExecContext(ctx, query, args...)
+	return err
+}
+
+func (r *DBRepo) DeleteComment(ctx context.Context, commentID, userID int) error {
+	var commentUserID int
+	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM comments WHERE id = ?`, commentID).Scan(&commentUserID)
+	if err != nil || commentUserID != userID {
+		return errormsg.ErrCommentNotFound
+	}
+	_, err = r.db.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, commentID)
+	return err
+}
+
+func getUserID(r *http.Request) int {
+	cookie, err := r.Cookie("session_id")
+	if err != nil {
+		return 0
+	}
+	session, err := sessions.NewSessionManager(nil, 0).GetSession(r.Context(), cookie.Value)
+	if err != nil {
+		return 0
+	}
+	return session.UserID
 }
