@@ -5,9 +5,9 @@
 {{end}}
 {{ range .Users }}
 <div class="user">
-    <p><strong>Username:</strong> {{ .Username }}</p>
-    <p><strong>Email:</strong> {{ .Email }}</p>
-    <p><strong>Blocked:</strong> <span class="{{ if .Blocked }}blocked{{ end }}">{{ .Blocked }}</span></p>
+    <p><strong>Username:</strong> {{ .Username | html }}</p>
+    <p><strong>Email:</strong> {{ .Email | html }}</p>
+    <p><strong>Blocked:</strong> <span class="{{ if .Blocked }}blocked{{ end }}">{{ .Blocked | html }}</span></p>
 
     {{ if $.IsAdmin }}
     <form method="POST" action="/users/block">

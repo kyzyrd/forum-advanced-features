@@ -158,7 +158,8 @@ func (s *DBSessionStorage) CreateSession(
 
 func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	var session models.Session
-	err := s.db.QueryRowContext(ctx,
+	err := s.db.QueryRowContext(
+		ctx,
 		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at 
 		FROM sessions 
 		WHERE id = ?`,
@@ -175,7 +176,11 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 		return nil, errormsg.ErrUnauthorized
 	}
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to get session")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"failed to get session",
+		)
 	}
 	return &session, nil
 }

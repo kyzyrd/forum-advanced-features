@@ -12,7 +12,7 @@ import (
 	"src/internal/middleware"
 	"src/internal/models"
 	"src/internal/utils"
-	"src/internal/web"
+	"src/web"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -32,7 +32,7 @@ type userView struct {
 // Repository interface for users repository methods to be implemented by DBRepo
 //--------------------------------------------------------------------------------------|
 
-type Repository interface {
+type UserRepository interface {
 	Register(
 		ctx context.Context,
 		email, username, password string,
@@ -84,7 +84,6 @@ func NewDBRepo(db *sql.DB, ctx context.Context) *DBRepo {
 
 // --------------------------------------------------------------------------------------|
 // Register a new user with the provided email, username, and password
-// and returns the user if successful
 // --------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Register(
@@ -93,7 +92,8 @@ func (r *DBRepo) Register(
 ) (*models.User, error) {
 	var exists bool
 	if err := r.checkEmailStmt.QueryRowContext(ctx, email).Scan(&exists); err != nil {
-		return nil, errormsg.WrapError(err,
+		return nil, errormsg.WrapError(
+			err,
 			http.StatusInternalServerError,
 			"Failed to check email",
 		)
@@ -103,7 +103,8 @@ func (r *DBRepo) Register(
 	}
 
 	if err := r.checkUsernameStmt.QueryRowContext(ctx, username).Scan(&exists); err != nil {
-		return nil, errormsg.WrapError(err,
+		return nil, errormsg.WrapError(
+			err,
 			http.StatusInternalServerError,
 			"Failed to check username",
 		)
@@ -114,7 +115,8 @@ func (r *DBRepo) Register(
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost+2)
 	if err != nil {
-		return nil, errormsg.WrapError(err,
+		return nil, errormsg.WrapError(
+			err,
 			http.StatusInternalServerError,
 			"Failed to hash password",
 		)
@@ -131,14 +133,16 @@ func (r *DBRepo) Register(
 		false,
 	)
 	if err != nil {
-		return nil, errormsg.WrapError(err,
+		return nil, errormsg.WrapError(
+			err,
 			http.StatusInternalServerError,
 			"Failed to create user",
 		)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return nil, errormsg.WrapError(err,
+		return nil, errormsg.WrapError(
+			err,
 			http.StatusInternalServerError,
 			"Failed to get user ID",
 		)
@@ -222,7 +226,9 @@ func BlockUserHandler(db *sql.DB) middleware.PageHandler {
 
 		if _, err := db.ExecContext(
 			r.Context(),
-			`UPDATE users SET blocked = true WHERE id = ?`,
+			`UPDATE users 
+			SET blocked = true 
+			WHERE id = ?`,
 			userID,
 		); err != nil {
 			return "", nil, errormsg.WrapError(
@@ -248,9 +254,12 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		}
 
 		limit, offset := web.GetLimitOffset(r)
-		rows, err := db.QueryContext(r.Context(),
-			`SELECT id, username, email, blocked FROM users ORDER BY id LIMIT ? OFFSET ?`,
-			limit, offset)
+		rows, err := db.QueryContext(
+			r.Context(),
+			`SELECT id, username, email, blocked 
+			FROM users ORDER BY id LIMIT ? OFFSET ?`,
+			limit, offset,
+		)
 		if err != nil {
 			return "", nil, errormsg.WrapError(
 				err,
@@ -287,7 +296,9 @@ func GetUsersHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		if userID != 0 {
 			if err := db.QueryRowContext(
 				r.Context(),
-				`SELECT role = 'admin' FROM users WHERE id = ?`,
+				`SELECT role = 'admin' 
+				FROM users 
+				WHERE id = ?`,
 				userID,
 			).Scan(&isAdmin); err != nil {
 				return "", nil, errormsg.WrapError(

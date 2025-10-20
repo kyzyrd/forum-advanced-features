@@ -11,7 +11,7 @@ import (
 	"src/internal/middleware"
 	"src/internal/models"
 	"src/internal/security"
-	"src/internal/web"
+	"src/web"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -134,7 +134,11 @@ func (r *DBRepo) CreateCategory(
 
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to begin transaction")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"failed to begin transaction",
+		)
 	}
 	defer tx.Rollback()
 
@@ -147,7 +151,11 @@ func (r *DBRepo) CreateCategory(
 			strings.Contains(err.Error(), "Duplicate entry") {
 			return nil, errormsg.ErrDuplicateCategory
 		}
-		return nil, errormsg.WrapError(err, http.StatusInternalServerError, "failed to insert category")
+		return nil, errormsg.WrapError(
+			err,
+			http.StatusInternalServerError,
+			"failed to insert category",
+		)
 	}
 
 	id, err := res.LastInsertId()

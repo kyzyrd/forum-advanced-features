@@ -15,14 +15,14 @@ import (
 	"src/internal/models"
 	"src/internal/security"
 	"src/internal/utils"
-	"src/internal/web"
+	"src/web"
 )
 
 // --------------------------------------------------------------------------------------|
 // Repository interface for posts repository methods to be implemented by DBRepo
 // --------------------------------------------------------------------------------------|
 
-type Repository interface {
+type PostRepository interface {
 	GetPosts(
 		ctx context.Context,
 		userID int,
@@ -60,7 +60,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
-var _ Repository = (*DBRepo)(nil)
+var _ PostRepository = (*DBRepo)(nil)
 
 //--------------------------------------------------------------------------------------|
 // GetPostsHandler returns the list of posts for the posts page
@@ -82,7 +82,6 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 			var err error
 			categoryID, err = strconv.Atoi(categoryIDStr)
 			if err != nil {
-				log.Printf("Invalid category ID: %v", err)
 				return "posts.html", map[string]any{
 					"Error": "Invalid category ID",
 				}, nil
@@ -92,7 +91,6 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		repo := NewDBRepo(db)
 		posts, err := repo.GetPosts(r.Context(), userID, filter, categoryID, limit, offset)
 		if err != nil {
-			log.Printf("Failed to get posts: %v", err)
 			return "posts.html", map[string]any{
 				"Error": "Failed to load posts",
 			}, nil
@@ -100,13 +98,11 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 
 		categories, err := repo.GetCategories(r.Context())
 		if err != nil {
-			log.Printf("Failed to get categories: %v", err)
 			return "posts.html", map[string]any{
 				"Error": "Failed to load categories",
 			}, nil
 		}
 
-		// Render the posts page with the retrieved data
 		return "posts.html", map[string]any{
 			"Posts":          posts,
 			"FilterType":     filter,
@@ -140,7 +136,6 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 		repo := NewDBRepo(db)
 		post, err := repo.GetPost(r.Context(), postID, userID)
 		if err != nil {
-			log.Printf("Failed to get post: %v", err)
 			return "post.html", map[string]any{
 				"Error": "Failed to load post",
 			}, nil
@@ -148,7 +143,6 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) middleware.PageHandler {
 
 		comments, err := repo.GetComments(r.Context(), postID, userID)
 		if err != nil {
-			log.Printf("Failed to get comments: %v", err)
 			return "post.html", map[string]any{
 				"Error": "Failed to load comments",
 			}, nil
@@ -185,7 +179,6 @@ func CreatePostHandler(
 			repo := NewDBRepo(db)
 			cats, err := repo.GetCategories(r.Context())
 			if err != nil {
-				log.Printf("Failed to fetch categories: %v", err)
 				return "create_post.html", map[string]any{
 					"Error":      "Failed to load categories",
 					"UserID":     userID,

@@ -15,12 +15,12 @@
             {{if gt (len .Categories) 4}}
                 <div class="categories-grid">
                     {{range .Categories}}
-                        <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{ .Name }}</label>
+                        <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{ .Name | html }}</label>
                     {{end}}
                 </div>
             {{else}}
                 {{range .Categories}}
-                    <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{ .Name }}</label><br>
+                    <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{ .Name | html }}</label><br>
                 {{end}}
             {{end}}
         {{else}}

@@ -17,8 +17,6 @@ type CtxKeyIsAdmin struct{}
 
 //--------------------------------------------------------------------------------------|
 // GetClientIP returns the client IP address from the request header or the remote address
-// if the header is not present or empty and the remote address is not empty or invalid
-// it is returned as is
 //--------------------------------------------------------------------------------------|
 
 func GetClientIP(r *http.Request) string {
@@ -34,8 +32,7 @@ func GetClientIP(r *http.Request) string {
 }
 
 //--------------------------------------------------------------------------------------|
-// Getenv returns the value of the environment variable key if it is set,
-// otherwise it returns the default value
+// Getenv returns the value of the environment variable key
 //--------------------------------------------------------------------------------------|
 
 func Getenv(key, defaultVal string) string {
@@ -46,8 +43,7 @@ func Getenv(key, defaultVal string) string {
 }
 
 //--------------------------------------------------------------------------------------|
-// GetIntEnv returns the value of the environment variable key if it is set,
-// otherwise it returns the default value
+// GetIntEnv returns the value of the environment variable key
 //--------------------------------------------------------------------------------------|
 
 func GetIntEnv(key string, defaultVal int) int {
@@ -60,8 +56,7 @@ func GetIntEnv(key string, defaultVal int) int {
 }
 
 //--------------------------------------------------------------------------------------|
-// GetDurationEnv returns the value of the environment variable key if it is set,
-// otherwise it returns the default value
+// GetDurationEnv returns the value of the environment variable key
 //--------------------------------------------------------------------------------------|
 
 func GetDurationEnv(key string, defaultVal time.Duration) time.Duration {

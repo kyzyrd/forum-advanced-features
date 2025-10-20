@@ -22,7 +22,7 @@ import (
 	"src/internal/sessions"
 	"src/internal/users"
 	"src/internal/utils"
-	"src/internal/web"
+	"src/web"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -142,8 +142,6 @@ func registerRoutes(mux *http.ServeMux, d Dependencies) {
 
 	commentsRepo := comments.NewDBRepo(d.DB, d.Ctx)
 	likeRepo := likes.NewLikeRepo(d.DB, d.Ctx)
-	// postsRepo := posts.NewDBRepo(d.DB)
-	// usersRepo := users.NewDBRepo(d.DB, d.Ctx)
 
 	routeGroups := []struct {
 		routes []struct {

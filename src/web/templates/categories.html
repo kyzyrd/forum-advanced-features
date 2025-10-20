@@ -10,7 +10,7 @@
 </form>
 <ul>
     {{range .Categories}}
-        <li><a href="/posts?category={{ .ID }}" aria-label="Category: {{ .Name }}">{{ .Name }}</a></li>
+        <li><a href="/posts?category={{ .ID }}" aria-label="Category: {{ .Name }}">{{ .Name | html }}</a></li>
     {{else}}
         <li>No categories found.</li>
     {{end}}

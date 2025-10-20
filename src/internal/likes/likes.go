@@ -12,7 +12,7 @@ import (
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/utils"
-	"src/internal/web"
+	"src/web"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -27,6 +27,8 @@ type LikeRepo struct {
 	commentPostStmt *sql.Stmt
 }
 
+//--------------------------------------------------------------------------------------|
+
 func NewLikeRepo(db *sql.DB, ctx context.Context) *LikeRepo {
 	insertStmt, _ := db.PrepareContext(ctx, `INSERT INTO likes (user_id, target_id, target_type, value) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, target_id, target_type) DO UPDATE SET value = excluded.value`)
 	postUserStmt, _ := db.PrepareContext(ctx, `SELECT user_id FROM posts WHERE id = ?`)
@@ -35,18 +37,45 @@ func NewLikeRepo(db *sql.DB, ctx context.Context) *LikeRepo {
 	return &LikeRepo{db, insertStmt, postUserStmt, commentUserStmt, commentPostStmt}
 }
 
+//--------------------------------------------------------------------------------------|
+
 type LikeRepository interface {
-	ToggleLike(ctx context.Context, userID, targetID int, targetType string, value int) error
-	GetTargetOwner(ctx context.Context, targetID int, targetType string) (int, error)
-	GetCommentPostID(ctx context.Context, commentID int) (int, error)
+	ToggleLike(
+		ctx context.Context,
+		userID, targetID int,
+		targetType string,
+		value int,
+	) error
+	GetTargetOwner(
+		ctx context.Context,
+		targetID int,
+		targetType string,
+	) (int, error)
+	GetCommentPostID(
+		ctx context.Context,
+		commentID int,
+	) (int, error)
 }
 
-func (r *LikeRepo) ToggleLike(ctx context.Context, userID, targetID int, targetType string, value int) error {
+//--------------------------------------------------------------------------------------|
+
+func (r *LikeRepo) ToggleLike(
+	ctx context.Context,
+	userID, targetID int,
+	targetType string,
+	value int,
+) error {
 	_, err := r.insertStmt.ExecContext(ctx, userID, targetID, targetType, value)
 	return err
 }
 
-func (r *LikeRepo) GetTargetOwner(ctx context.Context, targetID int, targetType string) (int, error) {
+//--------------------------------------------------------------------------------------|
+
+func (r *LikeRepo) GetTargetOwner(
+	ctx context.Context,
+	targetID int,
+	targetType string,
+) (int, error) {
 	var userID int
 	stmt := r.postUserStmt
 	if targetType == "comment" {
@@ -56,7 +85,12 @@ func (r *LikeRepo) GetTargetOwner(ctx context.Context, targetID int, targetType 
 	return userID, err
 }
 
-func (r *LikeRepo) GetCommentPostID(ctx context.Context, commentID int) (int, error) {
+//--------------------------------------------------------------------------------------|
+
+func (r *LikeRepo) GetCommentPostID(
+	ctx context.Context,
+	commentID int,
+) (int, error) {
 	var postID int
 	err := r.commentPostStmt.QueryRowContext(ctx, commentID).Scan(&postID)
 	return postID, err
@@ -112,7 +146,6 @@ func ToggleLikeHandler(repo LikeRepository, ts *web.TemplateStore) middleware.Pa
 		}
 
 		if err := repo.ToggleLike(r.Context(), userID, targetID, targetType, value); err != nil {
-			log.Printf("Failed to save like/dislike: %v", err)
 			return "posts.html", map[string]any{"Error": "Failed to save like/dislike"}, nil
 		}
 
@@ -125,7 +158,6 @@ func ToggleLikeHandler(repo LikeRepository, ts *web.TemplateStore) middleware.Pa
 			}
 		}
 
-		log.Printf("[debug] redirecting to %s", redirectURL)
 		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 		return "", nil, nil
 	}

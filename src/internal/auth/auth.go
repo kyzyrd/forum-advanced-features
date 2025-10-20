@@ -15,7 +15,7 @@ import (
 	"src/internal/sessions"
 	"src/internal/users"
 	"src/internal/utils"
-	"src/internal/web"
+	"src/web"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -23,7 +23,7 @@ import (
 //--------------------------------------------------------------------------------------|
 
 func RegisterHandler(
-	repo users.Repository,
+	repo users.UserRepository,
 	ts *web.TemplateStore,
 ) middleware.PageHandler {
 	return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
@@ -62,7 +62,6 @@ func RegisterHandler(
 			); err != nil {
 				return "register.html", map[string]any{"Error": "Registration failed"}, nil
 			}
-
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return "", nil, nil
 
@@ -77,7 +76,7 @@ func RegisterHandler(
 //--------------------------------------------------------------------------------------|
 
 func LoginHandler(
-	repo users.Repository,
+	repo users.UserRepository,
 	ts *web.TemplateStore,
 	rl *security.RateLimiter,
 ) middleware.PageHandler {
@@ -138,7 +137,6 @@ func LogoutHandler(sm sessions.SessionService) middleware.PageHandler {
 		}
 
 		if err := sm.DeleteSession(r.Context(), cookie.Value); err != nil {
-			log.Printf("Failed to delete session: %v", err)
 			return "", nil, errormsg.WrapError(
 				err,
 				http.StatusInternalServerError,

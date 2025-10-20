@@ -2,12 +2,11 @@ package web
 
 import (
 	"fmt"
-	"log"
+	"html/template"
 	"net/http"
 	"src/internal/errormsg"
 	"src/internal/utils"
 	"strconv"
-	"text/template"
 	"time"
 )
 
@@ -34,12 +33,11 @@ type TemplateStore struct {
 
 func NewTemplateStore() (*TemplateStore, error) {
 	templateDir := utils.Getenv("TEMPLATE_DIR", defaultTemplateDir)
+	fmt.Println(templateDir)
 	tmpl, err := template.ParseGlob(templateDir + "/*.html")
 	if err != nil {
 		return nil, err
 	}
-
-	log.Printf("[templates] loaded: %v", tmpl.DefinedTemplates())
 
 	return &TemplateStore{templates: tmpl}, nil
 }
@@ -53,11 +51,10 @@ func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data
 	if tmpl == nil {
 		return errormsg.HTTPError{
 			Code:    http.StatusInternalServerError,
-			Message: fmt.Sprintf("template %q not found", name),
+			Message: fmt.Sprintf("%s template not found", name),
 		}
 	}
-
-	return tmpl.ExecuteTemplate(w, "layout.html", data)
+	return ts.templates.ExecuteTemplate(w, "layout", data)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -86,11 +83,9 @@ func GetLimitOffset(r *http.Request) (int, int) {
 	if err != nil || limit <= 0 {
 		limit = 10
 	}
-
 	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
 	if err != nil || offset < 0 {
 		offset = 0
 	}
-
 	return limit, offset
 }

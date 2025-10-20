@@ -56,20 +56,12 @@
 {{ else }}
     <p>No comments yet.</p>
 {{ end }}
-
-<p>
-    <a href="/posts">Back to Posts</a> |
-    <a href="/categories">Categories</a>
-    {{ if $.UserID }}
-        | <a href="/categories/create">Create Category</a>
-    {{ end }}
-</p>
 {{ end }}
 
 {{ define "comment" }}
 <div class="comment">
     <p>
-        <strong>{{ .Username }}</strong>
+        <strong>{{ .Username  | html }}</strong>
         on {{ .CreatedAt.Format "2006-01-02 15:04" }}:
     </p>
     <p>{{ .Content | html }}</p>

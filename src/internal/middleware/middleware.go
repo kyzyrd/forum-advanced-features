@@ -2,19 +2,13 @@ package middleware
 
 import (
 	"encoding/json"
+	"html/template"
 	"log"
 	"net/http"
 	"src/internal/errormsg"
-	"src/internal/web"
+	"src/web"
 	"strings"
-	"text/template"
 )
-
-//--------------------------------------------------------------------------------------|
-// AuthMiddleware is a middleware that checks if the user is authenticated
-//--------------------------------------------------------------------------------------|
-
-type AuthMiddleware struct{}
 
 //--------------------------------------------------------------------------------------|
 // PageHandler is a function that returns a template name and data
@@ -23,16 +17,7 @@ type AuthMiddleware struct{}
 type PageHandler func(http.ResponseWriter, *http.Request) (string, any, error)
 
 //--------------------------------------------------------------------------------------|
-// NewAuthMiddleware returns a new instance of AuthMiddleware struct
-//--------------------------------------------------------------------------------------|
-
-func NewAuthMiddleware() *AuthMiddleware {
-	return &AuthMiddleware{}
-}
-
-//--------------------------------------------------------------------------------------|
 // WithHTML renders a template for a PageHandler
-// if the PageHandler returns a template name and data
 //--------------------------------------------------------------------------------------|
 
 func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
@@ -48,7 +33,6 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 		}
 
 		if tmplName == "" {
-			log.Printf("[middleware] no template for %s (probably redirect)", r.URL.Path)
 			return
 		}
 
@@ -58,7 +42,7 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 				http.StatusInternalServerError,
 				"template render error",
 			)
-			log.Printf("[middleware] template render failed (%s → %q): %v", r.URL.Path, tmplName, err)
+			log.Println("Error during template render:", err)
 			errormsg.RespondError(w, httpErr, r)
 			return
 		}
@@ -66,9 +50,7 @@ func WithHTML(ts *web.TemplateStore, h PageHandler) http.HandlerFunc {
 }
 
 //--------------------------------------------------------------------------------------|
-// FormMiddleware decodes form data if the request method is POST and the content type is
-// "application/x-www-form-urlencoded" or "application/json" and returns the decoded form data as
-// a map of key-value pairs if the content type is "application/x-www-form-urlencoded"
+// FormMiddleware decodes form data if the request method is POST
 //--------------------------------------------------------------------------------------|
 
 func FormMiddleware(next PageHandler) PageHandler {
@@ -77,19 +59,40 @@ func FormMiddleware(next PageHandler) PageHandler {
 			ct := r.Header.Get("Content-Type")
 			if strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
 				if err := r.ParseForm(); err != nil {
+					log.Printf("Form parsing failed: %v", err)
 					return "", nil, errormsg.ErrInvalidFormData
 				}
-				for key, value := range r.Form {
-					r.Form[key] = []string{template.HTMLEscapeString(value[0])}
+				for key, values := range r.Form {
+					escaped := make([]string, len(values))
+					for i, v := range values {
+						escaped[i] = template.HTMLEscapeString(v)
+					}
+					r.Form[key] = escaped
 				}
 			} else if strings.HasPrefix(ct, "application/json") {
-				var formData map[string]string
+				var formData map[string]interface{}
 				if err := json.NewDecoder(r.Body).Decode(&formData); err != nil {
+					log.Printf("JSON decoding failed: %v", err)
 					return "", nil, errormsg.ErrInvalidFormData
 				}
 				r.Form = make(map[string][]string)
 				for key, value := range formData {
-					r.Form[key] = []string{template.HTMLEscapeString(value)}
+					switch v := value.(type) {
+					case string:
+						r.Form[key] = []string{template.HTMLEscapeString(v)}
+					case []interface{}:
+						values := make([]string, 0, len(v))
+						for _, item := range v {
+							if s, ok := item.(string); ok {
+								values = append(values, template.HTMLEscapeString(s))
+							} else {
+								log.Printf("Non-string JSON array element ignored for key %s: %v", key, item)
+							}
+						}
+						if len(values) > 0 {
+							r.Form[key] = values
+						}
+					}
 				}
 			} else {
 				return "", nil, errormsg.ErrUnsupportedContentType

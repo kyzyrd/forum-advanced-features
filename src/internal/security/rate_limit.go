@@ -1,7 +1,6 @@
 package security
 
 import (
-	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -41,11 +40,9 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Allow(ip string) bool {
-	// Lock the mutex to prevent concurrent access
 	rl.mutex.Lock()
 	defer rl.mutex.Unlock()
 
-	// Check if the IP address has exceeded the rate limit
 	lastAttempt, exists := rl.times[ip]
 	if !exists || time.Since(lastAttempt) > rl.window {
 		rl.attempts[ip] = 1
@@ -53,14 +50,11 @@ func (rl *RateLimiter) Allow(ip string) bool {
 		return true
 	}
 
-	// If the IP address has exceeded the rate limit, return false
 	rl.attempts[ip]++
 	if rl.attempts[ip] > rl.limit {
-		log.Printf("Rate limit exceeded for IP %s: %d attempts in %v", ip, rl.attempts[ip], rl.window)
 		return false
 	}
 
-	// If the IP address has not exceeded the rate limit, return true
 	rl.times[ip] = time.Now()
 	return true
 }
@@ -70,11 +64,9 @@ func (rl *RateLimiter) Allow(ip string) bool {
 //--------------------------------------------------------------------------------------|
 
 func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
-	// Create a ticker to check for expired IP addresses
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	// Loop until the stop channel is closed
 	for {
 		select {
 		case <-ticker.C:
@@ -100,12 +92,10 @@ func (rl *RateLimiter) Cleanup(interval time.Duration, stop <-chan struct{}) {
 func RateLimitMiddleware(limiter *RateLimiter) func(middleware.PageHandler) middleware.PageHandler {
 	return func(next middleware.PageHandler) middleware.PageHandler {
 		return func(w http.ResponseWriter, r *http.Request) (string, any, error) {
-			// Check if the rate limiter allows the request
 			ip := utils.GetClientIP(r)
 			if !limiter.Allow(ip) {
 				return "", nil, errormsg.ErrRateLimitExceeded
 			}
-			// If the rate limiter allows the request, call the next middleware
 			return next(w, r)
 		}
 	}

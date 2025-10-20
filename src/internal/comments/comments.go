@@ -12,7 +12,7 @@ import (
 	"src/internal/errormsg"
 	"src/internal/middleware"
 	"src/internal/utils"
-	"src/internal/web"
+	"src/web"
 )
 
 //--------------------------------------------------------------------------------------|
