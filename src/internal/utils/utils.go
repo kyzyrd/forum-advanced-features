@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"database/sql"
 	"log"
 	"net/http"
 	"os"
@@ -45,12 +46,12 @@ func GetIntEnv(key string, defaultVal int) int {
 
 //--------------------------------------------------------------------------------------|
 
-func GetUserID(r *http.Request) int {
+func GetUserID(db *sql.DB, r *http.Request) int {
 	cookie, err := r.Cookie("session_id")
 	if err != nil {
 		return 0
 	}
-	session, err := sessions.NewSessionManager(nil, 0).GetSession(r.Context(), cookie.Value)
+	session, err := sessions.NewSessionManager(db, 0).GetSession(r.Context(), cookie.Value)
 	if err != nil {
 		return 0
 	}

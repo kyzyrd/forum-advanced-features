@@ -103,6 +103,7 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 			SameSite: http.SameSiteStrictMode,
 			Expires:  session.ExpiresAt,
 		})
+		log.Println("here3")
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	}
 }

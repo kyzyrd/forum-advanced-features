@@ -24,7 +24,7 @@ var (
 //--------------------------------------------------------------------------------------|
 
 func ValidateEmail(email string) error {
-	if len(email) > 254 {
+	if len([]rune(email)) > 254 {
 		return ErrInvalidEmail
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}$`).MatchString(email) {
@@ -36,7 +36,7 @@ func ValidateEmail(email string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidateUsername(username string) error {
-	if len(username) < 3 || len(username) > 16 ||
+	if len([]rune(username)) < 3 || len([]rune(username)) > 16 ||
 		!regexp.MustCompile(`^[a-zA-Z0-9]+$`).MatchString(username) {
 		return ErrInvalidUsername
 	}
@@ -46,7 +46,7 @@ func ValidateUsername(username string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidatePassword(password string) error {
-	if len(password) < 8 {
+	if len([]rune(password)) < 8 {
 		return ErrInvalidPassword
 	}
 	return nil
@@ -55,7 +55,7 @@ func ValidatePassword(password string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidateCategoryName(name string) error {
-	if len(name) < 1 || len(name) > 50 {
+	if len([]rune(name)) < 1 || len([]rune(name)) > 50 {
 		return ErrInvalidCategoryName
 	}
 	return nil
@@ -64,7 +64,7 @@ func ValidateCategoryName(name string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidatePostTitle(title string) error {
-	if len(title) < 1 || len(title) > 200 {
+	if len([]rune(title)) < 1 || len([]rune(title)) > 200 {
 		return ErrInvalidPostTitle
 	}
 	return nil
@@ -73,7 +73,7 @@ func ValidatePostTitle(title string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidatePostBody(body string) error {
-	if len(body) < 1 || len(body) > 3000 {
+	if len([]rune(body)) < 1 || len([]rune(body)) > 3000 {
 		return ErrInvalidPostBody
 	}
 	return nil
@@ -82,7 +82,7 @@ func ValidatePostBody(body string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidateCommentBody(body string) error {
-	if len(body) < 1 || len(body) > 1250 {
+	if len([]rune(body)) < 1 || len([]rune(body)) > 1250 {
 		return ErrInvalidCommentBody
 	}
 	return nil

@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"database/sql"
+	"log"
 	"src/internal/errmsg"
 	"src/internal/models"
 	"time"
@@ -37,8 +38,9 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 
 	result, err := r.db.ExecContext(ctx,
 		`INSERT INTO users (username, email, password_hash, created_at, role) 
-		 VALUES (?, ?, ?, ?, 'user', false)`, username, email, hash, time.Now())
+		 VALUES (?, ?, ?, ?, 'user')`, username, email, hash, time.Now())
 	if err != nil {
+		log.Println(err)
 		return nil, err
 	}
 

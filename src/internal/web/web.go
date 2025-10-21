@@ -2,6 +2,7 @@ package web
 
 import (
 	"html/template"
+	"log"
 	"net/http"
 	"path/filepath"
 	"src/internal/utils"
@@ -26,19 +27,45 @@ type TemplateStore struct {
 func NewTemplateStore() (*TemplateStore, error) {
 	templateDir := utils.Getenv("TEMPLATE_DIR", defaultTemplateDir)
 
-	pattern := filepath.Join(templateDir, "*.html")
-	tmpl, err := template.ParseGlob(pattern)
+	pattern := filepath.Join(templateDir, "layout.html")
+	tmpl, err := template.ParseFiles(pattern)
 	if err != nil {
 		return nil, err
 	}
-
 	return &TemplateStore{templates: tmpl}, nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
-	return ts.templates.ExecuteTemplate(w, name, data)
+	baseTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "layout.html")
+	contenTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), name)
+
+	var tmp *template.Template
+	var err error
+
+	switch name {
+	case "post.html":
+		likeTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "like_dislike.html")
+		commentTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "comments.html")
+		tmp, err = template.ParseFiles(baseTmp, contenTmp, likeTmp, commentTmp)
+	case "posts.html":
+		likeTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "like_dislike.html")
+		tmp, err = template.ParseFiles(baseTmp, contenTmp, likeTmp)
+	default:
+		tmp, err = template.ParseFiles(baseTmp, contenTmp)
+	}
+
+	if err != nil {
+		log.Println("second err")
+		return err
+	}
+	err = tmp.ExecuteTemplate(w, "layout", data)
+	if err != nil {
+		log.Println("first err", err)
+		return err
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|

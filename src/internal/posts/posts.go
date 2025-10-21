@@ -41,7 +41,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		limit, offset := web.GetLimitOffset(r)
 		categoryID, _ := strconv.Atoi(r.URL.Query().Get("category"))
 		filter := r.URL.Query().Get("filter")
@@ -85,7 +85,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		repo := NewDBRepo(db)
 		post, err := repo.GetPost(r.Context(), postID, userID)
 		if err != nil {
@@ -137,7 +137,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -201,7 +201,7 @@ func DeletePostHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -238,7 +238,7 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return

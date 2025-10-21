@@ -41,7 +41,7 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		}
 		ts.RenderTemplate(w, "categories.html", map[string]any{
 			"Categories": categories,
-			"UserID":     utils.GetUserID(r),
+			"UserID":     utils.GetUserID(db, r),
 		})
 	}
 }
@@ -52,7 +52,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return

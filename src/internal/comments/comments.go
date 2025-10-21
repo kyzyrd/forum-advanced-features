@@ -41,7 +41,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -91,7 +91,7 @@ func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(r)
+		userID := utils.GetUserID(db, r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
