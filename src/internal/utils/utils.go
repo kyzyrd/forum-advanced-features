@@ -1,11 +1,15 @@
 package utils
 
 import (
+	"log"
 	"net/http"
 	"os"
+	"src/internal/sessions"
 	"strconv"
 	"strings"
 )
+
+//--------------------------------------------------------------------------------------|
 
 func GetClientIP(r *http.Request) string {
 	host := r.RemoteAddr
@@ -19,12 +23,16 @@ func GetClientIP(r *http.Request) string {
 	return host
 }
 
+//--------------------------------------------------------------------------------------|
+
 func Getenv(key, defaultVal string) string {
 	if val := os.Getenv(key); val != "" {
 		return val
 	}
 	return defaultVal
 }
+
+//--------------------------------------------------------------------------------------|
 
 func GetIntEnv(key string, defaultVal int) int {
 	if val := os.Getenv(key); val != "" {
@@ -33,4 +41,24 @@ func GetIntEnv(key string, defaultVal int) int {
 		}
 	}
 	return defaultVal
+}
+
+//--------------------------------------------------------------------------------------|
+
+func GetUserID(r *http.Request) int {
+	cookie, err := r.Cookie("session_id")
+	if err != nil {
+		return 0
+	}
+	session, err := sessions.NewSessionManager(nil, 0).GetSession(r.Context(), cookie.Value)
+	if err != nil {
+		return 0
+	}
+	return session.UserID
+}
+
+//--------------------------------------------------------------------------------------|
+
+func LogHandler(r *http.Request) {
+	log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 }

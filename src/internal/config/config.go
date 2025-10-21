@@ -17,11 +17,15 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+//--------------------------------------------------------------------------------------|
+
 const (
 	defaultPort      = 8080
-	defaultDBPath    = "internal/database/src.db"
-	defaultStaticDir = "web/static/"
+	defaultDBPath    = "internal/database/database.db"
+	DefaultStaticDir = "assets/static/"
 )
+
+//--------------------------------------------------------------------------------------|
 
 type Config struct {
 	DB       *sql.DB
@@ -29,6 +33,8 @@ type Config struct {
 	Mux      *http.ServeMux
 	Port     int
 }
+
+//--------------------------------------------------------------------------------------|
 
 func Setup() (*Config, error) {
 	dbPath := utils.Getenv("DB_PATH", defaultDBPath)
@@ -60,7 +66,7 @@ func Setup() (*Config, error) {
 	mux.HandleFunc("/post", posts.GetPostHandler(db, templateStore))
 	mux.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore))
 	mux.HandleFunc("/posts/delete", posts.DeletePostHandler(db))
-	mux.HandleFunc("/comments/create", comments.CreateCommentHandler(db))
+	mux.HandleFunc("/comments/create", comments.CreateCommentHandler(db, templateStore))
 	mux.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db))
 	mux.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore))
 	mux.HandleFunc("/categories/create", categories.CreateCategoryHandler(db, templateStore))
@@ -74,6 +80,8 @@ func Setup() (*Config, error) {
 	}
 	return cfg, nil
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (c *Config) Close() {
 	if err := c.DB.Close(); err != nil {

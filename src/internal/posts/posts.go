@@ -9,11 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"src/internal/errormsg"
+	"src/internal/errmsg"
 	"src/internal/models"
-	"src/internal/sessions"
+	"src/internal/utils"
 	"src/internal/web"
 )
+
+//--------------------------------------------------------------------------------------|
 
 type PostRepository interface {
 	GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error)
@@ -23,6 +25,8 @@ type PostRepository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)
 }
 
+//--------------------------------------------------------------------------------------|
+
 type DBRepo struct {
 	db *sql.DB
 }
@@ -31,9 +35,13 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := getUserID(r)
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
+		userID := utils.GetUserID(r)
 		limit, offset := web.GetLimitOffset(r)
 		categoryID, _ := strconv.Atoi(r.URL.Query().Get("category"))
 		filter := r.URL.Query().Get("filter")
@@ -60,8 +68,12 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		parts := strings.Split(r.URL.Path, "/")
 		if len(parts) < 3 {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)
@@ -73,7 +85,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			return
 		}
 
-		userID := getUserID(r)
+		userID := utils.GetUserID(r)
 		repo := NewDBRepo(db)
 		post, err := repo.GetPost(r.Context(), postID, userID)
 		if err != nil {
@@ -119,9 +131,13 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := getUserID(r)
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
+		userID := utils.GetUserID(r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -155,11 +171,11 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		body := r.FormValue("body")
 		categoryIDs := parseCategoryIDs(r.Form["category_ids"])
 
-		if err := errormsg.ValidatePostTitle(title); err != nil {
+		if err := errmsg.ValidatePostTitle(title); err != nil {
 			ts.RenderTemplate(w, "create_post.html", map[string]any{"Error": err.Error()})
 			return
 		}
-		if err := errormsg.ValidatePostBody(body); err != nil {
+		if err := errmsg.ValidatePostBody(body); err != nil {
 			ts.RenderTemplate(w, "create_post.html", map[string]any{"Error": err.Error()})
 			return
 		}
@@ -174,14 +190,18 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func DeletePostHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		userID := getUserID(r)
+		userID := utils.GetUserID(r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -207,14 +227,18 @@ func DeletePostHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func LikeHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		userID := getUserID(r)
+		userID := utils.GetUserID(r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -263,6 +287,8 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
 	query := `
 		SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
@@ -307,6 +333,8 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 	return posts, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
 	var p models.Post
 	err := r.db.QueryRowContext(ctx,
@@ -327,6 +355,8 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 	return &p, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error) {
 	result, err := r.db.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
 		userID, title, content, time.Now())
@@ -340,15 +370,19 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content stri
 	return &models.Post{ID: int(id), UserID: userID, Title: title, Body: content}, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) DeletePost(ctx context.Context, id, userID int) error {
 	var postUserID int
 	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM posts WHERE id = ?`, id).Scan(&postUserID)
 	if err != nil || postUserID != userID {
-		return errormsg.ErrPostNotFound
+		return errmsg.ErrPostNotFound
 	}
 	_, err = r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM categories ORDER BY name ASC`)
@@ -367,6 +401,8 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	}
 	return categories, nil
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) getPostCategories(ctx context.Context, postID int) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx,
@@ -387,17 +423,7 @@ func (r *DBRepo) getPostCategories(ctx context.Context, postID int) ([]models.Ca
 	return categories, nil
 }
 
-func getUserID(r *http.Request) int {
-	cookie, err := r.Cookie("session_id")
-	if err != nil {
-		return 0
-	}
-	session, err := sessions.NewSessionManager(nil, 0).GetSession(r.Context(), cookie.Value)
-	if err != nil {
-		return 0
-	}
-	return session.UserID
-}
+//--------------------------------------------------------------------------------------|
 
 func parseCategoryIDs(ids []string) []int {
 	result := make([]int, 0, len(ids))
@@ -408,6 +434,8 @@ func parseCategoryIDs(ids []string) []int {
 	}
 	return result
 }
+
+//--------------------------------------------------------------------------------------|
 
 func organizeComments(comments []models.Comment, maxDepth int) []models.Comment {
 	commentMap := make(map[int]*models.Comment)

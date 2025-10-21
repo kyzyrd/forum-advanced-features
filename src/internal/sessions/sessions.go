@@ -5,12 +5,16 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
-	"src/internal/errormsg"
+	"src/internal/errmsg"
 	"src/internal/models"
 	"time"
 )
 
+//--------------------------------------------------------------------------------------|
+
 const DefaultSessionTTL = 24 * time.Hour
+
+//--------------------------------------------------------------------------------------|
 
 type SessionStorage interface {
 	CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error)
@@ -18,9 +22,13 @@ type SessionStorage interface {
 	DeleteSession(ctx context.Context, id string) error
 }
 
+//--------------------------------------------------------------------------------------|
+
 type DBSessionStorage struct {
 	db *sql.DB
 }
+
+//--------------------------------------------------------------------------------------|
 
 type SessionManager struct {
 	storage SessionStorage
@@ -37,17 +45,25 @@ func NewSessionManager(db *sql.DB, ttl time.Duration) *SessionManager {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (sm *SessionManager) CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error) {
 	return sm.storage.CreateSession(ctx, userID, ip, userAgent)
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (sm *SessionManager) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	return sm.storage.GetSession(ctx, id)
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 	return sm.storage.DeleteSession(ctx, id)
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, userAgent string) (*models.Session, error) {
 	idBytes := make([]byte, 32)
@@ -75,6 +91,8 @@ func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, us
 	}, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
@@ -83,10 +101,12 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 		id, time.Now()).Scan(
 		&session.ID, &session.UserID, &session.IPAddress, &session.UserAgent, &session.CreatedAt, &session.ExpiresAt)
 	if err != nil {
-		return nil, errormsg.ErrSessionNotFound
+		return nil, errmsg.ErrSessionNotFound
 	}
 	return &session, nil
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) DeleteSession(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)

@@ -5,7 +5,7 @@ Go-based web forum for user communication, post categorization, and interaction 
 ## Project Structure
 
 ```
-forum/
+forum/src/
 ├── Dockerfile            # Docker configuration
 ├── go.mod                # Go module definition
 ├── go.sum                # Go dependencies
@@ -35,7 +35,7 @@ forum/
 │   │   └── utils.go      # Utility functions
 │   └── web/
 │       └── web.go        # Template rendering and static file serving
-└── web    
+└── assets    
     ├── static/
     │   ├── reset.css              # CSS reset
     │   └── layout.css             # Styling for templates
@@ -62,7 +62,6 @@ erDiagram
         string password_hash
         datetime created_at
         string role
-        boolean blocked
     }
     SESSIONS {
         string id PK
@@ -147,7 +146,7 @@ erDiagram
    ```bash
    go run cmd/server/main.go
    ```
-   - Creates `internal/databse/src.db` automatically via migrations.
+   - Creates `internal/databse/database.db` automatically via migrations.
 4. Access at `http://localhost:8080` (use HTTPS in production).
 
 ### Docker
@@ -185,4 +184,3 @@ erDiagram
 - Database migrations run automatically on startup (`schema.sql`).
 - Logs are written to stderr for errors (database, sessions, etc.).
 - No frontend frameworks used; pure HTML/CSS.
-- Unit tests are recommended (e.g., `posts_test.go`) but not included.

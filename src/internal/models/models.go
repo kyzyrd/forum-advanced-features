@@ -5,9 +5,13 @@ import (
 	"time"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type Model interface {
 	Table() string
 }
+
+//--------------------------------------------------------------------------------------|
 
 type User struct {
 	ID           int       `db:"id" json:"id"`
@@ -16,10 +20,11 @@ type User struct {
 	PasswordHash string    `db:"password_hash" json:"-"`
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 	Role         string    `db:"role" json:"role"`
-	Blocked      bool      `db:"blocked" json:"blocked"`
 }
 
 func (User) Table() string { return "users" }
+
+//--------------------------------------------------------------------------------------|
 
 type Post struct {
 	ID         int        `db:"id" json:"id"`
@@ -35,6 +40,8 @@ type Post struct {
 }
 
 func (Post) Table() string { return "posts" }
+
+//--------------------------------------------------------------------------------------|
 
 type Comment struct {
 	ID        int           `db:"id" json:"id"`
@@ -54,12 +61,16 @@ type Comment struct {
 
 func (Comment) Table() string { return "comments" }
 
+//--------------------------------------------------------------------------------------|
+
 type Category struct {
 	ID   int    `db:"id" json:"id"`
 	Name string `db:"name" json:"name"`
 }
 
 func (Category) Table() string { return "categories" }
+
+//--------------------------------------------------------------------------------------|
 
 type Session struct {
 	ID        string    `db:"id" json:"id"`

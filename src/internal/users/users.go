@@ -3,17 +3,21 @@ package users
 import (
 	"context"
 	"database/sql"
-	"src/internal/errormsg"
+	"src/internal/errmsg"
 	"src/internal/models"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type UserRepository interface {
 	Register(ctx context.Context, email, username, password string) (*models.User, error)
 	Login(ctx context.Context, email, password string) (*models.User, error)
 }
+
+//--------------------------------------------------------------------------------------|
 
 type DBRepo struct {
 	db *sql.DB
@@ -23,6 +27,8 @@ func NewDBRepo(db *sql.DB, ctx context.Context) *DBRepo {
 	return &DBRepo{db: db}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -30,7 +36,7 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 	}
 
 	result, err := r.db.ExecContext(ctx,
-		`INSERT INTO users (username, email, password_hash, created_at, role, blocked) 
+		`INSERT INTO users (username, email, password_hash, created_at, role) 
 		 VALUES (?, ?, ?, ?, 'user', false)`, username, email, hash, time.Now())
 	if err != nil {
 		return nil, err
@@ -44,24 +50,23 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		PasswordHash: string(hash),
 		CreatedAt:    time.Now(),
 		Role:         "user",
-		Blocked:      false,
 	}, nil
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
 	var user models.User
 	err := r.db.QueryRowContext(ctx,
-		`SELECT id, username, email, password_hash, created_at, role, blocked 
+		`SELECT id, username, email, password_hash, created_at, role 
 		 FROM users WHERE email = ?`, email).Scan(
-		&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.Role, &user.Blocked)
+		&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.Role)
 	if err != nil {
 		return nil, err
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
-		return nil, errormsg.ErrInvalidCredentials
+		return nil, errmsg.ErrInvalidCredentials
 	}
-	if user.Blocked {
-		return nil, errormsg.ErrUserBlocked
-	}
+
 	return &user, nil
 }

@@ -7,6 +7,8 @@ import (
 	"src/internal/config"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func main() {
 	cfg, err := config.Setup()
 	if err != nil {

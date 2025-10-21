@@ -4,16 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
-	"src/internal/errormsg"
+	"src/internal/errmsg"
 	"src/internal/models"
-	"src/internal/sessions"
+	"src/internal/utils"
 	"src/internal/web"
 )
 
-type Repository interface {
+//--------------------------------------------------------------------------------------|
+
+type CategoryRepository interface {
 	GetCategories(ctx context.Context) ([]models.Category, error)
 	CreateCategory(ctx context.Context, name string) (*models.Category, error)
 }
+
+//--------------------------------------------------------------------------------------|
 
 type DBRepo struct {
 	db *sql.DB
@@ -23,8 +27,12 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		repo := NewDBRepo(db)
 		categories, err := repo.GetCategories(r.Context())
 		if err != nil {
@@ -33,14 +41,18 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		}
 		ts.RenderTemplate(w, "categories.html", map[string]any{
 			"Categories": categories,
-			"UserID":     getUserID(r),
+			"UserID":     utils.GetUserID(r),
 		})
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := getUserID(r)
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
+		userID := utils.GetUserID(r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -62,7 +74,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		}
 
 		name := r.FormValue("name")
-		if err := errormsg.ValidateCategoryName(name); err != nil {
+		if err := errmsg.ValidateCategoryName(name); err != nil {
 			ts.RenderTemplate(w, "category_create.html", map[string]any{
 				"Error":  err.Error(),
 				"UserID": userID,
@@ -83,6 +95,8 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM categories ORDER BY name ASC`)
 	if err != nil {
@@ -101,6 +115,8 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	return categories, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
 	result, err := r.db.ExecContext(ctx, `INSERT INTO categories (name) VALUES (?)`, name)
 	if err != nil {
@@ -108,16 +124,4 @@ func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Categ
 	}
 	id, _ := result.LastInsertId()
 	return &models.Category{ID: int(id), Name: name}, nil
-}
-
-func getUserID(r *http.Request) int {
-	cookie, err := r.Cookie("session_id")
-	if err != nil {
-		return 0
-	}
-	session, err := sessions.NewSessionManager(nil, 0).GetSession(r.Context(), cookie.Value)
-	if err != nil {
-		return 0
-	}
-	return session.UserID
 }

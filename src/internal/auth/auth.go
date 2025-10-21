@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
-	"src/internal/errormsg"
+	"src/internal/errmsg"
 	"src/internal/sessions"
 	"src/internal/users"
 	"src/internal/utils"
@@ -12,8 +12,12 @@ import (
 	"time"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func RegisterHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "register.html", nil)
 			return
@@ -32,15 +36,15 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		username := r.FormValue("username")
 		password := r.FormValue("password")
 
-		if err := errormsg.ValidateEmail(email); err != nil {
+		if err := errmsg.ValidateEmail(email); err != nil {
 			ts.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 			return
 		}
-		if err := errormsg.ValidateUsername(username); err != nil {
+		if err := errmsg.ValidateUsername(username); err != nil {
 			ts.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 			return
 		}
-		if err := errormsg.ValidatePassword(password); err != nil {
+		if err := errmsg.ValidatePassword(password); err != nil {
 			ts.RenderTemplate(w, "register.html", map[string]any{"Error": err.Error()})
 			return
 		}
@@ -54,8 +58,12 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "login.html", nil)
 			return
@@ -99,11 +107,15 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func LogoutHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		cookie, err := r.Cookie("session_id")
 		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			http.Redirect(w, r, "/posts", http.StatusSeeOther)
 			return
 		}
 
@@ -121,6 +133,6 @@ func LogoutHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 			Secure:   utils.Getenv("FORCE_HTTPS", "false") == "true",
 			SameSite: http.SameSiteStrictMode,
 		})
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	}
 }

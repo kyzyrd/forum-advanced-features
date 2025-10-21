@@ -6,8 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    role TEXT NOT NULL CHECK(role IN ('user')) DEFAULT 'user',
-    blocked BOOLEAN NOT NULL DEFAULT FALSE
+    role TEXT NOT NULL CHECK(role IN ('user')) DEFAULT 'user'
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_ci ON users(LOWER(email));

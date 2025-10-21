@@ -1,0 +1,43 @@
+{{ define "content" }}
+<h2>{{ .Post.Title }}</h2>
+{{ if .Error }}
+    <p class="error">{{ .Error }}</p>
+{{ end }}
+{{ if eq $.UserID .Post.UserID }}
+    <form method="POST" action="/posts/delete">
+        <input type="hidden" name="post_id" value="{{ .Post.ID }}">
+        <button type="submit">Delete Post</button>
+    </form>
+{{ end }}
+<p>By {{ .Post.Username }} on {{ .Post.CreatedAt.Format "2006-01-02 15:04" }}</p>
+<p>{{ .Post.Body }}</p>
+<p>Categories: {{ if .Post.Categories }}{{ range $i, $c := .Post.Categories }}{{ if $i }}, {{ end }}
+    <a href="/posts?category={{ $c.ID }}">{{ $c.Name }}</a>
+    {{ else }}
+        None
+    {{ end }}
+</p>
+<p>Likes: {{ .Post.Likes }} | Dislikes: {{ .Post.Dislikes }}</p>
+{{ if $.UserID }}
+    {{ template "like_dislike" .Post }}
+{{ else }}
+    <p><a href="/login">Login to like or dislike</a></p>
+{{ end }}
+<h3>Comments</h3>
+{{ if $.UserID }}
+    <form method="POST" action="/comments/create">
+        <input type="hidden" name="post_id" value="{{ .Post.ID }}">
+        <label for="body">Add Comment:</label>
+        <textarea name="body" id="body" required maxlength="1250"></textarea>
+        <button type="submit">Comment</button>
+    </form>
+{{ else }}
+    <p><a href="/login">Login to comment</a></p>
+{{ end }}
+{{ range .Comments }}
+    {{ template "comment" . }}
+{{ else }}
+    <p>No comments yet.</p>
+{{ end }}
+{{ end }}
+{{ end }}

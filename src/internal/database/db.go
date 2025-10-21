@@ -5,6 +5,8 @@ import (
 	"os"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func Migrate(db *sql.DB) error {
 	schemaPath := os.Getenv("SCHEMA_PATH")
 	if schemaPath == "" {

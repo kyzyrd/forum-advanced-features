@@ -8,14 +8,19 @@ import (
 	"strconv"
 	"time"
 
-	"src/internal/errormsg"
-	"src/internal/sessions"
+	"src/internal/errmsg"
+	"src/internal/utils"
+	"src/internal/web"
 )
+
+//--------------------------------------------------------------------------------------|
 
 type CommentRepository interface {
 	CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error
 	DeleteComment(ctx context.Context, commentID, userID int) error
 }
+
+//--------------------------------------------------------------------------------------|
 
 type DBRepo struct {
 	db *sql.DB
@@ -25,14 +30,18 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
 
-func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
+//--------------------------------------------------------------------------------------|
+
+func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		userID := getUserID(r)
+		userID := utils.GetUserID(r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -48,9 +57,9 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
-		content := r.FormValue("content")
-		if len(content) == 0 || len(content) > 1250 {
-			http.Error(w, "Invalid comment content", http.StatusBadRequest)
+		body := r.FormValue("body")
+		if err := errmsg.ValidateCommentBody(body); err != nil {
+			ts.RenderTemplate(w, "create_post.html", map[string]any{"Error": err.Error()})
 			return
 		}
 
@@ -63,7 +72,7 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		repo := NewDBRepo(db)
-		if err := repo.CreateComment(r.Context(), userID, postID, content, parentID); err != nil {
+		if err := repo.CreateComment(r.Context(), userID, postID, body, parentID); err != nil {
 			http.Error(w, "Failed to save comment", http.StatusInternalServerError)
 			return
 		}
@@ -71,14 +80,18 @@ func CreateCommentHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		utils.LogHandler(r) //////////////////////////////DEBUG
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		userID := getUserID(r)
+		userID := utils.GetUserID(r)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -111,6 +124,8 @@ func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error {
 	query := `INSERT INTO comments (user_id, post_id, content, created_at`
 	args := []any{userID, postID, body, time.Now()}
@@ -128,24 +143,14 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 	return err
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) DeleteComment(ctx context.Context, commentID, userID int) error {
 	var commentUserID int
 	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM comments WHERE id = ?`, commentID).Scan(&commentUserID)
 	if err != nil || commentUserID != userID {
-		return errormsg.ErrCommentNotFound
+		return errmsg.ErrCommentNotFound
 	}
 	_, err = r.db.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, commentID)
 	return err
-}
-
-func getUserID(r *http.Request) int {
-	cookie, err := r.Cookie("session_id")
-	if err != nil {
-		return 0
-	}
-	session, err := sessions.NewSessionManager(nil, 0).GetSession(r.Context(), cookie.Value)
-	if err != nil {
-		return 0
-	}
-	return session.UserID
 }
