@@ -26,7 +26,7 @@
         <h3><a href="/posts/{{ .ID }}">{{ .Title }}</a></h3>
         <p>By {{ .Username }} on {{ .CreatedAt.Format "2006-01-02 15:04" }}</p>
         <p>{{ .Body }}</p>
-        <p>Categories: {{ if .Categories }}{{ range $i, $c := .Categories }}{{ if $i }}, {{ end }}<a href="/posts?category={{ $c.ID }}">{{ $c.Name }}</a>{{ else }}None{{ end }}</p>
+        <p>Categories: {{ if .Categories }}{{ range $i, $c := .Categories }}{{ if $i }}, {{ end }}<a href="/posts?category={{ $c.ID }}">{{ $c.Name }}</a>{{ end }}{{ else }}None{{ end }}</p>
         <p>Likes: {{ .Likes }} | Dislikes: {{ .Dislikes }}</p>
         {{ if $.UserID }}
             {{ template "like_dislike" . }}

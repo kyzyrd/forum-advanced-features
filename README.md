@@ -130,13 +130,13 @@ erDiagram
 - Go 1.21+
 - SQLite3
 - Git
-- Docker 
+- Docker (optional)
 
 ### Installation
 1. Clone the repository:
    ```bash
    git clone https://01.tomorrow-school.ai/git/dkyzyr/forum.git
-   cd forum
+   cd forum/src
    ```
 2. Install dependencies:
    ```bash
@@ -171,7 +171,7 @@ erDiagram
 ## Security
 - **Password Encryption**: Uses `golang.org/x/crypto/bcrypt`.
 - **Cookies**: Secure session cookies with `HttpOnly`, `Secure` (HTTPS only), and `SameSite=Strict`.
-- **Input Validation**: Enforced via `errormsg.go` for email, username, password, and content lengths.
+- **Input Validation**: Enforced via `errormessage.go` for email, username, password, and content lengths.
 - **Database Constraints**: Unique indexes on email/username, foreign keys, and checks in `schema.sql`.
 
 ## Dependencies
