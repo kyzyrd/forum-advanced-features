@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS comments (
     user_id INTEGER NOT NULL,
     post_id INTEGER NOT NULL,
     parent_id INTEGER,
-    content TEXT NOT NULL CHECK(length(TRIM(content)) BETWEEN 1 AND 1250),
+    body TEXT NOT NULL CHECK(length(TRIM(body)) BETWEEN 1 AND 1250),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     depth INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -54,6 +54,7 @@ CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
 CREATE INDEX IF NOT EXISTS idx_comments_parent_id ON comments(parent_id);
 CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
 
+DROP TRIGGER IF EXISTS trg_comments_set_depth;
 CREATE TRIGGER IF NOT EXISTS trg_comments_set_depth
 BEFORE INSERT ON comments
 FOR EACH ROW

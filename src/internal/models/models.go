@@ -53,7 +53,7 @@ type Comment struct {
 	CreatedAt time.Time     `db:"created_at" json:"created_at"`
 	Likes     int           `db:"likes" json:"likes"`
 	Dislikes  int           `db:"dislikes" json:"dislikes"`
-	UserLike  int           `db:"user_like" json:"user_like"`
+	UserLike  sql.NullInt64 `db:"user_like" json:"user_like"`
 	Depth     int           `json:"depth"`
 	MaxDepth  int           `json:"max_depth"`
 	Children  []Comment     `json:"children"`

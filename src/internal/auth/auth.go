@@ -14,7 +14,7 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-func RegisterHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
@@ -54,6 +54,28 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			ts.RenderTemplate(w, "register.html", map[string]any{"Error": "Registration failed"})
 			return
 		}
+
+		user, err := repo.Login(r.Context(), email, password)
+		if err != nil {
+			ts.RenderTemplate(w, "register.html", map[string]any{"Error": "Auto-login failed"})
+			return
+		}
+
+		session, err := sm.CreateSession(r.Context(), user.ID, utils.GetClientIP(r), r.UserAgent())
+		if err != nil {
+			http.Error(w, "Session creation failed", http.StatusInternalServerError)
+			return
+		}
+
+		http.SetCookie(w, &http.Cookie{
+			Name:     "session_id",
+			Value:    session.ID,
+			Path:     "/",
+			HttpOnly: true,
+			Secure:   utils.Getenv("FORCE_HTTPS", "false") == "true",
+			SameSite: http.SameSiteStrictMode,
+			Expires:  session.ExpiresAt,
+		})
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	}
 }
@@ -103,7 +125,6 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 			SameSite: http.SameSiteStrictMode,
 			Expires:  session.ExpiresAt,
 		})
-		log.Println("here3")
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	}
 }

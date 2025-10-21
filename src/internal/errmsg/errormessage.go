@@ -23,11 +23,18 @@ var (
 
 //--------------------------------------------------------------------------------------|
 
+var (
+	reEmail    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}$`)
+	reUsername = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+)
+
+//--------------------------------------------------------------------------------------|
+
 func ValidateEmail(email string) error {
 	if len([]rune(email)) > 254 {
 		return ErrInvalidEmail
 	}
-	if !regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}$`).MatchString(email) {
+	if !reEmail.MatchString(email) {
 		return ErrInvalidEmail
 	}
 	return nil
@@ -37,7 +44,7 @@ func ValidateEmail(email string) error {
 
 func ValidateUsername(username string) error {
 	if len([]rune(username)) < 3 || len([]rune(username)) > 16 ||
-		!regexp.MustCompile(`^[a-zA-Z0-9]+$`).MatchString(username) {
+		!reUsername.MatchString(username) {
 		return ErrInvalidUsername
 	}
 	return nil

@@ -1,7 +1,7 @@
 {{ define "comment" }}
 <div class="comment">
     <p><strong>{{ .Username }}</strong> on {{ .CreatedAt.Format "2006-01-02 15:04" }}:</p>
-    <p>{{ .Content }}</p>
+    <p>{{ .Body }}</p>
     <p>Likes: {{ .Likes }} | Dislikes: {{ .Dislikes }}</p>
     {{ if $.UserID }}
         {{ template "like_dislike" . }}

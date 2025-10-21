@@ -59,7 +59,7 @@ func Setup() (*Config, error) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/register", http.StatusSeeOther)
 	})
-	mux.HandleFunc("/register", auth.RegisterHandler(db, templateStore))
+	mux.HandleFunc("/register", auth.RegisterHandler(db, templateStore, sessionManager))
 	mux.HandleFunc("/login", auth.LoginHandler(db, templateStore, sessionManager))
 	mux.HandleFunc("/logout", auth.LogoutHandler(db, sessionManager))
 	mux.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore))

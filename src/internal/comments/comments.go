@@ -3,10 +3,10 @@ package comments
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
-	"time"
 
 	"src/internal/errmsg"
 	"src/internal/utils"
@@ -127,19 +127,17 @@ func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error {
-	query := `INSERT INTO comments (user_id, post_id, content, created_at`
-	args := []any{userID, postID, body, time.Now()}
+	var depth int
 	if parentID.Valid {
-		query += `, parent_id`
-		args = append(args, parentID.Int64)
+		_ = r.db.QueryRowContext(ctx, `SELECT depth FROM comments WHERE id = ?`, parentID.Int64).Scan(&depth)
+		if depth >= 5 {
+			return errors.New("depth limit reached")
+		}
+		depth++
 	}
-	query += `) VALUES (?, ?, ?, ?`
-	if parentID.Valid {
-		query += `, ?`
-	}
-	query += `)`
-
-	_, err := r.db.ExecContext(ctx, query, args...)
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO comments (user_id, post_id, parent_id, body, depth)
+		VALUES (?, ?, ?, ?, ?)`, userID, postID, parentID, body, depth)
 	return err
 }
 

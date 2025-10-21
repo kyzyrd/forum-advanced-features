@@ -20,7 +20,7 @@ import (
 type PostRepository interface {
 	GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error)
 	GetPost(ctx context.Context, postID, userID int) (*models.Post, error)
-	CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error)
+	CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int) (*models.Post, error)
 	DeletePost(ctx context.Context, id, userID int) error
 	GetCategories(ctx context.Context) ([]models.Category, error)
 }
@@ -94,7 +94,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		}
 
 		rows, err := db.QueryContext(r.Context(),
-			`SELECT c.id, c.user_id, c.post_id, u.username, c.content, c.created_at, c.parent_id, 
+			`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, 
                     COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
                     COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
                     COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
@@ -227,7 +227,7 @@ func DeletePostHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-//--------------------------------------------------------------------------------------|
+// --------------------------------------------------------------------------------------|
 
 func LikeHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -266,9 +266,29 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		var authorID int
+		var query string
+		switch targetType {
+		case "post":
+			query = `SELECT user_id FROM posts WHERE id = ?`
+		case "comment":
+			query = `SELECT user_id FROM comments WHERE id = ?`
+		}
+		err = db.QueryRowContext(r.Context(), query, targetID).Scan(&authorID)
+		if err != nil {
+			http.Error(w, "Target not found", http.StatusNotFound)
+			return
+		}
+		if authorID == userID {
+			http.Error(w, "Cannot like your own post or comment", http.StatusForbidden)
+			return
+		}
+
 		_, err = db.ExecContext(r.Context(),
-			`INSERT INTO likes (user_id, target_id, target_type, value) VALUES (?, ?, ?, ?)
-             ON CONFLICT(user_id, target_id, target_type) DO UPDATE SET value = ?`,
+			`INSERT INTO likes (user_id, target_id, target_type, value)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(user_id, target_id, target_type)
+             DO UPDATE SET value = ?`,
 			userID, targetID, targetType, value, value)
 		if err != nil {
 			http.Error(w, "Failed to save like", http.StatusInternalServerError)
@@ -283,6 +303,7 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 			db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, targetID).Scan(&postID)
 			redirectURL = fmt.Sprintf("/posts/%d", postID)
 		}
+
 		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 	}
 }
@@ -357,9 +378,9 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content string, categoryIDs []int) (*models.Post, error) {
+func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int) (*models.Post, error) {
 	result, err := r.db.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
-		userID, title, content, time.Now())
+		userID, title, body, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +388,7 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, content stri
 	for _, catID := range categoryIDs {
 		r.db.ExecContext(ctx, `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`, id, catID)
 	}
-	return &models.Post{ID: int(id), UserID: userID, Title: title, Body: content}, nil
+	return &models.Post{ID: int(id), UserID: userID, Title: title, Body: body}, nil
 }
 
 //--------------------------------------------------------------------------------------|

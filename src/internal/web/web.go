@@ -19,53 +19,49 @@ const (
 //--------------------------------------------------------------------------------------|
 
 type TemplateStore struct {
-	templates *template.Template
+	templates map[string]*template.Template
 }
 
 //--------------------------------------------------------------------------------------|
 
 func NewTemplateStore() (*TemplateStore, error) {
-	templateDir := utils.Getenv("TEMPLATE_DIR", defaultTemplateDir)
+	dir := utils.Getenv("TEMPLATE_DIR", defaultTemplateDir)
+	layout := filepath.Join(dir, "layout.html")
 
-	pattern := filepath.Join(templateDir, "layout.html")
-	tmpl, err := template.ParseFiles(pattern)
-	if err != nil {
-		return nil, err
+	tmpls := map[string][]string{
+		"post.html":            {layout, filepath.Join(dir, "post.html"), filepath.Join(dir, "like_dislike.html"), filepath.Join(dir, "comments.html")},
+		"posts.html":           {layout, filepath.Join(dir, "posts.html"), filepath.Join(dir, "like_dislike.html")},
+		"login.html":           {layout, filepath.Join(dir, "login.html")},
+		"register.html":        {layout, filepath.Join(dir, "register.html")},
+		"categories.html":      {layout, filepath.Join(dir, "categories.html")},
+		"category_create.html": {layout, filepath.Join(dir, "category_create.html")},
 	}
-	return &TemplateStore{templates: tmpl}, nil
+
+	parsed := make(map[string]*template.Template)
+	for name, files := range tmpls {
+		t, err := template.ParseFiles(files...)
+		if err != nil {
+			return nil, err
+		}
+		parsed[name] = t
+	}
+
+	return &TemplateStore{templates: parsed}, nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
-	baseTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "layout.html")
-	contenTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), name)
-
-	var tmp *template.Template
-	var err error
-
-	switch name {
-	case "post.html":
-		likeTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "like_dislike.html")
-		commentTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "comments.html")
-		tmp, err = template.ParseFiles(baseTmp, contenTmp, likeTmp, commentTmp)
-	case "posts.html":
-		likeTmp := filepath.Join(utils.Getenv("TEMPLATE_DIR", defaultTemplateDir), "like_dislike.html")
-		tmp, err = template.ParseFiles(baseTmp, contenTmp, likeTmp)
-	default:
-		tmp, err = template.ParseFiles(baseTmp, contenTmp)
+	t, ok := ts.templates[name]
+	if !ok {
+		http.Error(w, "Template not found", http.StatusInternalServerError)
+		return nil
 	}
-
+	err := t.ExecuteTemplate(w, "layout", data)
 	if err != nil {
-		log.Println("second err")
-		return err
+		log.Printf("[error] %s HAPPENED", err)
 	}
-	err = tmp.ExecuteTemplate(w, "layout", data)
-	if err != nil {
-		log.Println("first err", err)
-		return err
-	}
-	return nil
+	return err
 }
 
 //--------------------------------------------------------------------------------------|

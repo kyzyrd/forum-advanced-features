@@ -11,12 +11,16 @@
 {{ end }}
 <p>By {{ .Post.Username }} on {{ .Post.CreatedAt.Format "2006-01-02 15:04" }}</p>
 <p>{{ .Post.Body }}</p>
-<p>Categories: {{ if .Post.Categories }}{{ range $i, $c := .Post.Categories }}{{ if $i }},{{ else }}None{{ end }}
-    <a href="/posts?category={{ $c.ID }}">{{ $c.Name }}</a>
+<p>Categories:
+    {{ if .Post.Categories }}
+        {{ range $i, $c := .Post.Categories }}
+            {{ if $i }}, {{ end }}<a href="/posts?category={{ $c.ID }}">{{ $c.Name }}</a>
+        {{ end }}
     {{ else }}
         None
     {{ end }}
 </p>
+
 <p>Likes: {{ .Post.Likes }} | Dislikes: {{ .Post.Dislikes }}</p>
 {{ if $.UserID }}
     {{ template "like_dislike" .Post }}
@@ -38,6 +42,5 @@
     {{ template "comment" . }}
 {{ else }}
     <p>No comments yet.</p>
-{{ end }}
 {{ end }}
 {{ end }}
