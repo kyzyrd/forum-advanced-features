@@ -75,7 +75,6 @@
     transition: border-color 0.2s ease-in-out, background 0.2s, color 0.2s;
 }
 
-
 .posts, .post, .comment, .post-body, .user {
     overflow-wrap: break-word;
 }
@@ -83,6 +82,11 @@
 .post .like-dislike-container,
 .comment .like-dislike-container {
   margin-top: 0.5rem;
+}
+
+form.like-dislike button.active {
+    background: #fe9d3d;
+    color: #fff;
 }
 
 /* ==================== */

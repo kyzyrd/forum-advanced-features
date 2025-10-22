@@ -29,7 +29,6 @@ header {
   position: sticky;
   top: 0;
   z-index: 1000;
-  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
 }
@@ -65,7 +64,6 @@ nav a:hover {
 /* ==================== */
 
 main {
-    width: 100%;
     max-width: 1200px;
     margin: 2rem auto;
     padding: 1.5rem;

@@ -8,7 +8,6 @@ form {
   padding: 12px;
   border-radius: 4px;
   border: 2px solid #222;
-  width: 100%;
   max-width: 1200px;
   overflow-wrap: break-word;
   word-wrap: break-word;
@@ -24,7 +23,6 @@ label {
 }
 
 input, textarea, select {
-  width: 100%;
   padding: 8px 10px;
   margin: 0.5rem 0 1.2em;
   border: 1px solid #333;
@@ -53,6 +51,8 @@ textarea {
   gap: 1rem;
   align-items: center;
   margin-bottom: 1rem;
+  max-width: 1200px;
+  margin: 0 auto;
 }
 
 .filter-form select {
@@ -107,49 +107,33 @@ fieldset input[type="checkbox"] {
 /* ==================== */
 
 .like-dislike-container {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  max-width: 220px;
+    display: flex;
+    gap: 0.5rem;
+    max-width: 100px;
 }
-
-form.like-dislike {
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  background: none;
-  border: none;
-}
-
 form.like-dislike button {
-  background: #1a1a1a;
-  color: #eee;
-  border: 1px solid #333;
-  padding: 0.4rem 0.8rem;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.2s, transform 0.1s;
-  margin: 0;
-  border-radius: 0;
+    background: #333;
+    color: #ccc;
+    border: 1px solid #444;
+    padding: 0.3rem 0.6rem;
+    font-size: 14px;
+    border-radius: 4px;
+    transition: background 0.2s, color 0.2s, transform 0.1s;
 }
-
-form.like-dislike button:first-child {
-  border-radius: 4px 0 0 4px;
-}
-
-form.like-dislike button:last-child {
-  border-radius: 0 4px 4px 0;
-  margin-left: -1px; 
-}
-
 form.like-dislike button:hover {
-  background: #fe9d3d;
-  color: #0d0d0d;
-  transform: scale(1.05);
+    background: #fe9d3d;
+    color: #fff;
+    transform: scale(1.1);
 }
-
-form.like-dislike button:active {
-  transform: scale(0.95);
+form.like-dislike button:disabled {
+    background: #333;
+    color: #666;
+    opacity: 1;
+    cursor: default;
+}
+form.like-dislike button:first-child, form.like-dislike button:last-child {
+    border-radius: 4px;
+    margin: 0;
 }
 
 /* ==================== */
@@ -211,7 +195,7 @@ form, label, input, textarea, select, fieldset, .error {
     }
     .filter-form {
         flex-direction: column;
-        align-items: stretch;
+        align-items: flex-start;
     }
     .filter-form select, 
     .filter-form button {
