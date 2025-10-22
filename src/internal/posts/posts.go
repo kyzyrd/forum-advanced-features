@@ -79,6 +79,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
+
 		postID, err := strconv.Atoi(parts[2])
 		if err != nil {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)

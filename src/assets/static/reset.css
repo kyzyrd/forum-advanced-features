@@ -1,17 +1,48 @@
-/* ==================== */
-/* General Reset        */
-/* ==================== */
-
-html, body {
-  height: 100%;
+/* /static/reset.css */
+:root {
+    --hn-orange: #ff6600;
+    --hn-bg: #f6f6ef;
+    --hn-meta-gray: #828282;
+    --hn-text: #000000;
+    --hn-font: Verdana, Geneva, sans-serif;
+    --hn-font-size: 10pt;
 }
 
-img, picture, video, canvas, svg {
-  display: block;
-  max-width: 100%;
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
 }
 
-input, button, textarea, select {
-  font: inherit;
-  color: inherit;
+body {
+    font-family: var(--hn-font);
+    font-size: var(--hn-font-size);
+    color: var(--hn-text);
+    background-color: var(--hn-bg);
+    line-height: 1.2; /* Tight spacing for HN look */
+}
+
+a {
+    color: var(--hn-text);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+button {
+    background: none;
+    color: inherit;
+    border: none;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    outline: none;
+}
+
+.error-message {
+    color: var(--hn-orange);
+    font-weight: bold;
+    margin-top: 5px;
 }

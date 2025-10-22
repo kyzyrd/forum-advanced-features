@@ -1,179 +1,76 @@
-/* ==================== */
-/* Posts and Comments   */
-/* ==================== */
+/* /static/components.css */
 
-.posts,
-.post,
-.comment {
-  background: #0d0d0d;
-  padding: 1.5em;
-  border: 1px solid #333;
-  border-radius: 4px;
-  margin: 1.5em 0;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
+/* Custom HN Upvote Arrow */
+.votelink-container {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
 }
 
-.post a {
-  color: #ecf0f1;
-  text-decoration: none;
+.vote-button {
+    width: 10px;
+    height: 10px;
+    overflow: hidden;
+    margin-top: 2px;
 }
 
-.post a:hover {
-  text-decoration: underline;
+.vote-button::before {
+    content: '';
+    display: block;
+    /* Create the triangle using borders */
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-bottom: 8px solid #999999;
+    height: 0;
+    width: 0;
+    transition: border-bottom-color 0.1s;
 }
 
-.post-body {
-  max-width: 100%;
-  overflow-wrap: break-word;
-  word-break: break-word;
+.vote-button:hover::before,
+.vote-button.active::before {
+    border-bottom-color: var(--hn-orange);
 }
 
-.post p, .comment p {
-  font-size: 14px;
-  color: #ccc;
-  margin-bottom: 4px;
+/* Standard Submit Button (for filter, forms) */
+.button {
+    font-size: 8pt;
+    padding: 2px 4px;
+    border: 1px solid #ccc;
+    background-color: #fff;
+    color: #000;
+    text-transform: none;
+    line-height: 1;
 }
 
-.comment {
-    margin: 0.5rem 0;
-    padding: 1rem;
-    border: 1px solid #333;
-    border-left: 2px solid #333;
-    border-radius: 4px;
-    background: #0d0d0d;
-}
-.comment-children, .replies {
-    margin-left: 2rem;
-    padding-left: 1rem;
-    border-left: 2px solid #555;
-}
-.comment .replies .comment {
-    margin: 0.5rem 0;
-    border-left: 2px solid #555;
+.button:hover {
+    border-color: #888;
 }
 
-.user {
-  border: 1px solid #333;
-  border-radius: 8px;
-  padding: 1rem;
-  margin-bottom: 1rem;
-  background-color: #0d0d0d;
-  color: #ccc;
+/* Actions in Meta Rows (Dislike, Delete, Reply) */
+.action-form {
+    display: contents; /* Allows forms to flow inline with the meta text */
 }
 
-.user p {
-  font-size: 14px;
-  color: #ccc;
-  margin-bottom: 4px;
+.action-link {
+    font-size: 7pt;
+    color: var(--hn-meta-gray);
+    text-decoration: none;
+    padding: 0;
+    margin: 0;
+    line-height: 1;
 }
 
-.user:hover {
-    border-color: #fe9d3d;
-    background: #1a1a1a;
-    color: #eee;
-    transition: border-color 0.2s ease-in-out, background 0.2s, color 0.2s;
+.action-link:hover {
+    text-decoration: underline;
 }
 
-.posts, .post, .comment, .post-body, .user {
-    overflow-wrap: break-word;
+/* Active vote color for text links (dislike/up in comments) */
+.active-vote {
+    color: var(--hn-orange);
+    font-weight: bold;
 }
 
-.post .like-dislike-container,
-.comment .like-dislike-container {
-  margin-top: 0.5rem;
-}
-
-form.like-dislike button.active {
-    background: #fe9d3d;
-    color: #fff;
-}
-
-/* ==================== */
-/* Headings             */
-/* ==================== */
-
-h2, h3 {
-  color: #fe9d3d;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
-}
-
-/* ==================== */
-/* General Links        */
-/* ==================== */
-
-a {
-  color: #fe9d3d;
-  text-decoration: none;
-}
-
-a:hover {
-  text-decoration: underline;
-}
-
-/* ==================== */
-/* Delete / General Buttons */
-/* ==================== */
-
-form[action="/posts/delete"] button,
-form[action="/comments/delete"] button {
-  background: #b33a3a;
-  color: #eee;
-  border: none;
-  padding: 0.6rem 1.2rem;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 13px;
-  transition: background 0.2s;
-}
-
-form[action="/posts/delete"] button:hover,
-form[action="/comments/delete"] button:hover {
-  background: #d44;
-}
-
-/* ==================== */
-/* Comments Section     */
-/* ==================== */
-
-.comment form {
-  margin-top: 0.5rem;
-}
-
-.comment h4 {
-  color: #fe9d3d;
-  font-size: 13px;
-  margin-bottom: 0.25rem;
-}
-
-.replies {
-  margin-left: 2rem;
-  border-left: 2px solid #555;
-  padding-left: 1rem;
-}
-
-/* ==================== */
-/* Posts Filter Form    */
-/* ==================== */
-
-form[action="/posts"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: center;
-  margin-bottom: 1rem;
-}
-
-form[action="/posts"] select,
-form[action="/posts"] button {
-  flex: 1;
-  min-width: 150px;
-}
-
-@media (max-width: 768px) {
-  form[action="/posts"] {
-    flex-direction: column;
-    align-items: stretch;
-  }
+/* Hide Font Awesome icons, as HN uses plain text links/CSS arrows */
+.action-link .fas {
+    display: none;
 }

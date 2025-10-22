@@ -1,46 +1,78 @@
 {{ define "content" }}
-<h2>Posts</h2>
-{{ if .Error }}
-    <p class="error">{{ .Error }}</p>
-{{ end }}
-<form method="GET" action="/posts">
-    <label for="category">Filter by Category:</label>
-    <select name="category" id="category">
-        <option value="">All Categories</option>
-        {{ range .Categories }}
-            <option value="{{ .ID }}" {{ if eq .ID $.FilterCategory }}selected{{ end }}>{{ .Name }}</option>
-        {{ end }}
-    </select>
-    {{ if .UserID }}
-        <label for="filter">Filter by:</label>
-        <select name="filter" id="filter">
-            <option value="" {{ if eq $.FilterType "" }}selected{{ end }}>All Posts</option>
-            <option value="created" {{ if eq $.FilterType "created" }}selected{{ end }}>My Created Posts</option>
-            <option value="liked" {{ if eq $.FilterType "liked" }}selected{{ end }}>My Liked Posts</option>
-        </select>
+<div class="top-row">
+    <h2>Posts</h2>
+    {{ if .Error }}
+        <p class="error error-message">{{ .Error }}</p>
     {{ end }}
-    <button type="submit">Filter</button>
-</form>
-{{ range .Posts }}
-    <div class="post">
-        <h3><a href="/posts/{{ .ID }}">{{ .Title }}</a></h3>
-        <p>By {{ .Username }} on {{ .CreatedAt.Format "2006-01-02 15:04" }}</p>
-        <p>{{ .Body }}</p>
-        <p>Categories: {{ if .Categories }}{{ range $i, $c := .Categories }}{{ if $i }}, {{ end }}<a href="/posts?category={{ $c.ID }}">{{ $c.Name }}</a>{{ end }}{{ else }}None{{ end }}</p>
-        <p>Likes: {{ .Likes }} | Dislikes: {{ .Dislikes }}</p>
-        {{ if $.UserID }}
-            {{ template "like_dislike" . }}
-            {{ if eq $.UserID .UserID }}
-                <form method="POST" action="/posts/delete">
-                    <input type="hidden" name="post_id" value="{{ .ID }}">
-                    <button type="submit">Delete Post</button>
-                </form>
+    <form method="GET" action="/posts" class="filter-form">
+        <label for="category" class="form-label">Category:</label>
+        <select name="category" id="category" class="form-select">
+            <option value="">All Categories</option>
+            {{ range .Categories }}
+                <option value="{{ .ID }}" {{ if eq .ID $.FilterCategory }}selected{{ end }}>{{ .Name }}</option>
             {{ end }}
-        {{ else }}
-            <p><a href="/login">Login to like or dislike</a></p>
+        </select>
+        {{ if .UserID }}
+            <label for="filter" class="form-label">Filter:</label>
+            <select name="filter" id="filter" class="form-select">
+                <option value="" {{ if eq $.FilterType "" }}selected{{ end }}>All Posts</option>
+                <option value="created" {{ if eq $.FilterType "created" }}selected{{ end }}>My Created Posts</option>
+                <option value="liked" {{ if eq $.FilterType "liked" }}selected{{ end }}>My Liked Posts</option>
+            </select>
         {{ end }}
-    </div>
-{{ else }}
-    <p>No posts found.</p>
-{{ end }}
+        <button type="submit" class="button primary-button">Filter</button>
+    </form>
+</div>
+
+<div class="post-list-container">
+    {{ range $index, $post := .Posts }}
+        <div class="post-item">
+            <div class="post-rank">{{ $index }}.</div> 
+            <div class="votelink-container">
+                {{ if $.UserID }}
+                    <form method="POST" action="/likes" class="upvote-form">
+                        <input type="hidden" name="target_id" value="{{ $post.ID }}">
+                        <input type="hidden" name="target_type" value="post">
+                        <input type="hidden" name="value" value="1">
+                        <button type="submit" class="vote-button {{ if eq $post.UserLike 1 }}active{{ end }}" {{ if eq $post.UserLike 1 }}disabled{{ end }} title="upvote"></button>
+                    </form>
+                {{ end }}
+            </div>
+            <div class="post-content">
+                <div class="title-row">
+                    <a href="/posts/{{ $post.ID }}" class="post-title-link">{{ $post.Title }}</a>
+                    <span class="sitebit">
+                        ({{ if $post.Categories }}{{ range $i, $c := $post.Categories }}{{ if $i }}; {{ end }}{{ $c.Name }}{{ end }}{{ else }}forum.local{{ end }})
+                    </span>
+                </div>
+                <div class="post-meta-row">
+                    <span class="score">{{ $post.Likes }} points</span> by <span class="author">{{ $post.Username }}</span>
+                    <span class="age"><a href="/posts/{{ $post.ID }}">{{ $post.CreatedAt.Format "2006-01-02 15:04" }}</a></span>
+                    <span class="separator">|</span>
+                    <a href="/posts/{{ $post.ID }}" class="comments-link">discuss</a>
+                    
+                    {{ if $.UserID }}
+                        <span class="separator">|</span>
+                        <form method="POST" action="/likes" class="action-form">
+                            <input type="hidden" name="target_id" value="{{ $post.ID }}">
+                            <input type="hidden" name="target_type" value="post">
+                            <input type="hidden" name="value" value="-1">
+                            <button type="submit" class="action-link dislike-button {{ if eq $post.UserLike -1 }}active-vote{{ end }}">dislike ({{ $post.Dislikes }})</button>
+                        </form>
+                        
+                        {{ if eq $.UserID $post.UserID }}
+                            <span class="separator">|</span>
+                            <form method="POST" action="/posts/delete" class="action-form">
+                                <input type="hidden" name="post_id" value="{{ $post.ID }}">
+                                <button type="submit" class="action-link delete-button">delete</button>
+                            </form>
+                        {{ end }}
+                    {{ end }}
+                </div>
+            </div>
+        </div>
+    {{ else }}
+        <p>No posts found.</p>
+    {{ end }}
+</div>
 {{ end }}

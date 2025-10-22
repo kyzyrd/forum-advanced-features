@@ -1,20 +1,17 @@
 {{ define "like_dislike" }}
-<div>
-    <form method="POST" action="/likes">
+<div class="like-dislike-group">
+    <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="post">
         <input type="hidden" name="value" value="1">
-        <!-- <button type="submit" {{ if eq .UserLike 1 }}disabled{{ end }}>👍 Like</button> -->
-        <!-- <button type="submit" {{ if eq .UserLike 1 }}disabled{{ end }}><i class="fas fa-thumbs-up"></i></button> -->
-        <button type="submit" class="{{ if eq .UserLike 1 }}active{{ end }}" {{ if eq .UserLike 1 }}disabled{{ end }}><i class="fas fa-thumbs-up"></i> {{ .Likes }}</button>
+        <button type="submit" class="action-link vote-action upvote-text-link {{ if eq .UserLike 1 }}active-vote{{ end }}" {{ if eq .UserLike 1 }}disabled{{ end }}>up ({{ .Likes }})</button>
     </form>
-    <form method="POST" action="/likes">
+    <span class="separator">|</span>
+    <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="post">
         <input type="hidden" name="value" value="-1">
-        <!-- <button type="submit" {{ if eq .UserLike -1 }}disabled{{ end }}>👎 Dislike</button> -->
-        <!-- <button type="submit" {{ if eq .UserLike -1 }}disabled{{ end }}><i class="fas fa-thumbs-down"></i></button> -->
-        <button type="submit" class="{{ if eq .UserLike -1 }}active{{ end }}" {{ if eq .UserLike -1 }}disabled{{ end }}><i class="fas fa-thumbs-down"></i> {{ .Dislikes }}</button>
+        <button type="submit" class="action-link vote-action dislike-text-link {{ if eq .UserLike -1 }}active-vote{{ end }}" {{ if eq .UserLike -1 }}disabled{{ end }}>down ({{ .Dislikes }})</button>
     </form>
 </div>
 {{ end }}

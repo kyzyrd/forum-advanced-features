@@ -1,99 +1,93 @@
-*,
-/* ==================== */
-/* Body and Layout      */
-/* ==================== */
+/* /static/layout.css */
 
-body {
-    font-family: "Verdana", "Geneva", "Lucida", sans-serif;
-    font-size: 14px;
-    line-height: 1.5;
-    color: #eee;
-    background: #0d0d0d;
-    padding: 0.5rem 1rem;
+.hn-header {
+    background-color: var(--hn-orange);
+    padding: 2px 5px;
 }
 
-section, article, h2, h3 {
-  scroll-margin-top: 1.5rem;
+.header-content {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
-/* ==================== */
-/* Header and Navigation */
-/* ==================== */
-
-header {
-  background: #1a1a1a;
-  color: #eee;
-  padding: 1rem;
-  border-radius: 8px;
-  border: 2px solid #222;
-  position: sticky;
-  top: 0;
-  z-index: 1000;
-  max-width: 1200px;
-  margin: 0 auto;
+.main-content {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 5px;
+    background-color: var(--hn-bg);
 }
 
-nav {
-  display: flex;
-  gap: 0.75rem;
-  text-align: center;
+.main-nav {
+    display: flex;
+    align-items: center;
+    font-size: var(--hn-font-size);
+    white-space: nowrap;
 }
 
-nav a {
-  color: #ecf0f1;
-  padding: 0.5rem;
-  text-decoration: none;
-  font-size: 14px;
-  transition: color 0.2s;
+.separator {
+    color: var(--hn-text);
+    margin: 0 4px;
 }
 
-nav a:hover {
-    color: #ffbf80; /* Higher contrast */
-    text-shadow: 0 0 8px #ffbf80;
-}
-.error {
-    color: #ff5555;
-    background: #2a1b1b;
-    padding: 0.5rem;
-    border-radius: 4px;
-    margin-bottom: 1rem;
+/* Post List Layout - THE CORE HN STYLE */
+.top-row {
+    padding-left: 5px;
+    margin-bottom: 5px;
 }
 
-/* ==================== */
-/* Main Content         */
-/* ==================== */
-
-main {
-    max-width: 1200px;
-    margin: 2rem auto;
-    padding: 1.5rem;
-    background: #121212;
-    border-radius: 8px;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.8);
-    border: 2px solid #222;
-    scroll-margin-top: 5rem; 
+.post-list-container {
+    padding: 0;
+    list-style: none;
 }
 
-/* ==================== */
-/* Responsive Design    */
-/* ==================== */
+.post-item {
+    display: grid;
+    /* Columns: Rank (20px), Vote (15px for arrow), Content (rest) */
+    grid-template-columns: 20px 15px 1fr;
+    padding: 2px 0;
+    margin-bottom: 3px;
+    line-height: 1.2;
+}
 
-@media (max-width: 768px) {
-    nav {
-        flex-direction: column;
-        gap: 0.5rem;
-        align-items: stretch;
+.post-rank {
+    text-align: right;
+    padding-right: 5px;
+    font-size: 10pt;
+}
+
+/* Comment Section Layout */
+.comments-list {
+    margin-top: 10px;
+    padding: 0;
+}
+
+.comment-item {
+    padding-bottom: 5px;
+    border-bottom: 1px dotted #e0e0e0;
+}
+
+/* --- RESPONSIVENESS --- */
+@media (max-width: 600px) {
+    .header-content,
+    .main-content {
+        max-width: 98%;
+        padding: 5px 2px;
     }
-    nav a {
-        padding: 0.75rem;
+
+    .header-content {
+        flex-wrap: wrap;
     }
-    body {
-        padding: 0.5rem;
-        font-size: 16px;
+
+    .main-nav {
+        flex-wrap: wrap;
+        margin-top: 5px;
+        line-height: 1.4;
     }
-    header, main {
-        max-width: 100%;
-        margin: 0.5rem;
+
+    .separator {
+        display: initial; 
     }
 }
-

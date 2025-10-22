@@ -54,28 +54,26 @@ func Setup() (*Config, error) {
 
 	sessionManager := sessions.NewSessionManager(db, sessions.DefaultSessionTTL)
 
-	mux := http.NewServeMux()
-	mux.Handle("/static/", http.StripPrefix("/static/", web.FileServer()))
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/register", http.StatusSeeOther)
+	http.Handle("/static/", http.StripPrefix("/static/", web.FileServer()))
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	})
-	mux.HandleFunc("/register", auth.RegisterHandler(db, templateStore, sessionManager))
-	mux.HandleFunc("/login", auth.LoginHandler(db, templateStore, sessionManager))
-	mux.HandleFunc("/logout", auth.LogoutHandler(db, sessionManager))
-	mux.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore))
-	mux.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore))
-	mux.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore))
-	mux.HandleFunc("/posts/delete", posts.DeletePostHandler(db))
-	mux.HandleFunc("/comments/create", comments.CreateCommentHandler(db, templateStore))
-	mux.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db))
-	mux.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore))
-	mux.HandleFunc("/categories/create", categories.CreateCategoryHandler(db, templateStore))
-	mux.HandleFunc("/likes", posts.LikeHandler(db))
+	http.HandleFunc("/register", auth.RegisterHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/login", auth.LoginHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/logout", auth.LogoutHandler(db, sessionManager))
+	http.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore))
+	http.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore))
+	http.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore))
+	http.HandleFunc("/posts/delete", posts.DeletePostHandler(db))
+	http.HandleFunc("/comments/create", comments.CreateCommentHandler(db, templateStore))
+	http.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db))
+	http.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore))
+	http.HandleFunc("/categories/create", categories.CreateCategoryHandler(db, templateStore))
+	http.HandleFunc("/likes", posts.LikeHandler(db))
 
 	cfg := &Config{
 		DB:       db,
 		Template: templateStore,
-		Mux:      mux,
 		Port:     utils.GetIntEnv("PORT", defaultPort),
 	}
 	return cfg, nil

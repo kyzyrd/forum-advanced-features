@@ -1,204 +1,93 @@
-/* ==================== */
-/* Forms and Inputs     */
-/* ==================== */
+/* /static/forms.css */
 
-form {
-  margin: 1.5em 0;
-  background: #121212;
-  padding: 12px;
-  border-radius: 4px;
-  border: 2px solid #222;
-  max-width: 1200px;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-}
-
-label {
-  display: block;
-  margin: 0.75em 0;
-  font-weight: bold;
-  color: #fe9d3d;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-}
-
-input, textarea, select {
-  padding: 8px 10px;
-  margin: 0.5rem 0 1.2em;
-  border: 1px solid #333;
-  border-radius: 4px;
-  background: #121212;
-  color: #eee;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-}
-
-input:focus, textarea:focus, select:focus {
-  outline: 2px solid #fe9d3d;
-}
-
-textarea {
-  height: 120px;
-  resize: vertical;
-}
-
-/* ==================== */
-/* Filter               */
-/* ==================== */
-
+/* --- Filter Form (posts.html) --- */
 .filter-form {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  margin-bottom: 1rem;
-  max-width: 1200px;
-  margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 10px;
+    margin-top: 5px;
+    padding: 0;
+    border: none;
+    background-color: transparent;
 }
 
-.filter-form select {
-  flex: 1;
-  min-width: 150px;
+.form-label {
+    font-size: 8pt;
+    font-weight: normal;
+    color: var(--hn-text);
 }
 
-/* ==================== */
-/* Fieldset for Categories */
-/* ==================== */
+/* Select and Input Fields */
+.form-select,
+.form-input,
+textarea {
+    font-family: var(--hn-font);
+    font-size: 9pt;
+    padding: 1px 3px;
+    border: 1px solid #ccc;
+    background-color: #fff;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    line-height: 1.2;
+}
+
+/* --- General Form Layout (login, register, create) --- */
+
+/* Standard form elements for Create Post/Login/Register */
+form:not(.filter-form, .action-form, .upvote-form) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 5px 10px;
+    max-width: 500px;
+    margin: 10px 0;
+    padding: 5px;
+}
+
+form:not(.filter-form, .action-form, .upvote-form) label {
+    text-align: right;
+    padding-top: 2px;
+    font-size: 10pt;
+}
+
+form:not(.filter-form, .action-form, .upvote-form) .button {
+    grid-column: 2 / 3;
+    justify-self: start;
+    margin-top: 5px;
+}
 
 fieldset {
-  margin: 0.75em 0;
-  padding: 10px;
-  border: 1px solid #333;
-  border-radius: 4px;
-  background: #121212;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
+    grid-column: 1 / 3;
+    border: 1px solid #ccc;
+    padding: 10px;
+    margin-top: 5px;
 }
 
 legend {
-  color: #fe9d3d;
-  font-size: 14px;
-  font-weight: bold;
-  padding: 0 5px;
-}
-
-fieldset label {
-  display: inline-flex;
-  align-items: center;
-  margin: 0.5em 0;
-  font-weight: normal;
-}
-
-fieldset input[type="checkbox"] {
-  margin-right: 8px;
-}
-
-/* ==================== */
-/* Categories Grid      */
-/* ==================== */
-
-.categories-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.5rem;
-}
-
-/* ==================== */
-/* Like/Dislike Buttons */
-/* ==================== */
-
-.like-dislike-container {
-    display: flex;
-    gap: 0.5rem;
-    max-width: 100px;
-}
-form.like-dislike button {
-    background: #333;
-    color: #ccc;
-    border: 1px solid #444;
-    padding: 0.3rem 0.6rem;
-    font-size: 14px;
-    border-radius: 4px;
-    transition: background 0.2s, color 0.2s, transform 0.1s;
-}
-form.like-dislike button:hover {
-    background: #fe9d3d;
-    color: #fff;
-    transform: scale(1.1);
-}
-form.like-dislike button:disabled {
-    background: #333;
-    color: #666;
-    opacity: 1;
-    cursor: default;
-}
-form.like-dislike button:first-child, form.like-dislike button:last-child {
-    border-radius: 4px;
-    margin: 0;
-}
-
-/* ==================== */
-/* Buttons              */
-/* ==================== */
-
-form button:not(.like-dislike button) {
-  background: #fe9d3d;
-  color: #0d0d0d;
-  border: none;
-  padding: 0.8rem 1.75rem;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background 0.2s;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-}
-
-form button:not(.like-dislike button):hover {
-  background: #e68a00;
-}
-
-button:disabled, form.like-dislike button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    background: #666;
-    color: #ccc;
-}
-
-/* ==================== */
-/* Error Messages       */
-/* ==================== */
-
-.error {
-    background: #2a1b1b;
-    color: #ff6666; 
-    padding: 1rem;
-    margin-bottom: 1.2rem;
-    border-radius: 4px;
+    font-size: 10pt;
     font-weight: bold;
-    border: 2px solid #222;
+    padding: 0 5px;
 }
 
-form, label, input, textarea, select, fieldset, .error {
-    overflow-wrap: break-word;
+/* Comment Reply Area */
+.comment-create-form {
+    display: block;
+    margin-bottom: 15px;
+    max-width: none;
 }
 
-/* ==================== */
-/* Responsive Design    */
-/* ==================== */
+.comment-create-form .comment-textarea {
+    width: 100%;
+    margin-bottom: 5px;
+}
 
-@media (max-width: 768px) {
-    form, fieldset {
-        margin: 0.5rem;
-    }
-    .categories-grid {
-        grid-template-columns: 1fr;
-    }
-    .filter-form {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-    .filter-form select, 
-    .filter-form button {
-        width: 100%;
-    }
+.comment-create-form .button {
+    margin-bottom: 5px;
+}
+
+.reply-form {
+    display: block;
+    margin: 5px 0;
+    max-width: none;
 }

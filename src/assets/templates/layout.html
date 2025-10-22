@@ -14,22 +14,29 @@
     <link rel="stylesheet" href="/static/forms.css">
 </head>
 <body>
-    <header>
-        <h1>Forum</h1>
-        <nav>
-            <a href="/posts">Posts</a>
-            <a href="/categories">Categories</a>
-            {{ if .UserID }}
-                <a href="/posts/create">Create Post</a>
-                <a href="/categories/create">Create Category</a>
-                <a href="/logout">Logout</a>
-            {{ else }}
-                <a href="/login">Login</a>
-                <a href="/register">Register</a>
-            {{ end }}
-        </nav>
+    <header class="hn-header">
+        <div class="header-content">
+            <h1 class="logo"><a href="/" class="logo-link">Forum</a></h1>
+            <nav class="main-nav">
+                <a href="/posts" class="nav-link">Posts</a>
+                <span class="separator">|</span>
+                <a href="/categories" class="nav-link">Categories</a>
+                {{ if .UserID }}
+                    <span class="separator">|</span>
+                    <a href="/posts/create" class="nav-link">Create Post</a>
+                    <span class="separator">|</span>
+                    <a href="/categories/create" class="nav-link">Create Category</a>
+                    <span class="separator login-info">|</span>
+                    <a href="/logout" class="nav-link login-info">Logout</a>
+                {{ else }}
+                    <span class="separator login-info">|</span>
+                    <a href="/login" class="nav-link login-info">Login</a>
+                    <a href="/register" class="nav-link login-info">Register</a>
+                {{ end }}
+            </nav>
+        </div>
     </header>
-    <main>
+    <main class="main-content">
         {{ template "content" . }}
     </main>
 </body>

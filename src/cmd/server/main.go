@@ -17,7 +17,10 @@ func main() {
 	defer cfg.Close()
 
 	log.Printf("Server running at http://localhost:%d", cfg.Port)
-	if err := http.ListenAndServe(fmt.Sprintf(":%d", cfg.Port), cfg.Mux); err != nil {
+	if err := http.ListenAndServe(fmt.Sprintf(":%d", cfg.Port), nil); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}
 }
+
+//TODO Graceful shutdown
+//YAGNI & KISS read and apply (не перебаршивай с архитектурой)
