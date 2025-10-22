@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -138,6 +139,9 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO comments (user_id, post_id, parent_id, body, depth)
 		VALUES (?, ?, ?, ?, ?)`, userID, postID, parentID, body, depth)
+	if err != nil {
+		log.Printf("CreateComment error: %v", err)
+	}
 	return err
 }
 

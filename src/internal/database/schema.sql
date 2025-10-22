@@ -54,22 +54,16 @@ CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
 CREATE INDEX IF NOT EXISTS idx_comments_parent_id ON comments(parent_id);
 CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
 
-DROP TRIGGER IF EXISTS trg_comments_set_depth;
-CREATE TRIGGER IF NOT EXISTS trg_comments_set_depth
+DROP TRIGGER IF EXISTS trg_comments_check_depth;
+CREATE TRIGGER trg_comments_check_depth
 BEFORE INSERT ON comments
 FOR EACH ROW
 WHEN NEW.parent_id IS NOT NULL
 BEGIN
-    UPDATE comments
-    SET depth = (
-        SELECT CASE
-            WHEN depth >= 5 THEN RAISE(ABORT, 'Parent comment depth limit reached')
-            ELSE depth + 1
-        END
-        FROM comments
-        WHERE id = NEW.parent_id
-    )
-    WHERE id = NEW.id;
+    SELECT CASE
+        WHEN (SELECT depth FROM comments WHERE id = NEW.parent_id) >= 5
+        THEN RAISE(ABORT, 'Parent comment depth limit reached')
+    END;
 END;
 
 CREATE TABLE IF NOT EXISTS categories (

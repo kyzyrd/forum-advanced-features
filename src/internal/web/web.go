@@ -34,6 +34,7 @@ func NewTemplateStore() (*TemplateStore, error) {
 		"login.html":           {layout, filepath.Join(dir, "login.html")},
 		"register.html":        {layout, filepath.Join(dir, "register.html")},
 		"categories.html":      {layout, filepath.Join(dir, "categories.html")},
+		"create_post.html":     {layout, filepath.Join(dir, "create_post.html")},
 		"category_create.html": {layout, filepath.Join(dir, "category_create.html")},
 	}
 
@@ -59,7 +60,7 @@ func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data
 	}
 	err := t.ExecuteTemplate(w, "layout", data)
 	if err != nil {
-		log.Printf("[error] %s HAPPENED", err)
+		log.Printf("[error] %s", err)
 	}
 	return err
 }

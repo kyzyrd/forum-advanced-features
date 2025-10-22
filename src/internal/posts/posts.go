@@ -465,19 +465,29 @@ func organizeComments(comments []models.Comment, maxDepth int) []models.Comment 
 		comments[i].MaxDepth = maxDepth
 	}
 
-	var rootComments []models.Comment
+	var rootComments []*models.Comment
 	for i := range comments {
-		if !comments[i].ParentID.Valid {
-			rootComments = append(rootComments, comments[i])
-		} else {
-			parentID := int(comments[i].ParentID.Int64)
-			if parent, exists := commentMap[parentID]; exists {
-				if parent.Depth < maxDepth-1 {
-					comments[i].Depth = parent.Depth + 1
-					parent.Children = append(parent.Children, comments[i])
-				}
-			}
+		c := &comments[i]
+		if !c.ParentID.Valid {
+			rootComments = append(rootComments, c)
+			continue
+		}
+
+		parentID := int(c.ParentID.Int64)
+		parent, exists := commentMap[parentID]
+		if !exists {
+			continue
+		}
+
+		if parent.Depth < maxDepth-1 {
+			c.Depth = parent.Depth + 1
+			parent.Children = append(parent.Children, *c)
 		}
 	}
-	return rootComments
+
+	out := make([]models.Comment, len(rootComments))
+	for i, c := range rootComments {
+		out[i] = *c
+	}
+	return out
 }
