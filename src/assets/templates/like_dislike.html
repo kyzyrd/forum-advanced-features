@@ -1,17 +1,72 @@
-{{ define "like_dislike" }}
+{{/* This file defines two templates to safely handle Post and Comment models */}}
+
+{{ define "like_dislike_post" }}
+{{ $voteValue := 0 }}
+{{ if .UserLike.Valid }}
+    {{ $voteValue = .UserLike.Int64 }}
+{{ end }}
+
 <div class="like-dislike-group">
     <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="post">
         <input type="hidden" name="value" value="1">
-        <button type="submit" class="action-link vote-action upvote-text-link {{ if eq .UserLike 1 }}active-vote{{ end }}" {{ if eq .UserLike 1 }}disabled{{ end }}>up ({{ .Likes }})</button>
+        
+        <button type="submit" 
+            class="action-link vote-action upvote-text-link {{ if eq $voteValue 1 }}active-vote{{ end }}" 
+            {{ if eq $voteValue 1 }}disabled{{ end }}>
+            up ({{ .Likes }})
+        </button>
     </form>
+    
     <span class="separator">|</span>
+    
     <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="post">
         <input type="hidden" name="value" value="-1">
-        <button type="submit" class="action-link vote-action dislike-text-link {{ if eq .UserLike -1 }}active-vote{{ end }}" {{ if eq .UserLike -1 }}disabled{{ end }}>down ({{ .Dislikes }})</button>
+        
+        <button type="submit" 
+            class="action-link vote-action dislike-text-link {{ if eq $voteValue -1 }}active-vote{{ end }}" 
+            {{ if eq $voteValue -1 }}disabled{{ end }}>
+            down ({{ .Dislikes }})
+        </button>
+    </form>
+</div>
+{{ end }}
+
+
+{{ define "like_dislike_comment" }}
+{{ $voteValue := 0 }}
+{{ if .UserLike.Valid }}
+    {{ $voteValue = .UserLike.Int64 }}
+{{ end }}
+
+<div class="like-dislike-group">
+    <form method="POST" action="/likes" class="action-form">
+        <input type="hidden" name="target_id" value="{{ .ID }}">
+        <input type="hidden" name="target_type" value="comment">
+        <input type="hidden" name="value" value="1">
+        
+        <button type="submit" 
+            class="action-link vote-action upvote-text-link {{ if eq $voteValue 1 }}active-vote{{ end }}" 
+            {{ if eq $voteValue 1 }}disabled{{ end }}>
+            up ({{ .Likes }})
+        </button>
+    </form>
+    
+    <span class="separator">|</span>
+    
+    <form method="POST" action="/likes" class="action-form">
+        <input type="hidden" name="target_id" value="{{ .ID }}">
+        <input type="hidden" name="target_type" value="comment">
+        <input type="hidden" name="value" value="-1">
+        
+        <button type="submit" 
+            class="action-link vote-action dislike-text-link {{ if eq $voteValue -1 }}active-vote{{ end }}" 
+            {{ if eq $voteValue -1 }}disabled{{ end }}>
+            down ({{ .Dislikes }})
+        </button>
     </form>
 </div>
 {{ end }}

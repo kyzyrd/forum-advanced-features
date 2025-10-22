@@ -1,6 +1,5 @@
 /* /static/components.css */
 
-/* Custom HN Upvote Arrow */
 .votelink-container {
     display: flex;
     justify-content: center;
@@ -17,7 +16,6 @@
 .vote-button::before {
     content: '';
     display: block;
-    /* Create the triangle using borders */
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
     border-bottom: 8px solid #999999;
@@ -73,4 +71,39 @@
 /* Hide Font Awesome icons, as HN uses plain text links/CSS arrows */
 .action-link .fas {
     display: none;
+}
+
+.comment-depth-1 { margin-left: 20px; }
+.comment-depth-2 { margin-left: 40px; }
+.comment-depth-3 { margin-left: 60px; }
+.comment-depth-4 { margin-left: 80px; }
+
+/* --- 1. Inline/Horizontal List --- */
+.category-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px; /* Space between links */
+    padding: 5px 0;
+    margin-bottom: 10px;
+    font-size: 8pt; /* Use smaller text for filter */
+}
+
+.category-filter-bar .filter-label {
+    font-weight: bold;
+    color: var(--hn-meta-gray);
+}
+
+.category-link {
+    /* Style links as badges/pills if desired, or just simple text */
+    text-decoration: none;
+    color: var(--hn-text);
+    border: 1px solid var(--hn-meta-gray);
+    padding: 1px 4px;
+    border-radius: 3px;
+    background-color: #eee;
+}
+
+.category-link:hover {
+    background-color: #ddd;
 }

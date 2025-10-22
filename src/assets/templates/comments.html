@@ -1,27 +1,38 @@
 {{ define "comment" }}
-<div class="comment">
-    <p><strong>{{ .Username }}</strong> on {{ .CreatedAt.Format "2006-01-02 15:04" }}:</p>
-    <p>{{ .Body }}</p>
-    <p>Likes: {{ .Likes }} | Dislikes: {{ .Dislikes }}</p>
-    {{ if $.UserID }}
-        {{ template "like_dislike" . }}
-        {{ if eq $.UserID .UserID }}
-            <form method="POST" action="/comments/delete">
-                <input type="hidden" name="comment_id" value="{{ .ID }}">
-                <button type="submit">Delete Comment</button>
-            </form>
+<div class="comment-item comment-depth-{{ .Depth }}">
+    <div class="comment-meta-row">
+        <span class="author"><strong>{{ .Username }}</strong></span>
+        <span class="age"> ({{ .CreatedAt.Format "2006-01-02 15:04" }})</span>
+        
+        {{ if $.UserID }}
+            <span class="separator">|</span>
+            {{ template "like_dislike_comment" . }}
+            
+            {{ if eq $.UserID .UserID }}
+                <span class="separator">|</span>
+                <form method="POST" action="/comments/delete" class="action-form">
+                    <input type="hidden" name="comment_id" value="{{ .ID }}">
+                    <button type="submit" class="action-link delete-button">delete</button>
+                </form>
+            {{ end }}
         {{ end }}
+    </div>
+
+    <div class="comment-body">{{ .Body }}</div>
+    
+    {{ if $.UserID }}
         {{ if lt .Depth .MaxDepth }}
-            <form method="POST" action="/comments/create">
+            <form method="POST" action="/comments/create" class="reply-form hn-form">
                 <input type="hidden" name="post_id" value="{{ .PostID }}">
                 <input type="hidden" name="parent_id" value="{{ .ID }}">
-                <textarea name="body" required maxlength="1250"></textarea>
-                <button type="submit">Reply</button>
+                <textarea name="body" required maxlength="1250" class="form-input comment-textarea"></textarea>
+                <button type="submit" class="button primary-button">reply</button>
             </form>
         {{ end }}
     {{ else }}
-        <p><a href="/login">Login to like, dislike, or reply</a></p>
+        <p class="login-prompt"><a href="/login">Login to reply</a></p>
     {{ end }}
+    
     {{ range .Children }}
         {{ template "comment" . }}
     {{ end }}
