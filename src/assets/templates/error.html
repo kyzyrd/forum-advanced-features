@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ошибка 404</title>
+  <link rel="stylesheet" type="text/css" href="/src/css/error.css">
+</head>
+<body>
+
+  <div class="container">
+    <h1>{{ .Error }}</h1>
+    <p>{{ .Description }}</p>
+    <button onclick="location.href='/'" class="go-home">На главную</button>
+  </div>
+  
+</body>
+</html>
