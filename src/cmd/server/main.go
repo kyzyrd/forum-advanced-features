@@ -25,7 +25,6 @@ func main() {
 	defer cfg.Close()
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
-	log.Printf("[debug] attempting to start listener on %s", addr)
 	var listener net.Listener
 	for retries := 3; retries > 0; retries-- {
 		listener, err = net.Listen("tcp", addr)
@@ -49,6 +48,9 @@ func main() {
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
 			log.Printf("[error] server shutdown: %v", err)
+		}
+		if err == nil {
+			log.Printf("[server] server shutdown gracefully")
 		}
 	}()
 

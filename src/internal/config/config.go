@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"src/internal/auth"
 	"src/internal/categories"
 	"src/internal/comments"
-	"src/internal/database"
 	"src/internal/posts"
 	"src/internal/sessions"
 	"src/internal/utils"
@@ -21,7 +21,7 @@ import (
 
 const (
 	defaultPort      = 8080
-	defaultDBPath    = "internal/database/database.db"
+	defaultDBPath    = "assets/database/database.db"
 	DefaultStaticDir = "assets/static/"
 )
 
@@ -42,7 +42,7 @@ func Setup() (*Config, error) {
 		return nil, fmt.Errorf("open db: %v", err)
 	}
 
-	if err := database.Migrate(db); err != nil {
+	if err := migrate(db); err != nil {
 		return nil, fmt.Errorf("migrate db: %v", err)
 	}
 
@@ -84,4 +84,20 @@ func (c *Config) Close() {
 	if err := c.DB.Close(); err != nil {
 		log.Printf("Error closing database: %v", err)
 	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func migrate(db *sql.DB) error {
+	schemaPath := os.Getenv("SCHEMA_PATH")
+	if schemaPath == "" {
+		schemaPath = "assets/database/schema.sql"
+	}
+	schema, err := os.ReadFile(schemaPath)
+	if err != nil {
+		return err
+	}
+
+	_, err = db.Exec(string(schema))
+	return err
 }
