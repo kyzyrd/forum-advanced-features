@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
@@ -14,6 +15,9 @@ import (
 const (
 	defaultTemplateDir = "assets/templates/"
 	defaultStaticDir   = "assets/static/"
+
+	DefaultLimit = 10
+	MaxLimit     = 100
 )
 
 //--------------------------------------------------------------------------------------|
@@ -55,12 +59,16 @@ func NewTemplateStore() (*TemplateStore, error) {
 func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
 	t, ok := ts.templates[name]
 	if !ok {
+		log.Printf("[error] Template '%s' not found in store", name)
 		http.Error(w, "Template not found", http.StatusInternalServerError)
-		return nil
+		return errors.New("template not found in store")
 	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
 	err := t.ExecuteTemplate(w, "layout", data)
 	if err != nil {
-		log.Printf("[error] %s", err)
+		log.Printf("[template error] executing template '%s': %v", name, err)
 	}
 	return err
 }
@@ -74,13 +82,22 @@ func FileServer() http.Handler {
 //--------------------------------------------------------------------------------------|
 
 func GetLimitOffset(r *http.Request) (int, int) {
-	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	limitStr := r.URL.Query().Get("limit")
+	limit, err := strconv.Atoi(limitStr)
+
 	if err != nil || limit <= 0 {
-		limit = 10
+		limit = DefaultLimit
 	}
-	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
+	if limit > MaxLimit {
+		limit = MaxLimit
+	}
+
+	offsetStr := r.URL.Query().Get("offset")
+	offset, err := strconv.Atoi(offsetStr)
+
 	if err != nil || offset < 0 {
 		offset = 0
 	}
+
 	return limit, offset
 }

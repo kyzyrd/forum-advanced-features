@@ -1,7 +1,7 @@
 package utils
 
 import (
-	"database/sql"
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -13,13 +13,14 @@ import (
 //--------------------------------------------------------------------------------------|
 
 func GetClientIP(r *http.Request) string {
+	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+		parts := strings.Split(forwarded, ",")
+		return strings.TrimSpace(parts[0])
+	}
+
 	host := r.RemoteAddr
 	if colon := strings.LastIndex(host, ":"); colon != -1 {
 		host = host[:colon]
-	}
-	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-		parts := strings.Split(forwarded, ",")
-		host = strings.TrimSpace(parts[0])
 	}
 	return host
 }
@@ -46,12 +47,13 @@ func GetIntEnv(key string, defaultVal int) int {
 
 //--------------------------------------------------------------------------------------|
 
-func GetUserID(db *sql.DB, r *http.Request) int {
+func GetUserID(ctx context.Context, r *http.Request, sm *sessions.SessionManager) int {
 	cookie, err := r.Cookie("session_id")
 	if err != nil {
 		return 0
 	}
-	session, err := sessions.NewSessionManager(db, 0).GetSession(r.Context(), cookie.Value)
+
+	session, err := sm.GetSession(ctx, cookie.Value)
 	if err != nil {
 		return 0
 	}

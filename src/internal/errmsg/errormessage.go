@@ -8,24 +8,36 @@ import (
 //--------------------------------------------------------------------------------------|
 
 var (
-	ErrInvalidEmail        = errors.New("invalid email format")
-	ErrInvalidUsername     = errors.New("username must be 3-16 alphanumeric characters")
-	ErrInvalidPassword     = errors.New("password must be at least 8 characters")
-	ErrInvalidCredentials  = errors.New("invalid email or password")
-	ErrSessionNotFound     = errors.New("session not found")
-	ErrPostNotFound        = errors.New("post not found")
-	ErrCommentNotFound     = errors.New("comment not found")
-	ErrInvalidCategoryName = errors.New("category name must be 1-50 characters")
-	ErrInvalidPostTitle    = errors.New("post title must be 1-200 characters")
-	ErrInvalidPostBody     = errors.New("post body must be 1-3000 characters")
-	ErrInvalidCommentBody  = errors.New("comment body must be 1-1250 characters")
+	ErrInvalidEmail          = errors.New("email must be a valid format and less than 255 characters")
+	ErrUserAlreadyExists     = errors.New("email or username already exists")
+	ErrUsernameLength        = errors.New("username must be between 3 and 16 characters")
+	ErrUsernameFormat        = errors.New("username can only contain letters, numbers, hyphens, and underscores")
+	ErrPasswordLength        = errors.New("password must be between 8 and 128 characters")
+	ErrPasswordComplexity    = errors.New("password must contain at least one uppercase, one lowercase, one number, and one symbol")
+	ErrInvalidCredentials    = errors.New("invalid email or password")
+	ErrSessionNotFound       = errors.New("session not found")
+	ErrPostNotFound          = errors.New("post not found")
+	ErrCommentNotFound       = errors.New("comment not found")
+	ErrParentCommentNotFound = errors.New("parent comment not found")
+	ErrCommentDepthExceeded  = errors.New("comment depth limit exceeded")
+	ErrInvalidCategoryName   = errors.New("category name must be 1-50 characters")
+	ErrInvalidPostTitle      = errors.New("post title must be 1-200 characters")
+	ErrInvalidPostBody       = errors.New("post body must be 1-3000 characters")
+	ErrInvalidCommentBody    = errors.New("comment body must be 1-1250 characters")
 )
 
 //--------------------------------------------------------------------------------------|
 
 var (
-	reEmail    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}$`)
-	reUsername = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+	reEmail    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,63}$`)
+	reUsername = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+)
+
+var (
+	rePasswordHasLower  = regexp.MustCompile(`[a-z]`)
+	rePasswordHasUpper  = regexp.MustCompile(`[A-Z]`)
+	rePasswordHasDigit  = regexp.MustCompile(`\d`)
+	rePasswordHasSymbol = regexp.MustCompile(`[^a-zA-Z\d\s]`)
 )
 
 //--------------------------------------------------------------------------------------|
@@ -43,9 +55,11 @@ func ValidateEmail(email string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidateUsername(username string) error {
-	if len([]rune(username)) < 3 || len([]rune(username)) > 16 ||
-		!reUsername.MatchString(username) {
-		return ErrInvalidUsername
+	if len([]rune(username)) < 3 || len([]rune(username)) > 16 {
+		return ErrUsernameLength
+	}
+	if !reUsername.MatchString(username) {
+		return ErrUsernameFormat
 	}
 	return nil
 }
@@ -53,9 +67,29 @@ func ValidateUsername(username string) error {
 //--------------------------------------------------------------------------------------|
 
 func ValidatePassword(password string) error {
-	if len([]rune(password)) < 8 {
-		return ErrInvalidPassword
+	const minLen = 8
+	const maxLen = 128
+
+	passwordRunes := []rune(password)
+
+	if len(passwordRunes) < minLen ||
+		len(passwordRunes) > maxLen {
+		return ErrPasswordLength
 	}
+
+	if !rePasswordHasLower.MatchString(password) {
+		return ErrPasswordComplexity
+	}
+	if !rePasswordHasUpper.MatchString(password) {
+		return ErrPasswordComplexity
+	}
+	if !rePasswordHasDigit.MatchString(password) {
+		return ErrPasswordComplexity
+	}
+	if !rePasswordHasSymbol.MatchString(password) {
+		return ErrPasswordComplexity
+	}
+
 	return nil
 }
 

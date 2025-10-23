@@ -118,7 +118,7 @@ erDiagram
 ## Features
 - **User Authentication**: Register and log in with email, username, and password (encrypted with bcrypt). Sessions use secure cookies with 24-hour expiration.
 - **Posts**: Create, view, and delete posts (by creator). Filter by categories, user-created posts, or liked posts.
-- **Comments**: Create and delete comments (by creator) with threaded replies (up to depth 5).
+- **Comments**: Create and delete comments (by creator) with threaded replies (up to depth 9).
 - **Categories**: Create and assign categories to posts for filtering.
 - **Likes/Dislikes**: Registered users can like or dislike posts/comments (one vote per user per item).
 - **Security**: Input validation, secure cookies (`HttpOnly`, `Secure`, `SameSite=Strict`), and SQLite constraints.

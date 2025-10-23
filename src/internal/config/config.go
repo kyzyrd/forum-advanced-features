@@ -30,7 +30,6 @@ const (
 type Config struct {
 	DB       *sql.DB
 	Template *web.TemplateStore
-	Mux      *http.ServeMux
 	Port     int
 }
 
@@ -61,15 +60,15 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/register", auth.RegisterHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/login", auth.LoginHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/logout", auth.LogoutHandler(db, sessionManager))
-	http.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore))
-	http.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore))
-	http.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore))
-	http.HandleFunc("/posts/delete", posts.DeletePostHandler(db))
-	http.HandleFunc("/comments/create", comments.CreateCommentHandler(db, templateStore))
-	http.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db))
-	http.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore))
-	http.HandleFunc("/categories/create", categories.CreateCategoryHandler(db, templateStore))
-	http.HandleFunc("/likes", posts.LikeHandler(db))
+	http.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/posts/delete", posts.DeletePostHandler(db, sessionManager))
+	http.HandleFunc("/comments/create", comments.CreateCommentHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db, sessionManager))
+	http.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/categories/create", categories.CreateCategoryHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/likes", posts.LikeHandler(db, sessionManager))
 
 	cfg := &Config{
 		DB:       db,

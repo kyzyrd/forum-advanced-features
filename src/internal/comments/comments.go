@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"src/internal/errmsg"
+	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
 )
@@ -33,7 +34,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
-func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
@@ -42,7 +43,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -60,7 +61,8 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		}
 		body := r.FormValue("body")
 		if err := errmsg.ValidateCommentBody(body); err != nil {
-			ts.RenderTemplate(w, "create_post.html", map[string]any{"Error": err.Error()})
+			log.Printf("Comment validation failed for post %d: %v", postID, err)
+			http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 			return
 		}
 
@@ -74,6 +76,17 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 
 		repo := NewDBRepo(db)
 		if err := repo.CreateComment(r.Context(), userID, postID, body, parentID); err != nil {
+			if errors.Is(err, errmsg.ErrCommentDepthExceeded) {
+				http.Error(w, "Reply depth limit reached", http.StatusBadRequest)
+				return
+			}
+
+			if errors.Is(err, errmsg.ErrParentCommentNotFound) {
+				http.Error(w, "Parent comment not found", http.StatusBadRequest)
+				return
+			}
+
+			log.Printf("CreateComment failed: %v", err)
 			http.Error(w, "Failed to save comment", http.StatusInternalServerError)
 			return
 		}
@@ -83,7 +96,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 
 //--------------------------------------------------------------------------------------|
 
-func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
+func DeleteCommentHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
@@ -92,7 +105,7 @@ func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -109,18 +122,29 @@ func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		var postID int
+		err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
+		if err == sql.ErrNoRows {
+			http.Redirect(w, r, "/posts", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			log.Printf("Error retrieving post ID for comment %d: %v", commentID, err)
+			http.Error(w, "Failed to process request", http.StatusInternalServerError)
+			return
+		}
+
 		repo := NewDBRepo(db)
 		if err := repo.DeleteComment(r.Context(), commentID, userID); err != nil {
+			if errors.Is(err, errmsg.ErrCommentNotFound) {
+				http.Error(w, "You are not authorized to delete this comment", http.StatusUnauthorized)
+				return
+			}
+			log.Printf("Failed to delete comment %d: %v", commentID, err)
 			http.Error(w, "Failed to delete comment", http.StatusInternalServerError)
 			return
 		}
 
-		var postID int
-		err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
-		if err != nil {
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
-			return
-		}
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 	}
 }
@@ -130,9 +154,17 @@ func DeleteCommentHandler(db *sql.DB) http.HandlerFunc {
 func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error {
 	var depth int
 	if parentID.Valid {
-		_ = r.db.QueryRowContext(ctx, `SELECT depth FROM comments WHERE id = ?`, parentID.Int64).Scan(&depth)
-		if depth >= 5 {
-			return errors.New("depth limit reached")
+		err := r.db.QueryRowContext(ctx, `SELECT depth FROM comments WHERE id = ?`, parentID.Int64).Scan(&depth)
+
+		if err == sql.ErrNoRows {
+			return errmsg.ErrParentCommentNotFound
+		}
+		if err != nil {
+			log.Printf("Error checking parent comment depth: %v", err)
+			return fmt.Errorf("database query error: %w", err)
+		}
+		if depth >= 9 {
+			return errmsg.ErrCommentDepthExceeded
 		}
 		depth++
 	}
@@ -150,7 +182,15 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 func (r *DBRepo) DeleteComment(ctx context.Context, commentID, userID int) error {
 	var commentUserID int
 	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM comments WHERE id = ?`, commentID).Scan(&commentUserID)
-	if err != nil || commentUserID != userID {
+	if err == sql.ErrNoRows {
+		return errmsg.ErrCommentNotFound
+	}
+	if err != nil {
+		log.Printf("Error retrieving user ID for comment %d: %v", commentID, err)
+		return fmt.Errorf("database query error: %w", err)
+	}
+
+	if commentUserID != userID {
 		return errmsg.ErrCommentNotFound
 	}
 	_, err = r.db.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, commentID)

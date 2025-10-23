@@ -3,9 +3,11 @@ package categories
 import (
 	"context"
 	"database/sql"
+	"log"
 	"net/http"
 	"src/internal/errmsg"
 	"src/internal/models"
+	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
 )
@@ -29,7 +31,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
-func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
@@ -41,18 +43,18 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		}
 		ts.RenderTemplate(w, "categories.html", map[string]any{
 			"Categories": categories,
-			"UserID":     utils.GetUserID(db, r),
+			"UserID":     utils.GetUserID(r.Context(), r, sm),
 		})
 	}
 }
 
 //--------------------------------------------------------------------------------------|
 
-func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -85,8 +87,15 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		repo := NewDBRepo(db)
 		_, err := repo.CreateCategory(r.Context(), name)
 		if err != nil {
+			var errMsg string = "Failed to create category due to a server error"
+
+			if err.Error() == "unique constraint violation" {
+				errMsg = "A category with this name already exists"
+			} else {
+				log.Printf("CreateCategory error: %v", err)
+			}
 			ts.RenderTemplate(w, "category_create.html", map[string]any{
-				"Error":  "Failed to create category",
+				"Error":  errMsg,
 				"UserID": userID,
 			})
 			return

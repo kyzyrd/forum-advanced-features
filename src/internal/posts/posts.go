@@ -3,6 +3,7 @@ package posts
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -11,9 +12,14 @@ import (
 
 	"src/internal/errmsg"
 	"src/internal/models"
+	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
 )
+
+//--------------------------------------------------------------------------------------|
+
+const MaxCommentDepth = 9
 
 //--------------------------------------------------------------------------------------|
 
@@ -37,11 +43,11 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
-func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		limit, offset := web.GetLimitOffset(r)
 		categoryID, _ := strconv.Atoi(r.URL.Query().Get("category"))
 		filter := r.URL.Query().Get("filter")
@@ -54,6 +60,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		}
 		categories, err := repo.GetCategories(r.Context())
 		if err != nil {
+			fmt.Printf("Failed to load categories: %v\n", err)
 			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
 			return
 		}
@@ -70,7 +77,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 
 //--------------------------------------------------------------------------------------|
 
-func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
@@ -86,16 +93,20 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		repo := NewDBRepo(db)
 		post, err := repo.GetPost(r.Context(), postID, userID)
-		if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			http.Error(w, "Post not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Failed to retrieve post", http.StatusInternalServerError)
 			return
 		}
 
 		rows, err := db.QueryContext(r.Context(),
-			`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, 
+			`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
                     COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
                     COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
                     COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
@@ -115,7 +126,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		for rows.Next() {
 			var c models.Comment
 			var parentID sql.NullInt64
-			if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
+			if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
 				http.Error(w, "Failed to scan comment", http.StatusInternalServerError)
 				return
 			}
@@ -123,7 +134,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 			comments = append(comments, c)
 		}
 
-		organizedComments := organizeComments(comments, 5)
+		organizedComments := organizeComments(comments, MaxCommentDepth)
 		ts.RenderTemplate(w, "post.html", map[string]any{
 			"Post":     post,
 			"Comments": organizedComments,
@@ -134,27 +145,41 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 
 //--------------------------------------------------------------------------------------|
 
-func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
+func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
-		if r.Method == http.MethodGet {
-			repo := NewDBRepo(db)
-			categories, err := repo.GetCategories(r.Context())
-			if err != nil {
-				http.Error(w, "Failed to load categories", http.StatusInternalServerError)
-				return
+		repo := NewDBRepo(db)
+		categories, err := repo.GetCategories(r.Context())
+		if err != nil {
+			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
+			return
+		}
+
+		renderForm := func(w http.ResponseWriter, errorMsg, title, body string, categoryIDs []int) {
+			selectedCategories := make(map[int]bool)
+			for _, id := range categoryIDs {
+				selectedCategories[id] = true
 			}
+
 			ts.RenderTemplate(w, "create_post.html", map[string]any{
-				"Categories": categories,
-				"UserID":     userID,
+				"Error":              errorMsg,
+				"Categories":         categories,
+				"UserID":             userID,
+				"Title":              title,
+				"Body":               body,
+				"SelectedCategories": selectedCategories,
 			})
+		}
+
+		if r.Method == http.MethodGet {
+			renderForm(w, "", "", "", nil)
 			return
 		}
 
@@ -173,27 +198,27 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore) http.HandlerFunc {
 		categoryIDs := parseCategoryIDs(r.Form["category_ids"])
 
 		if err := errmsg.ValidatePostTitle(title); err != nil {
-			ts.RenderTemplate(w, "create_post.html", map[string]any{"Error": err.Error()})
+			renderForm(w, err.Error(), title, body, categoryIDs)
 			return
 		}
 		if err := errmsg.ValidatePostBody(body); err != nil {
-			ts.RenderTemplate(w, "create_post.html", map[string]any{"Error": err.Error()})
+			renderForm(w, err.Error(), title, body, categoryIDs)
 			return
 		}
 
-		repo := NewDBRepo(db)
-		_, err := repo.CreatePost(r.Context(), userID, title, body, categoryIDs)
+		post, err := repo.CreatePost(r.Context(), userID, title, body, categoryIDs)
 		if err != nil {
-			ts.RenderTemplate(w, "create_post.html", map[string]any{"Error": "Failed to create post"})
+			renderForm(w, "Failed to create post: "+err.Error(), title, body, categoryIDs)
 			return
 		}
-		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+
+		http.Redirect(w, r, fmt.Sprintf("/posts/%d", post.ID), http.StatusSeeOther)
 	}
 }
 
 //--------------------------------------------------------------------------------------|
 
-func DeletePostHandler(db *sql.DB) http.HandlerFunc {
+func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
@@ -202,7 +227,7 @@ func DeletePostHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -221,6 +246,10 @@ func DeletePostHandler(db *sql.DB) http.HandlerFunc {
 
 		repo := NewDBRepo(db)
 		if err := repo.DeletePost(r.Context(), postID, userID); err != nil {
+			if errors.Is(err, errmsg.ErrPostNotFound) {
+				http.Error(w, "Post not found or you are not authorized to delete it", http.StatusUnauthorized)
+				return
+			}
 			http.Error(w, "Failed to delete post", http.StatusInternalServerError)
 			return
 		}
@@ -230,7 +259,7 @@ func DeletePostHandler(db *sql.DB) http.HandlerFunc {
 
 // --------------------------------------------------------------------------------------|
 
-func LikeHandler(db *sql.DB) http.HandlerFunc {
+func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.LogHandler(r) //////////////////////////////DEBUG
 
@@ -239,7 +268,7 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		userID := utils.GetUserID(db, r)
+		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
@@ -276,8 +305,12 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 			query = `SELECT user_id FROM comments WHERE id = ?`
 		}
 		err = db.QueryRowContext(r.Context(), query, targetID).Scan(&authorID)
-		if err != nil {
+		if err == sql.ErrNoRows {
 			http.Error(w, "Target not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Failed to look up target", http.StatusInternalServerError)
 			return
 		}
 		if authorID == userID {
@@ -301,8 +334,12 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 			redirectURL = fmt.Sprintf("/posts/%d", targetID)
 		} else {
 			var postID int
-			db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, targetID).Scan(&postID)
-			redirectURL = fmt.Sprintf("/posts/%d", postID)
+			err := db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, targetID).Scan(&postID)
+			if err != nil {
+				redirectURL = "/posts"
+			} else {
+				redirectURL = fmt.Sprintf("/posts/%d", postID)
+			}
 		}
 
 		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
@@ -313,13 +350,13 @@ func LikeHandler(db *sql.DB) http.HandlerFunc {
 
 func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
 	query := `
-		SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
-		       COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-		       COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-		       COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
-		FROM posts p
-		JOIN users u ON p.user_id = u.id
-		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'`
+        SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
+               COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+               COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+               COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
+        FROM posts p
+        JOIN users u ON p.user_id = u.id
+        LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'`
 	args := []any{userID}
 
 	if categoryID > 0 {
@@ -349,9 +386,13 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 		if err := rows.Scan(&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike); err != nil {
 			return nil, err
 		}
-		p.Categories, _ = r.getPostCategories(ctx, p.ID)
 		posts = append(posts, p)
 	}
+
+	if err := r.fetchCategoriesForPosts(ctx, posts); err != nil {
+		return nil, err
+	}
+
 	return posts, nil
 }
 
@@ -361,14 +402,14 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 	var p models.Post
 	err := r.db.QueryRowContext(ctx,
 		`SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
-		        COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-		        COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-		        COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
-		 FROM posts p
-		 JOIN users u ON p.user_id = u.id
-		 LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
-		 WHERE p.id = ?
-		 GROUP BY p.id`, userID, postID).Scan(
+                COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+                COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+                COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
+         FROM posts p
+         JOIN users u ON p.user_id = u.id
+         LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+         WHERE p.id = ?
+         GROUP BY p.id`, userID, postID).Scan(
 		&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike)
 	if err != nil {
 		return nil, err
@@ -380,16 +421,38 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int) (*models.Post, error) {
-	result, err := r.db.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("could not begin transaction: %w", err)
+	}
+
+	defer func() {
+		if err != nil {
+			tx.Rollback()
+		}
+	}()
+
+	result, err := tx.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
 		userID, title, body, time.Now())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to insert post: %w", err)
 	}
 	id, _ := result.LastInsertId()
+	postID := int(id)
+
 	for _, catID := range categoryIDs {
-		r.db.ExecContext(ctx, `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`, id, catID)
+		_, err = tx.ExecContext(ctx, `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`, postID, catID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to link category %d: %w", catID, err)
+		}
 	}
-	return &models.Post{ID: int(id), UserID: userID, Title: title, Body: body}, nil
+
+	err = tx.Commit()
+	if err != nil {
+		return nil, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return &models.Post{ID: postID, UserID: userID, Title: title, Body: body}, nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -397,9 +460,17 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 func (r *DBRepo) DeletePost(ctx context.Context, id, userID int) error {
 	var postUserID int
 	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM posts WHERE id = ?`, id).Scan(&postUserID)
-	if err != nil || postUserID != userID {
+	if errors.Is(err, sql.ErrNoRows) {
 		return errmsg.ErrPostNotFound
 	}
+	if err != nil {
+		return fmt.Errorf("database query error: %w", err)
+	}
+
+	if postUserID != userID {
+		return errmsg.ErrPostNotFound
+	}
+
 	_, err = r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
 }
@@ -447,6 +518,48 @@ func (r *DBRepo) getPostCategories(ctx context.Context, postID int) ([]models.Ca
 
 //--------------------------------------------------------------------------------------|
 
+func (r *DBRepo) fetchCategoriesForPosts(ctx context.Context, posts []models.Post) error {
+	if len(posts) == 0 {
+		return nil
+	}
+
+	ids := make([]string, len(posts))
+	postMap := make(map[int]*models.Post, len(posts))
+	for i := range posts {
+		ids[i] = strconv.Itoa(posts[i].ID)
+		postMap[posts[i].ID] = &posts[i]
+	}
+
+	query := fmt.Sprintf(`
+        SELECT pc.post_id, c.id, c.name
+        FROM post_categories pc
+        JOIN categories c ON pc.category_id = c.id
+        WHERE pc.post_id IN (%s)
+        ORDER BY pc.post_id, c.name ASC
+    `, strings.Join(ids, ","))
+
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var postID int
+		var category models.Category
+		if err := rows.Scan(&postID, &category.ID, &category.Name); err != nil {
+			return err
+		}
+
+		if post, ok := postMap[postID]; ok {
+			post.Categories = append(post.Categories, category)
+		}
+	}
+	return nil
+}
+
+//--------------------------------------------------------------------------------------|
+
 func parseCategoryIDs(ids []string) []int {
 	result := make([]int, 0, len(ids))
 	for _, idStr := range ids {
@@ -469,7 +582,7 @@ func organizeComments(comments []models.Comment, maxDepth int) []models.Comment 
 	var rootComments []*models.Comment
 	for i := range comments {
 		c := &comments[i]
-		if !c.ParentID.Valid {
+		if !c.ParentID.Valid || c.Depth == 0 {
 			rootComments = append(rootComments, c)
 			continue
 		}
@@ -477,13 +590,11 @@ func organizeComments(comments []models.Comment, maxDepth int) []models.Comment 
 		parentID := int(c.ParentID.Int64)
 		parent, exists := commentMap[parentID]
 		if !exists {
+			rootComments = append(rootComments, c)
 			continue
 		}
 
-		if parent.Depth < maxDepth-1 {
-			c.Depth = parent.Depth + 1
-			parent.Children = append(parent.Children, *c)
-		}
+		parent.Children = append(parent.Children, *c)
 	}
 
 	out := make([]models.Comment, len(rootComments))
