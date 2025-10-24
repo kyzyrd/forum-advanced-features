@@ -1,26 +1,26 @@
 {{ define "content" }}
-<h2>Create Post</h2>
+<h2>create post</h2>
 {{ if .Error }}
     <p class="error">{{ .Error }}</p>
 {{ end }}
 {{ if .UserID }}
     <form method="POST" action="/posts/create">
-        <label for="title">Title:</label>
+        <label for="title">title:</label>
         <input type="text" name="title" id="title" maxlength="200" required>
-        <label for="body">Body:</label>
+        <label for="body">body:</label>
         <textarea name="body" id="body" maxlength="3000" required></textarea>
         <fieldset>
-            <legend>Categories</legend>
+            <legend>categories</legend>
             {{ range .Categories }}
                 <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{ .Name }}</label><br>
             {{ else }}
-                <p>No categories available</p>
+                <p>no categories available</p>
             {{ end }}
         </fieldset>
-        <button type="submit">Create Post</button>
+        <button type="submit">create post</button>
     </form>
 {{ else }}
-    <p><a href="/login">Login to create a post</a></p>
+    <p><a href="/login">login to create a post</a></p>
 {{ end }}
-<p><a href="/posts">Back to Posts</a></p>
+<p><a href="/posts">back to posts</a></p>
 {{ end }}

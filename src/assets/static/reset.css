@@ -18,8 +18,8 @@ body {
     font-family: var(--hn-font);
     font-size: var(--hn-font-size);
     color: var(--hn-text);
-    background-color: var(--hn-bg);
-    line-height: 1.2; /* Tight spacing for HN look */
+    background-color: #ffffff;
+    line-height: 1.2;
 }
 
 a {

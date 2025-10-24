@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Forum</title>
+    <title>FORUM</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="stylesheet" href="/static/reset.css">
@@ -14,32 +14,57 @@
     <link rel="stylesheet" href="/static/forms.css">
 </head>
 <body>
-    <header class="hn-header">
-        <div class="header-content">
-            <h1 class="logo"><a href="/" class="logo-link">Forum</a></h1>
-            <nav class="main-nav">
-                <a href="/posts" class="nav-link">Posts</a>
-                <span class="separator">|</span>
-                <a href="/categories" class="nav-link">Categories</a>
-                {{ if .UserID }}
+    <div class="hn-wrapper"> <header class="hn-header">
+            <div class="header-content">
+                <h1 class="logo"><a href="/" class="logo-link">FORUM</a></h1>
+
+                <nav class="main-nav left-nav">
+                    <a href="/posts" class="nav-link">posts</a>
                     <span class="separator">|</span>
-                    <a href="/posts/create" class="nav-link">Create Post</a>
-                    <span class="separator">|</span>
-                    <a href="/categories/create" class="nav-link">Create Category</a>
-                    <span class="separator login-info">|</span>
-                    <a href="/logout" class="nav-link login-info">Logout</a>
-                {{ else }}
-                    <span class="separator login-info">|</span>
-                    <a href="/login" class="nav-link login-info">Login</a>
-                    <span class="separator">|</span>
-                    <a href="/register" class="nav-link login-info">Register</a>
-                {{ end }}
-            </nav>
-        </div>
-    </header>
-    <main class="main-content">
-        {{ template "content" . }}
-    </main>
+                    <a href="/categories" class="nav-link">categories</a>
+                    {{ if .UserID }}
+                        <span class="separator">|</span>
+                        <a href="/posts/create" class="nav-link">create post</a>
+                        <span class="separator">|</span>
+                        <a href="/categories/create" class="nav-link">create category</a>
+                    {{ end}}
+                </nav>
+                
+                <nav class="main-nav right-nav">
+                    {{ if .UserID }}
+                        <a href="/logout" class="nav-link login-info">logout</a>
+                    {{ else }}
+                        <a href="/login" class="nav-link login-info">login</a>
+                        <span class="separator">|</span>
+                        <a href="/register" class="nav-link login-info">register</a>
+                    {{ end }}
+                </nav>
+            </div>
+        </header>
+        <main class="main-content">
+            {{ template "content" . }}
+        </main>
+
+        <footer class="hn-footer">
+            <a href="#" class="more-link">more</a> 
+            <div class="footer-separator"></div>
+
+            <a href="https://tomorrow-school.ai/" class="footer-promo-text">
+                Consider applying for Tomorrow School's next Piscine
+            </a>
+
+            <div class="footer-links">
+                <a href="https://github.com/01-edu/public/tree/master/subjects/forum">forum</a>
+                |
+                <a href="https://github.com/01-edu/public/tree/master/subjects/forum/audit">forum audit</a>
+                |
+                <a href="https://astanahub.notion.site/Tomorrow-School-1a0bc7fd1e7c80bda70bd3c5daa8dc1c">01.tomorrow-school.ai rules</a>
+                |
+                <a href="https://github.com/kyzyrd">author's Github</a>
+            </div>
+        </footer>
+
+    </div> 
 </body>
 </html>
 {{ end }}

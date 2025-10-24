@@ -1,23 +1,25 @@
-/* /static/layout.css */
-
 .hn-header {
     background-color: var(--hn-orange);
-    padding: 2px 5px;
+    padding: 0 5px 0px 5px;
 }
 
 .header-content {
-    max-width: 1100px;
-    margin: 0 auto;
     display: flex;
     align-items: center;
     gap: 10px;
 }
 
+.hn-wrapper {
+    max-width: 1250px;
+    margin: 8px auto;
+    background-color: var(--hn-bg); 
+    display: flex; 
+    flex-direction: column;
+}
+
 .main-content {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 5px;
-    background-color: var(--hn-bg);
+    padding: 5px 8px;
+    flex-grow: 1;
 }
 
 .main-nav {
@@ -25,6 +27,10 @@
     align-items: center;
     font-size: var(--hn-font-size);
     white-space: nowrap;
+}
+
+.right-nav {
+    margin-left: auto;
 }
 
 .separator {
@@ -59,11 +65,80 @@
 .comments-list {
     margin-top: 10px;
     padding: 0;
+    padding: 0 8px ;
 }
 
 .comment-item {
     padding-bottom: 5px;
     border-bottom: 1px dotted #e0e0e0;
+}
+
+/* --- FOOTER STYLES --- */
+
+.hn-footer {
+    padding: 5px 5px 15px 5px; 
+    font-size: var(--hn-font-size); 
+    text-align: center; 
+}
+
+.more-link {
+    display: block; 
+    margin-bottom: 8px; 
+}
+
+
+.footer-promo-text {
+    font-size: 10pt; 
+    margin: 5px 0 5px 0;
+    line-height: 1.4;
+}
+
+.footer-separator {
+    border-bottom: 2px solid var(--hn-orange); 
+    height: 1px; 
+    width: 100%;
+    margin: 10px 0; 
+}
+
+.footer-links {
+    display: flex;
+    justify-content: center; 
+    align-items: center;
+    gap: 8px; 
+    margin-top: 5px;
+    margin-bottom: 5px; 
+    font-size: 8pt; 
+    line-height: 1.2;
+}
+
+.footer-links a {
+    color: var(--hn-text); 
+    text-decoration: none; /
+}
+
+.footer-links a:hover {
+    text-decoration: underline; 
+}
+
+.footer-links .separator {
+    color: var(--hn-text); 
+}
+
+.footer-search, yclinks+form{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    font-size: 8pt; 
+    margin-top: 5px; 
+}
+
+.footer-search p {
+    margin: 0; 
+}
+
+html, body {
+    height: 100%;
 }
 
 @media (max-width: 600px) {

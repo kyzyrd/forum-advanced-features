@@ -313,10 +313,10 @@ func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 			http.Error(w, "Failed to look up target", http.StatusInternalServerError)
 			return
 		}
-		if authorID == userID {
-			http.Error(w, "Cannot like your own post or comment", http.StatusForbidden)
-			return
-		}
+		// if authorID == userID {
+		// 	http.Error(w, "Cannot like your own post or comment", http.StatusForbidden)
+		// 	return
+		// }
 
 		_, err = db.ExecContext(r.Context(),
 			`INSERT INTO likes (user_id, target_id, target_type, value)

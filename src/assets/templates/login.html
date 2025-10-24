@@ -1,14 +1,14 @@
 {{ define "content" }}
-<h2>Login</h2>
+<h2>login</h2>
 {{ if .Error }}
     <p class="error error-message">{{ .Error }}</p>
 {{ end }}
 <form method="POST" action="/login" class="hn-form">
-    <label for="email" class="form-label">Email:</label>
+    <label for="email" class="form-label">email:</label>
     <input type="email" name="email" id="email" maxlength="254" required class="form-input">
-    <label for="password" class="form-label">Password:</label>
+    <label for="password" class="form-label">password:</label>
     <input type="password" name="password" id="password" required class="form-input">
-    <button type="submit" class="button primary-button">Login</button>
+    <button type="submit" class="button primary-button">login</button>
 </form>
-<p><a href="/register">Need an account? Register</a></p>
+<p><a href="/register">need an account? register</a></p>
 {{ end }}

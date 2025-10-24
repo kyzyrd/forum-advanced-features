@@ -1,12 +1,12 @@
 {{ define "content" }}
 <div class="top-row">
-    <h2>Posts</h2>
+    <h2>posts</h2>
     {{ if .Error }}
         <p class="error error-message">{{ .Error }}</p>
     {{ end }}
     
     <form method="GET" action="/posts" class="filter-form">
-        <label for="category" class="form-label">Category:</label>
+        <label for="category" class="form-label">category:</label>
         <select name="category" id="category" class="form-select">
             <option value="">All Categories</option>
             {{ range .Categories }}
@@ -14,21 +14,20 @@
             {{ end }}
         </select>
         {{ if .UserID }}
-            <label for="filter" class="form-label">Filter:</label>
+            <label for="filter" class="form-label">filter:</label>
             <select name="filter" id="filter" class="form-select">
-                <option value="" {{ if eq $.FilterType "" }}selected{{ end }}>All Posts</option>
-                <option value="created" {{ if eq $.FilterType "created" }}selected{{ end }}>My Created Posts</option>
-                <option value="liked" {{ if eq $.FilterType "liked" }}selected{{ end }}>My Liked Posts</option>
+                <option value="" {{ if eq $.FilterType "" }}selected{{ end }}>all posts</option>
+                <option value="created" {{ if eq $.FilterType "created" }}selected{{ end }}>my posts</option>
+                <option value="liked" {{ if eq $.FilterType "liked" }}selected{{ end }}>my liked posts</option>
             </select>
         {{ end }}
-        <button type="submit" class="button primary-button">Filter</button>
+        <button type="submit" class="button primary-button">filter</button>
     </form>
 </div>
 
 <div class="post-list-container">
     {{ range $index, $post := .Posts }}
         
-        {{/* FIX: Check sql.NullInt64 correctly for vote status */}}
         {{ $is_upvoted := and $post.UserLike.Valid (eq $post.UserLike.Int64 1) }} 
         {{ $is_downvoted := and $post.UserLike.Valid (eq $post.UserLike.Int64 -1) }}
 
@@ -82,7 +81,7 @@
             </div>
         </div>
     {{ else }}
-        <p>No posts found.</p>
+        <p>no posts found.</p>
     {{ end }}
 </div>
 {{ end }}
