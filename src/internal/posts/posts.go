@@ -286,7 +286,9 @@ func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 		}
 		targetType := r.FormValue("target_type")
 		value, err := strconv.Atoi(r.FormValue("value"))
-		if err != nil || (value != 1 && value != -1) {
+
+		// 1. Allow '0' for un-vote action
+		if err != nil || (value != 1 && value != -1 && value != 0) {
 			http.Error(w, "Invalid value", http.StatusBadRequest)
 			return
 		}
@@ -313,19 +315,24 @@ func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 			http.Error(w, "Failed to look up target", http.StatusInternalServerError)
 			return
 		}
-		// if authorID == userID {
-		// 	http.Error(w, "Cannot like your own post or comment", http.StatusForbidden)
-		// 	return
-		// }
 
-		_, err = db.ExecContext(r.Context(),
-			`INSERT INTO likes (user_id, target_id, target_type, value)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT(user_id, target_id, target_type)
-             DO UPDATE SET value = ?`,
-			userID, targetID, targetType, value, value)
-		if err != nil {
-			http.Error(w, "Failed to save like", http.StatusInternalServerError)
+		var execErr error
+		if value == 0 {
+			_, execErr = db.ExecContext(r.Context(),
+				`DELETE FROM likes 
+                 WHERE user_id = ? AND target_id = ? AND target_type = ?`,
+				userID, targetID, targetType)
+		} else {
+			_, execErr = db.ExecContext(r.Context(),
+				`INSERT INTO likes (user_id, target_id, target_type, value)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT(user_id, target_id, target_type)
+                 DO UPDATE SET value = ?`,
+				userID, targetID, targetType, value, value)
+		}
+
+		if execErr != nil {
+			http.Error(w, "Failed to process like/dislike", http.StatusInternalServerError)
 			return
 		}
 

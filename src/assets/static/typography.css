@@ -10,9 +10,10 @@ h2 {
     font-weight: bold;
 }
 
-.logo {
-    margin: 0; 
+h1.logo {
+    margin: 0;
     padding: 0;
+    align-self: flex-start; 
 }
 
 .logo a, .logo-link {

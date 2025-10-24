@@ -8,11 +8,11 @@
     <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="post">
-        <input type="hidden" name="value" value="1">
+        <input type="hidden" name="value" value="{{ if eq $voteValue 1 }}0{{ else }}1{{ end }}">
         
         <button type="submit" 
             class="action-link vote-action upvote-text-link {{ if eq $voteValue 1 }}active-vote{{ end }}" 
-            {{ if eq $voteValue 1 }}disabled{{ end }}>
+            {{ if eq $voteValue -1 }}disabled{{ end }}>
             up ({{ .Likes }})
         </button>
     </form>
@@ -22,17 +22,17 @@
     <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="post">
-        <input type="hidden" name="value" value="-1">
+        {{/* If already downvoted (-1), send 0 to undo. Otherwise, send -1 to downvote. */}}
+        <input type="hidden" name="value" value="{{ if eq $voteValue -1 }}0{{ else }}-1{{ end }}">
         
         <button type="submit" 
             class="action-link vote-action dislike-text-link {{ if eq $voteValue -1 }}active-vote{{ end }}" 
-            {{ if eq $voteValue -1 }}disabled{{ end }}>
+            {{ if eq $voteValue 1 }}disabled{{ end }}>
             down ({{ .Dislikes }})
         </button>
     </form>
 </div>
 {{ end }}
-
 
 {{ define "like_dislike_comment" }}
 {{ $voteValue := 0 }}
@@ -44,11 +44,12 @@
     <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="comment">
-        <input type="hidden" name="value" value="1">
+        {{/* If already upvoted (1), send 0 to undo. Otherwise, send 1 to upvote. */}}
+        <input type="hidden" name="value" value="{{ if eq $voteValue 1 }}0{{ else }}1{{ end }}">
         
         <button type="submit" 
             class="action-link vote-action upvote-text-link {{ if eq $voteValue 1 }}active-vote{{ end }}" 
-            {{ if eq $voteValue 1 }}disabled{{ end }}>
+            {{ if eq $voteValue -1 }}disabled{{ end }}>
             up ({{ .Likes }})
         </button>
     </form>
@@ -58,11 +59,12 @@
     <form method="POST" action="/likes" class="action-form">
         <input type="hidden" name="target_id" value="{{ .ID }}">
         <input type="hidden" name="target_type" value="comment">
-        <input type="hidden" name="value" value="-1">
+        {{/* If already downvoted (-1), send 0 to undo. Otherwise, send -1 to downvote. */}}
+        <input type="hidden" name="value" value="{{ if eq $voteValue -1 }}0{{ else }}-1{{ end }}">
         
         <button type="submit" 
             class="action-link vote-action dislike-text-link {{ if eq $voteValue -1 }}active-vote{{ end }}" 
-            {{ if eq $voteValue -1 }}disabled{{ end }}>
+            {{ if eq $voteValue 1 }}disabled{{ end }}>
             down ({{ .Dislikes }})
         </button>
     </form>
