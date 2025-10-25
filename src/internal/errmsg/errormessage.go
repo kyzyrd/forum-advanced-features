@@ -24,6 +24,7 @@ var (
 	ErrInvalidPostTitle      = errors.New("post title must be 1-200 characters")
 	ErrInvalidPostBody       = errors.New("post body must be 1-3000 characters")
 	ErrInvalidCommentBody    = errors.New("comment body must be 1-1250 characters")
+	ErrUniqueConstraing      = errors.New("unique constraint violation")
 )
 
 //--------------------------------------------------------------------------------------|

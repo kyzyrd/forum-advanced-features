@@ -3,6 +3,7 @@ package categories
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 	"src/internal/errmsg"
@@ -89,7 +90,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessi
 		if err != nil {
 			var errMsg string = "Failed to create category due to a server error"
 
-			if err.Error() == "unique constraint violation" {
+			if errors.Is(err, errmsg.ErrUniqueConstraing) {
 				errMsg = "A category with this name already exists"
 			} else {
 				log.Printf("CreateCategory error: %v", err)
