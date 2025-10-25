@@ -21,7 +21,7 @@ import (
 
 const (
 	defaultPort      = 8080
-	defaultDBPath    = "./assets/database/database.db"
+	defaultDBPath    = "./assets/database/forum.db"
 	DefaultStaticDir = "./assets/static/"
 )
 

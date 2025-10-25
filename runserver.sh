@@ -26,6 +26,6 @@ docker build -t $image_name .; print_log $GREEN "image created" $ORANGE $image_n
 docker ps -a --filter "ancestor=$image_name" -q | xargs -r docker rm; print_log $GREEN "container cleared" $ORANGE $container_name
 
 print_log $GREEN "running" $ORANGE $container_name
-docker run --rm -it -p $1:80 -v ./src:/forum/src --name $container_name $image_name
+docker run --rm -it -p $1:8080 -v ./src:/forum/src --name $container_name $image_name
 docker rmi $image_name
 print_log $GREEN "complete"

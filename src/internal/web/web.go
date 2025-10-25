@@ -13,8 +13,8 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const (
-	defaultTemplateDir = "assets/templates/"
-	defaultStaticDir   = "assets/static/"
+	defaultTemplateDir = "./assets/templates/"
+	defaultStaticDir   = "./assets/static/"
 
 	DefaultLimit = 10
 	MaxLimit     = 100
