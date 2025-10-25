@@ -33,7 +33,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		repo := NewDBRepo(db)
 		categories, err := repo.GetCategories(r.Context())
@@ -52,7 +52,7 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {

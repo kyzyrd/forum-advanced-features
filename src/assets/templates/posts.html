@@ -2,7 +2,7 @@
 <div class="top-row">
     <h2>posts</h2>
     {{ if .Error }}
-        <p class="error error-message">{{ .Error }}</p>
+        <p class="error-message">{{ .Error }}</p>
     {{ end }}
     
     <form method="GET" action="/posts" class="filter-form">

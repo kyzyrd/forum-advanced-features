@@ -20,6 +20,9 @@
 .main-content {
     padding: 5px 8px;
     flex-grow: 1;
+
+    word-wrap: break-word; 
+    overflow-wrap: break-word;
 }
 
 .main-nav {
@@ -46,6 +49,14 @@
 .post-list-container {
     padding: 0;
     list-style: none;
+    word-wrap: break-word; 
+    overflow-wrap: break-word;
+}
+
+.post-content {
+    word-wrap: break-word; 
+    overflow-wrap: break-word;
+    min-width: 0; 
 }
 
 .post-item {
@@ -64,7 +75,6 @@
 
 .comments-list {
     margin-top: 10px;
-    padding: 0;
     padding: 0 8px ;
 }
 
@@ -113,7 +123,7 @@
 
 .footer-links a {
     color: var(--hn-text); 
-    text-decoration: none; /
+    text-decoration: none;
 }
 
 .footer-links a:hover {
@@ -131,10 +141,6 @@
     gap: 5px;
     font-size: 8pt; 
     margin-top: 5px; 
-}
-
-.footer-search p {
-    margin: 0; 
 }
 
 html, body {
@@ -160,5 +166,19 @@ html, body {
 
     .separator {
         display: initial; 
+    }
+
+    form:not(.filter-form, .action-form, .upvote-form) {
+        grid-template-columns: 1fr; 
+        max-width: none;
+    }
+
+    form:not(.filter-form, .action-form, .upvote-form) .button {
+        grid-column: 1 / 2; 
+        justify-self: stretch; 
+    }
+
+    fieldset {
+        grid-column: 1 / 2;
     }
 }

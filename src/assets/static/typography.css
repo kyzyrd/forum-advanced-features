@@ -24,6 +24,7 @@ h1.logo {
 .post-title-link, .titleline a {
     font-size: 10pt;
     font-weight: normal;
+
 }
 
 .sitebit, .sitebit a {
@@ -58,14 +59,22 @@ h1.logo {
     font-size: 12pt;
     margin-bottom: 5px;
     font-weight: normal;
+}
 
+.post-title-link, .titleline a {
+    font-size: 10pt;
+    font-weight: normal;
 
+    word-wrap: break-word; 
+    overflow-wrap: break-word;
 }
 
 .post-body, .toptext {
     font-size: 10pt;
     margin: 10px 0;
     line-height: 1.5;
+    word-wrap: break-word; 
+    overflow-wrap: break-word;
 }
 
 .comment-meta-row {

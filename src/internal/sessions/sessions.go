@@ -79,6 +79,12 @@ func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, us
 	expiresAt := now.Add(ttl).Truncate(time.Second)
 
 	_, err := s.db.ExecContext(ctx,
+		`DELETE FROM sessions WHERE user_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO sessions (id, user_id, ip_address, user_agent, created_at, expires_at) 
          VALUES (?, ?, ?, ?, ?, ?)`,
 		id, userID, ip, userAgent, now, expiresAt)

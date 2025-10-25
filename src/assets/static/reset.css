@@ -1,4 +1,3 @@
-/* /static/reset.css */
 :root {
     --hn-orange: #ff6600;
     --hn-bg: #f6f6ef;
@@ -44,5 +43,5 @@ button {
 .error-message {
     color: var(--hn-orange);
     font-weight: bold;
-    margin-top: 5px;
+    margin-top: 8px;
 }

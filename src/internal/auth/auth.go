@@ -19,16 +19,12 @@ import (
 )
 
 //--------------------------------------------------------------------------------------|
-// AUTH REPOSITORY INTERFACE
-//--------------------------------------------------------------------------------------|
 
 type AuthRepository interface {
 	Register(ctx context.Context, email, username, password string) (*models.User, error)
 	Login(ctx context.Context, email, password string) (*models.User, error)
 }
 
-//--------------------------------------------------------------------------------------|
-// DB REPOSITORY IMPLEMENTATION
 //--------------------------------------------------------------------------------------|
 
 type DBRepo struct {
@@ -38,6 +34,8 @@ type DBRepo struct {
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -103,12 +101,10 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 }
 
 //--------------------------------------------------------------------------------------|
-// HANDLERS
-//--------------------------------------------------------------------------------------|
 
 func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "register.html", nil)
@@ -187,7 +183,7 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 
 func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "login.html", nil)
@@ -248,7 +244,7 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 
 func LogoutHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		cookie, err := r.Cookie("session_id")
 		if err == nil {
@@ -262,8 +258,6 @@ func LogoutHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	}
 }
 
-//--------------------------------------------------------------------------------------|
-// HELPER FUNCTIONS
 //--------------------------------------------------------------------------------------|
 
 func setAuthCookie(w http.ResponseWriter, sessionID string, expiresAt time.Time) {

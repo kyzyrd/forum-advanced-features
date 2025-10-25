@@ -45,7 +45,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		userID := utils.GetUserID(r.Context(), r, sm)
 		limit, offset := web.GetLimitOffset(r)
@@ -79,7 +79,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 
 func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		parts := strings.Split(r.URL.Path, "/")
 		if len(parts) < 3 {
@@ -96,8 +96,14 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 		userID := utils.GetUserID(r.Context(), r, sm)
 		repo := NewDBRepo(db)
 		post, err := repo.GetPost(r.Context(), postID, userID)
+
 		if errors.Is(err, sql.ErrNoRows) {
-			http.Error(w, "Post not found", http.StatusNotFound)
+			w.WriteHeader(http.StatusNotFound)
+
+			ts.RenderTemplate(w, "post.html", map[string]any{
+				"Error":  "post not found. please check the URL.",
+				"UserID": userID,
+			})
 			return
 		}
 		if err != nil {
@@ -147,7 +153,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 
 func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
@@ -220,7 +226,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -261,7 +267,7 @@ func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc
 
 func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -287,7 +293,6 @@ func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 		targetType := r.FormValue("target_type")
 		value, err := strconv.Atoi(r.FormValue("value"))
 
-		// 1. Allow '0' for un-vote action
 		if err != nil || (value != 1 && value != -1 && value != 0) {
 			http.Error(w, "Invalid value", http.StatusBadRequest)
 			return

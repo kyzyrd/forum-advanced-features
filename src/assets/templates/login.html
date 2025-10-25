@@ -1,7 +1,7 @@
 {{ define "content" }}
 <h2>login</h2>
 {{ if .Error }}
-    <p class="error error-message">{{ .Error }}</p>
+    <p class="error-message">{{ .Error }}</p>
 {{ end }}
 <form method="POST" action="/login" class="hn-form">
     <label for="email" class="form-label">email:</label>

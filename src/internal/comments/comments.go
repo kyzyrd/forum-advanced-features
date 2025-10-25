@@ -36,7 +36,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -98,7 +98,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 func DeleteCommentHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		utils.LogHandler(r) //////////////////////////////DEBUG
+		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
