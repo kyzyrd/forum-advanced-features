@@ -106,6 +106,12 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 	return func(w http.ResponseWriter, r *http.Request) {
 		// utils.LogHandler(r) //////////////////////////////DEBUG
 
+		userID := utils.GetUserID(r.Context(), r, sm)
+		if userID > 0 {
+			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			return
+		}
+
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "register.html", nil)
 			return
@@ -184,6 +190,12 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// utils.LogHandler(r) //////////////////////////////DEBUG
+
+		userID := utils.GetUserID(r.Context(), r, sm)
+		if userID > 0 {
+			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			return
+		}
 
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "login.html", nil)
