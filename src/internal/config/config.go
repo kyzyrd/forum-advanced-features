@@ -21,8 +21,8 @@ import (
 
 const (
 	defaultPort      = 8080
-	defaultDBPath    = "assets/database/database.db"
-	DefaultStaticDir = "assets/static/"
+	defaultDBPath    = "./assets/database/database.db"
+	DefaultStaticDir = "./assets/static/"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -91,7 +91,7 @@ func (c *Config) Close() {
 func migrate(db *sql.DB) error {
 	schemaPath := os.Getenv("SCHEMA_PATH")
 	if schemaPath == "" {
-		schemaPath = "assets/database/schema.sql"
+		schemaPath = "./assets/database/schema.sql"
 	}
 	schema, err := os.ReadFile(schemaPath)
 	if err != nil {
