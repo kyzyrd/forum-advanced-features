@@ -5,12 +5,11 @@ RUN apk --no-cache add build-base libstdc++ sqlite-dev
 
 WORKDIR /app
 
-COPY src/go.mod src/go.sum ./
+COPY go.mod go.sum ./
 
 RUN go mod download
 
-COPY src/ ./
-COPY assets ./assets
+COPY . .
 
 RUN CGO_ENABLED=1 go build -o forum -ldflags="-s -w" ./cmd/server/main.go
 
@@ -22,6 +21,8 @@ WORKDIR /forum
 
 COPY --from=builder /app/forum .
 COPY --from=builder /app/assets/ ./assets/
+
+RUN mkdir -p /forum/src
 
 EXPOSE 80
     
