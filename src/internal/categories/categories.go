@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"src/internal/errmsg"
@@ -11,6 +12,7 @@ import (
 	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
+	"strings"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -90,7 +92,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessi
 		if err != nil {
 			var errMsg string = "Failed to create category due to a server error"
 
-			if errors.Is(err, errmsg.ErrUniqueConstraing) {
+			if errors.Is(err, errmsg.ErrUniqueConstraint) {
 				errMsg = "A category with this name already exists"
 			} else {
 				log.Printf("CreateCategory error: %v", err)
@@ -130,7 +132,11 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
 	result, err := r.db.ExecContext(ctx, `INSERT INTO categories (name) VALUES (?)`, name)
 	if err != nil {
-		return nil, err
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return nil, errmsg.ErrUniqueConstraint
+		}
+
+		return nil, fmt.Errorf("create category failed: %w", err)
 	}
 	id, _ := result.LastInsertId()
 	return &models.Category{ID: int(id), Name: name}, nil

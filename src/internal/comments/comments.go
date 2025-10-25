@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"src/internal/errmsg"
 	"src/internal/sessions"
@@ -56,7 +57,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 		postID, err := strconv.Atoi(r.FormValue("post_id"))
 		if err != nil {
-			http.Error(w, "Invalid post ID", http.StatusBadRequest)
+			http.Redirect(w, r, "/posts", http.StatusSeeOther)
 			return
 		}
 		body := r.FormValue("body")
@@ -83,6 +84,11 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 			if errors.Is(err, errmsg.ErrParentCommentNotFound) {
 				http.Error(w, "Parent comment not found", http.StatusBadRequest)
+				return
+			}
+
+			if errors.Is(err, errmsg.ErrPostNotFound) {
+				http.Redirect(w, r, "/posts", http.StatusSeeOther)
 				return
 			}
 
@@ -172,6 +178,9 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 		INSERT INTO comments (user_id, post_id, parent_id, body, depth)
 		VALUES (?, ?, ?, ?, ?)`, userID, postID, parentID, body, depth)
 	if err != nil {
+		if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
+			return errmsg.ErrPostNotFound
+		}
 		log.Printf("CreateComment error: %v", err)
 	}
 	return err
