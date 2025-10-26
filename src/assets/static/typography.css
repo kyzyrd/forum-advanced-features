@@ -109,3 +109,20 @@ h1.logo {
     font-weight: bold; 
     text-decoration: underline; 
 }
+
+.main-nav .nav-link {
+    color: var(--hn-text);
+    text-decoration: none;
+    font-size: var(--hn-font-size); 
+    padding: 0;
+    margin: 0;
+    line-height: 1.2;
+}
+
+.main-nav .nav-link:hover {
+    text-decoration: underline;
+}
+
+.main-nav form.action-form {
+    display: inline; 
+}

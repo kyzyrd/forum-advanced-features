@@ -9,6 +9,7 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="stylesheet" href="/static/reset.css">
     <link rel="stylesheet" href="/static/layout.css">
+    <link rel="stylesheet" href="/static/error.css">
     <link rel="stylesheet" href="/static/typography.css">
     <link rel="stylesheet" href="/static/components.css">
     <link rel="stylesheet" href="/static/forms.css">
@@ -33,7 +34,7 @@
                 <nav class="main-nav right-nav">
                     {{ if .UserID }}
                         <form method="POST" action="/logout" class="action-form">
-                            <button type="submit" class="action-link login-info">logout</button>
+                            <button type="submit" class="nav-link login-info">logout</button>
                         </form>
                     {{ else }}
                         <a href="/login" class="nav-link login-info">login</a>
