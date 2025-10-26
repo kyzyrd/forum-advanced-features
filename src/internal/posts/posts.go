@@ -45,15 +45,14 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 		repo := NewDBRepo(db)
 		posts, err := repo.GetPosts(r.Context(), userID, categoryID, filter, limit, offset)
 		if err != nil {
-			http.Error(w, "Failed to load posts", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 
 		categoriesRepo := categories.NewDBRepo(db)
 		categories, err := categoriesRepo.GetCategories(r.Context())
 		if err != nil {
-			fmt.Printf("Failed to load categories: %v\n", err)
-			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 
@@ -98,7 +97,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 			return
 		}
 		if err != nil {
-			http.Error(w, "Failed to retrieve post", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 
@@ -114,7 +113,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
              GROUP BY c.id
              ORDER BY c.created_at ASC`, userID, postID)
 		if err != nil {
-			http.Error(w, "Failed to load comments", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 		defer rows.Close()
@@ -124,7 +123,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 			var c models.Comment
 			var parentID sql.NullInt64
 			if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
-				http.Error(w, "Failed to scan comment", http.StatusInternalServerError)
+				web.InternalServerError(w, r, ts, err, userID)
 				return
 			}
 			c.ParentID = parentID
@@ -156,7 +155,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 		categoriesRepo := categories.NewDBRepo(db)
 		categories, err := categoriesRepo.GetCategories(r.Context())
 		if err != nil {
-			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 
@@ -206,7 +205,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 		post, err := repo.CreatePost(r.Context(), userID, title, body, categoryIDs)
 		if err != nil {
-			renderForm(w, "Failed to create post: "+err.Error(), title, body, categoryIDs)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 
@@ -216,7 +215,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 //--------------------------------------------------------------------------------------|
 
-func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
+func DeletePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
 		if r.Method != http.MethodPost {
@@ -244,10 +243,10 @@ func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc
 		repo := NewDBRepo(db)
 		if err := repo.DeletePost(r.Context(), postID, userID); err != nil {
 			if errors.Is(err, errmsg.ErrPostNotFound) {
-				http.Error(w, "Post not found or you are not authorized to delete it", http.StatusUnauthorized)
+				http.Error(w, "Post not found", http.StatusNotFound)
 				return
 			}
-			http.Error(w, "Failed to delete post", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
@@ -256,7 +255,7 @@ func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc
 
 // --------------------------------------------------------------------------------------|
 
-func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
+func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
 		if r.Method != http.MethodPost {
@@ -307,7 +306,7 @@ func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			http.Error(w, "Failed to look up target", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 
@@ -327,7 +326,7 @@ func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 		}
 
 		if execErr != nil {
-			http.Error(w, "Failed to process like/dislike", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 

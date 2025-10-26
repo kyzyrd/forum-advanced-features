@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"src/internal/errmsg"
 	"src/internal/models"
@@ -81,17 +80,14 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessi
 		repo := NewDBRepo(db)
 		_, err := repo.CreateCategory(r.Context(), name)
 		if err != nil {
-			var errMsg string = "Failed to create category due to a server error"
-
 			if errors.Is(err, errmsg.ErrUniqueConstraint) {
-				errMsg = "A category with this name already exists"
+				ts.RenderTemplate(w, "category_create.html", map[string]any{
+					"Error":  "A category with this name already exists",
+					"UserID": userID,
+				})
 			} else {
-				log.Printf("CreateCategory error: %v", err)
+				web.InternalServerError(w, r, ts, err, userID)
 			}
-			ts.RenderTemplate(w, "category_create.html", map[string]any{
-				"Error":  errMsg,
-				"UserID": userID,
-			})
 			return
 		}
 		http.Redirect(w, r, "/categories", http.StatusSeeOther)

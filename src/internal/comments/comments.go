@@ -84,8 +84,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 				return
 			}
 
-			log.Printf("CreateComment failed: %v", err)
-			http.Error(w, "Failed to save comment", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
@@ -94,7 +93,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 //--------------------------------------------------------------------------------------|
 
-func DeleteCommentHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
+func DeleteCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
 		if r.Method != http.MethodPost {
@@ -119,26 +118,16 @@ func DeleteCommentHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerF
 			return
 		}
 
-		var postID int
-		err = db.QueryRowContext(r.Context(), `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
-		if err == sql.ErrNoRows {
-			http.Redirect(w, r, "/posts", http.StatusNotFound)
-			return
-		}
-		if err != nil {
-			log.Printf("Error retrieving post ID for comment %d: %v", commentID, err)
-			http.Error(w, "Failed to process request", http.StatusInternalServerError)
-			return
-		}
-
 		repo := NewDBRepo(db)
-		if err := repo.DeleteComment(r.Context(), commentID, userID); err != nil {
+		postID, err := repo.DeleteComment(r.Context(), commentID, userID)
+
+		if err != nil {
 			if errors.Is(err, errmsg.ErrCommentNotFound) {
-				http.Error(w, "You are not authorized to delete this comment", http.StatusUnauthorized)
+				http.Error(w, "Comment not found or unauthorized", http.StatusNotFound)
 				return
 			}
-			log.Printf("Failed to delete comment %d: %v", commentID, err)
-			http.Error(w, "Failed to delete comment", http.StatusInternalServerError)
+
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
 
@@ -179,20 +168,30 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) DeleteComment(ctx context.Context, commentID, userID int) error {
+func (r *DBRepo) DeleteComment(ctx context.Context, commentID, userID int) (int, error) {
+	var postID int
 	var commentUserID int
-	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM comments WHERE id = ?`, commentID).Scan(&commentUserID)
+
+	err := r.db.QueryRowContext(ctx,
+		`SELECT post_id, user_id FROM comments WHERE id = ?`, commentID).Scan(&postID, &commentUserID)
+
 	if err == sql.ErrNoRows {
-		return errmsg.ErrCommentNotFound
+		return 0, errmsg.ErrCommentNotFound
 	}
 	if err != nil {
-		log.Printf("Error retrieving user ID for comment %d: %v", commentID, err)
-		return fmt.Errorf("database query error: %w", err)
+		log.Printf("Error retrieving details for comment %d: %v", commentID, err)
+		return 0, fmt.Errorf("database query error: %w", err)
 	}
 
 	if commentUserID != userID {
-		return errmsg.ErrCommentNotFound
+		return 0, errmsg.ErrCommentNotFound
 	}
+
 	_, err = r.db.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, commentID)
-	return err
+	if err != nil {
+		log.Printf("Error deleting comment %d: %v", commentID, err)
+		return 0, fmt.Errorf("database exec error: %w", err)
+	}
+
+	return postID, nil
 }

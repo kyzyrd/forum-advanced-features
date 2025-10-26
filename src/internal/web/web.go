@@ -40,6 +40,7 @@ func NewTemplateStore() (*TemplateStore, error) {
 		"categories.html":      {layout, filepath.Join(dir, "categories.html")},
 		"create_post.html":     {layout, filepath.Join(dir, "create_post.html")},
 		"category_create.html": {layout, filepath.Join(dir, "category_create.html")},
+		"error.html":           {layout, filepath.Join(dir, "error.html")},
 	}
 
 	parsed := make(map[string]*template.Template)
@@ -77,6 +78,23 @@ func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data
 
 func FileServer() http.Handler {
 	return http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", defaultStaticDir)))
+}
+
+//--------------------------------------------------------------------------------------|
+
+func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error, userID int) {
+	log.Printf("[server error] %s %s: %v", r.Method, r.URL.Path, err)
+
+	w.WriteHeader(http.StatusInternalServerError)
+
+	renderErr := ts.RenderTemplate(w, "error.html", map[string]any{
+		"UserID": userID,
+	})
+
+	if renderErr != nil {
+		log.Printf("[fatal] Failed to render error template: %v", renderErr)
+		http.Error(w, "An internal error occurred, and our error page failed to load.", http.StatusInternalServerError)
+	}
 }
 
 //--------------------------------------------------------------------------------------|

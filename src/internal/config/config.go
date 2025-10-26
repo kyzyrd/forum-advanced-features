@@ -63,12 +63,12 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/posts/delete", posts.DeletePostHandler(db, sessionManager))
+	http.HandleFunc("/posts/delete", posts.DeletePostHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/comments/create", comments.CreateCommentHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db, sessionManager))
+	http.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/categories/create", categories.CreateCategoryHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/likes", posts.LikeHandler(db, sessionManager))
+	http.HandleFunc("/likes", posts.LikeHandler(db, templateStore, sessionManager))
 
 	cfg := &Config{
 		DB:       db,

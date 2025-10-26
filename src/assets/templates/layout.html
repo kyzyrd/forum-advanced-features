@@ -32,7 +32,9 @@
                 
                 <nav class="main-nav right-nav">
                     {{ if .UserID }}
-                        <a href="/logout" class="nav-link login-info">logout</a>
+                        <form method="POST" action="/logout" class="action-form">
+                            <button type="submit" class="action-link login-info">logout</button>
+                        </form>
                     {{ else }}
                         <a href="/login" class="nav-link login-info">login</a>
                         <span class="separator">|</span>
