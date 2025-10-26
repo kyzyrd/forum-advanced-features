@@ -2,7 +2,6 @@ package utils
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"os"
 	"src/internal/sessions"
@@ -58,10 +57,4 @@ func GetUserID(ctx context.Context, r *http.Request, sm *sessions.SessionManager
 		return 0
 	}
 	return session.UserID
-}
-
-//--------------------------------------------------------------------------------------|
-
-func LogHandler(r *http.Request) {
-	log.Printf("[handler] %s %s triggered", r.Method, r.URL.Path)
 }

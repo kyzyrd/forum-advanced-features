@@ -26,14 +26,9 @@ func main() {
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	var listener net.Listener
-	for retries := 3; retries > 0; retries-- {
-		listener, err = net.Listen("tcp", addr)
-		if err == nil {
-			break
-		}
-		log.Printf("[warn] failed to listen on port %d: %v, retrying in 1s", cfg.Port, err)
-		time.Sleep(1 * time.Second)
-	}
+
+	listener, err = net.Listen("tcp", addr)
+
 	if err != nil {
 		log.Fatalf("[fatal] listen on port %d: %v", cfg.Port, err)
 	}

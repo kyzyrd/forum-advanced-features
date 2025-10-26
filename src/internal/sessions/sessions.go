@@ -15,16 +15,6 @@ import (
 
 const DefaultSessionTTL = 24 * time.Hour
 
-const SessionIDLength = 32
-
-//--------------------------------------------------------------------------------------|
-
-type SessionStorage interface {
-	CreateSession(ctx context.Context, userID int, ip, userAgent string, ttl time.Duration) (*models.Session, error)
-	GetSession(ctx context.Context, id string) (*models.Session, error)
-	DeleteSession(ctx context.Context, id string) error
-}
-
 //--------------------------------------------------------------------------------------|
 
 type DBSessionStorage struct {
@@ -34,7 +24,7 @@ type DBSessionStorage struct {
 //--------------------------------------------------------------------------------------|
 
 type SessionManager struct {
-	storage SessionStorage
+	storage *DBSessionStorage
 	ttl     time.Duration
 }
 
@@ -69,7 +59,7 @@ func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ip, userAgent string, ttl time.Duration) (*models.Session, error) {
-	idBytes := make([]byte, SessionIDLength)
+	idBytes := make([]byte, 32)
 	if _, err := rand.Read(idBytes); err != nil {
 		return nil, errors.New("failed to generate session ID")
 	}

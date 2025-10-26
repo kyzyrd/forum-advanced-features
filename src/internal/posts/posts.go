@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"src/internal/categories"
 	"src/internal/errmsg"
 	"src/internal/models"
 	"src/internal/sessions"
@@ -20,16 +21,6 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const MaxCommentDepth = 9
-
-//--------------------------------------------------------------------------------------|
-
-type PostRepository interface {
-	GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error)
-	GetPost(ctx context.Context, postID, userID int) (*models.Post, error)
-	CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int) (*models.Post, error)
-	DeletePost(ctx context.Context, id, userID int) error
-	GetCategories(ctx context.Context) ([]models.Category, error)
-}
 
 //--------------------------------------------------------------------------------------|
 
@@ -45,7 +36,6 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		userID := utils.GetUserID(r.Context(), r, sm)
 		limit, offset := web.GetLimitOffset(r)
@@ -58,7 +48,9 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 			http.Error(w, "Failed to load posts", http.StatusInternalServerError)
 			return
 		}
-		categories, err := repo.GetCategories(r.Context())
+
+		categoriesRepo := categories.NewDBRepo(db)
+		categories, err := categoriesRepo.GetCategories(r.Context())
 		if err != nil {
 			fmt.Printf("Failed to load categories: %v\n", err)
 			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
@@ -79,7 +71,6 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 
 func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		parts := strings.Split(r.URL.Path, "/")
 		if len(parts) < 3 {
@@ -153,7 +144,6 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 
 func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
@@ -162,7 +152,9 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 		}
 
 		repo := NewDBRepo(db)
-		categories, err := repo.GetCategories(r.Context())
+
+		categoriesRepo := categories.NewDBRepo(db)
+		categories, err := categoriesRepo.GetCategories(r.Context())
 		if err != nil {
 			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
 			return
@@ -226,7 +218,6 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -267,7 +258,6 @@ func DeletePostHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc
 
 func LikeHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -485,26 +475,6 @@ func (r *DBRepo) DeletePost(ctx context.Context, id, userID int) error {
 
 	_, err = r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
-}
-
-//--------------------------------------------------------------------------------------|
-
-func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM categories ORDER BY name ASC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var categories []models.Category
-	for rows.Next() {
-		var c models.Category
-		if err := rows.Scan(&c.ID, &c.Name); err != nil {
-			return nil, err
-		}
-		categories = append(categories, c)
-	}
-	return categories, nil
 }
 
 //--------------------------------------------------------------------------------------|

@@ -20,13 +20,6 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-type AuthRepository interface {
-	Register(ctx context.Context, email, username, password string) (*models.User, error)
-	Login(ctx context.Context, email, password string) (*models.User, error)
-}
-
-//--------------------------------------------------------------------------------------|
-
 type DBRepo struct {
 	db *sql.DB
 }
@@ -104,7 +97,6 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 
 func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID > 0 {
@@ -189,7 +181,6 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 
 func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID > 0 {
@@ -256,7 +247,6 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 
 func LogoutHandler(db *sql.DB, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// utils.LogHandler(r) //////////////////////////////DEBUG
 
 		cookie, err := r.Cookie("session_id")
 		if err == nil {

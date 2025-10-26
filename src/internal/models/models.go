@@ -7,12 +7,6 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-type Model interface {
-	Table() string
-}
-
-//--------------------------------------------------------------------------------------|
-
 type User struct {
 	ID           int       `db:"id" json:"id"`
 	Username     string    `db:"username" json:"username"`
@@ -21,8 +15,6 @@ type User struct {
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 	Role         string    `db:"role" json:"role"`
 }
-
-func (User) Table() string { return "users" }
 
 //--------------------------------------------------------------------------------------|
 
@@ -38,8 +30,6 @@ type Post struct {
 	UserLike   sql.NullInt64 `db:"user_like" json:"user_like"`
 	Categories []Category    `json:"categories"`
 }
-
-func (Post) Table() string { return "posts" }
 
 //--------------------------------------------------------------------------------------|
 
@@ -59,16 +49,12 @@ type Comment struct {
 	Children  []Comment     `json:"children"`
 }
 
-func (Comment) Table() string { return "comments" }
-
 //--------------------------------------------------------------------------------------|
 
 type Category struct {
 	ID   int    `db:"id" json:"id"`
 	Name string `db:"name" json:"name"`
 }
-
-func (Category) Table() string { return "categories" }
 
 //--------------------------------------------------------------------------------------|
 
@@ -80,5 +66,3 @@ type Session struct {
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
 }
-
-func (Session) Table() string { return "sessions" }
