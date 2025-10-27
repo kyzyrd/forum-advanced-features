@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"src/internal/errmsg"
+	"src/internal/posts"
 	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
@@ -55,12 +56,18 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 		body := r.FormValue("body")
 
 		renderForm := func(w http.ResponseWriter, errorMsg, body string, postID, userID int) {
-			ts.RenderTemplate(w, "post.html", map[string]any{
-				"Error":  errorMsg,
-				"UserID": userID,
-				"PostID": postID,
-				"Body":   body,
-			})
+			data, fetchErr := posts.GetPostDetails(r.Context(), db, postID, userID)
+			if fetchErr != nil {
+				if errors.Is(fetchErr, sql.ErrNoRows) {
+					web.NotFound(w, r, ts, userID)
+				} else {
+					web.InternalServerError(w, r, ts, fetchErr, userID)
+				}
+				return
+			}
+			data["Error"] = errorMsg
+			data["CommentBody"] = body
+			ts.RenderTemplate(w, "post.html", data)
 		}
 
 		if err := errmsg.ValidateCommentBody(body); err != nil {
