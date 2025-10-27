@@ -20,6 +20,10 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
+type contextKey string
+
+const UserIDKey = contextKey("userID")
+
 type DBRepo struct {
 	db *sql.DB
 }
@@ -168,7 +172,7 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 
 		session, err := sm.CreateSession(r.Context(), user.ID, utils.GetClientIP(r), r.UserAgent())
 		if err != nil {
-			http.Error(w, "Session creation failed", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, 0)
 			return
 		}
 
@@ -234,7 +238,7 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 
 		session, err := sm.CreateSession(r.Context(), user.ID, utils.GetClientIP(r), r.UserAgent())
 		if err != nil {
-			http.Error(w, "Session creation failed", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, 0)
 			return
 		}
 

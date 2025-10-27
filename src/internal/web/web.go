@@ -99,6 +99,18 @@ func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateSto
 
 //--------------------------------------------------------------------------------------|
 
+func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore, userID int) {
+	log.Printf("[client error] %s %s: 404 Not Found", r.Method, r.URL.Path)
+	w.WriteHeader(http.StatusNotFound)
+	ts.RenderTemplate(w, "error.html", map[string]any{
+		"UserID":      userID,
+		"Error":       "404 - Not Found",
+		"Description": "The page you are looking for does not exist.",
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
 func GetLimitOffset(r *http.Request) (int, int) {
 	limitStr := r.URL.Query().Get("limit")
 	limit, err := strconv.Atoi(limitStr)

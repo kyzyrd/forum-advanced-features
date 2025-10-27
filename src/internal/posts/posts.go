@@ -88,12 +88,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 		post, err := repo.GetPost(r.Context(), postID, userID)
 
 		if errors.Is(err, sql.ErrNoRows) {
-			w.WriteHeader(http.StatusNotFound)
-
-			ts.RenderTemplate(w, "post.html", map[string]any{
-				"Error":  "post not found. please check the URL.",
-				"UserID": userID,
-			})
+			web.NotFound(w, r, ts, userID)
 			return
 		}
 		if err != nil {
@@ -243,7 +238,7 @@ func DeletePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 		repo := NewDBRepo(db)
 		if err := repo.DeletePost(r.Context(), postID, userID); err != nil {
 			if errors.Is(err, errmsg.ErrPostNotFound) {
-				http.Error(w, "Post not found", http.StatusNotFound)
+				web.NotFound(w, r, ts, userID)
 				return
 			}
 			web.InternalServerError(w, r, ts, err, userID)
@@ -302,7 +297,7 @@ func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager)
 		}
 		err = db.QueryRowContext(r.Context(), query, targetID).Scan(&authorID)
 		if err == sql.ErrNoRows {
-			http.Error(w, "Target not found", http.StatusNotFound)
+			web.NotFound(w, r, ts, userID)
 			return
 		}
 		if err != nil {
@@ -326,7 +321,7 @@ func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager)
 		}
 
 		if execErr != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, execErr, userID)
 			return
 		}
 

@@ -49,13 +49,22 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 		postID, err := strconv.Atoi(r.FormValue("post_id"))
 		if err != nil {
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
+			http.Error(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
 		body := r.FormValue("body")
+
+		renderForm := func(w http.ResponseWriter, errorMsg, body string, postID, userID int) {
+			ts.RenderTemplate(w, "post.html", map[string]any{
+				"Error":  errorMsg,
+				"UserID": userID,
+				"PostID": postID,
+				"Body":   body,
+			})
+		}
+
 		if err := errmsg.ValidateCommentBody(body); err != nil {
-			log.Printf("Comment validation failed for post %d: %v", postID, err)
-			http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
+			renderForm(w, err.Error(), body, postID, userID)
 			return
 		}
 
@@ -80,7 +89,7 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 			}
 
 			if errors.Is(err, errmsg.ErrPostNotFound) {
-				http.Redirect(w, r, "/posts", http.StatusSeeOther)
+				http.Error(w, "Post not found", http.StatusNotFound)
 				return
 			}
 
@@ -123,7 +132,7 @@ func DeleteCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 		if err != nil {
 			if errors.Is(err, errmsg.ErrCommentNotFound) {
-				http.Error(w, "Comment not found or unauthorized", http.StatusNotFound)
+				web.NotFound(w, r, ts, userID)
 				return
 			}
 

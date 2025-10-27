@@ -32,7 +32,7 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 		repo := NewDBRepo(db)
 		categories, err := repo.GetCategories(r.Context())
 		if err != nil {
-			http.Error(w, "Failed to load categories", http.StatusInternalServerError)
+			web.InternalServerError(w, r, ts, err, utils.GetUserID(r.Context(), r, sm))
 			return
 		}
 		ts.RenderTemplate(w, "categories.html", map[string]any{
