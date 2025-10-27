@@ -1,9 +1,6 @@
 {{ define "content" }}
 <div class="main-post-content">
     <h2 class="post-detail-title">{{ .Post.Title }}</h2>
-    {{ if .Error }}
-        <p class="error-message">{{ .Error }}</p>
-    {{ end }}
 
     <div class="post-meta-row post-detail-meta">
         <span class="score">{{ .Post.Likes }} points</span> by <span class="author">{{ .Post.Username }}</span>
@@ -37,6 +34,9 @@
     <div class="post-body">{{ .Post.Body }}</div>
 
     <h3>comments</h3>
+    {{ if .Error }}
+        <p class="error-message">{{ .Error }}</p>
+    {{ end }}
     {{ if $.UserID }}
         <form method="POST" action="/comments/create" class="hn-form comment-create-form">
             <input type="hidden" name="post_id" value="{{ .Post.ID }}">

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"src/internal/errmsg"
+	"src/internal/models"
 	"src/internal/posts"
 	"src/internal/sessions"
 	"src/internal/utils"
@@ -56,18 +57,51 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 		body := r.FormValue("body")
 
 		renderForm := func(w http.ResponseWriter, errorMsg, body string, postID, userID int) {
-			data, fetchErr := posts.GetPostDetails(r.Context(), db, postID, userID)
-			if fetchErr != nil {
-				if errors.Is(fetchErr, sql.ErrNoRows) {
-					web.NotFound(w, r, ts, userID)
-				} else {
-					web.InternalServerError(w, r, ts, fetchErr, userID)
-				}
+			repo := posts.NewDBRepo(db)
+			post, err := repo.GetPost(r.Context(), postID, userID)
+			if err != nil {
+				web.InternalServerError(w, r, ts, err, userID)
 				return
 			}
-			data["Error"] = errorMsg
-			data["CommentBody"] = body
-			ts.RenderTemplate(w, "post.html", data)
+
+			rows, err := db.QueryContext(r.Context(),
+				`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
+		        COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+		        COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+		        COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
+		 FROM comments c
+		 JOIN users u ON c.user_id = u.id
+		 LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
+		 WHERE c.post_id = ?
+		 GROUP BY c.id
+		 ORDER BY c.created_at ASC`, userID, postID)
+			if err != nil {
+				web.InternalServerError(w, r, ts, err, userID)
+				return
+			}
+			defer rows.Close()
+
+			var comments []models.Comment
+			for rows.Next() {
+				var c models.Comment
+				var parentID sql.NullInt64
+				if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body,
+					&c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
+					web.InternalServerError(w, r, ts, err, userID)
+					return
+				}
+				c.ParentID = parentID
+				comments = append(comments, c)
+			}
+
+			organized := posts.OrganizeComments(comments, posts.MaxCommentDepth)
+			ts.RenderTemplate(w, "post.html", map[string]any{
+				"Post":     post,
+				"Comments": organized,
+				"UserID":   userID,
+				"Error":    errorMsg,
+				"Body":     body,
+			})
 		}
 
 		if err := errmsg.ValidateCommentBody(body); err != nil {

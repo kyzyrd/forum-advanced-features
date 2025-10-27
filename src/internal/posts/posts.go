@@ -125,7 +125,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 			comments = append(comments, c)
 		}
 
-		organizedComments := organizeComments(comments, MaxCommentDepth)
+		organizedComments := OrganizeComments(comments, MaxCommentDepth)
 		ts.RenderTemplate(w, "post.html", map[string]any{
 			"Post":     post,
 			"Comments": organizedComments,
@@ -473,52 +473,6 @@ func (r *DBRepo) DeletePost(ctx context.Context, id, userID int) error {
 
 //--------------------------------------------------------------------------------------|
 
-func GetPostDetails(ctx context.Context, db *sql.DB, postID, userID int) (map[string]any, error) {
-	repo := NewDBRepo(db)
-
-	post, err := repo.GetPost(ctx, postID, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	rows, err := db.QueryContext(ctx,
-		`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
-                COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-                COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-                COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
-         FROM comments c
-         JOIN users u ON c.user_id = u.id
-         LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
-         WHERE c.post_id = ?
-         GROUP BY c.id
-         ORDER BY c.created_at ASC`, userID, postID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var comments []models.Comment
-	for rows.Next() {
-		var c models.Comment
-		var parentID sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
-			return nil, err
-		}
-		c.ParentID = parentID
-		comments = append(comments, c)
-	}
-
-	organizedComments := organizeComments(comments, MaxCommentDepth)
-
-	return map[string]any{
-		"Post":     post,
-		"Comments": organizedComments,
-		"UserID":   userID,
-	}, nil
-}
-
-//--------------------------------------------------------------------------------------|
-
 func (r *DBRepo) getPostCategories(ctx context.Context, postID int) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT c.id, c.name FROM categories c JOIN post_categories pc ON pc.category_id = c.id WHERE pc.post_id = ?`, postID)
@@ -594,7 +548,7 @@ func parseCategoryIDs(ids []string) []int {
 
 //--------------------------------------------------------------------------------------|
 
-func organizeComments(comments []models.Comment, maxDepth int) []models.Comment {
+func OrganizeComments(comments []models.Comment, maxDepth int) []models.Comment {
 	commentMap := make(map[int]*models.Comment)
 	for i := range comments {
 		commentMap[comments[i].ID] = &comments[i]
