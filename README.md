@@ -147,13 +147,17 @@ go run cmd/server/main.go
 
 ### Docker
 
-1. **Run the script:** The `runserver.sh` script handles building the multi-stage Docker image and running the container. Pass the local IP and port you want to expose the server on.
+1. **Turn on Docker:** Docker should be running.
+
+2. **Run the script:** The `runserver.sh` script handles building the multi-stage Docker image and running the container. Pass the local IP and port you want to expose the server on.
 ```bash
 cd src
 
+chmod +x runserver.sh
+
 ./runserver.sh 127.0.0.1:8080
 ```
-2. **Access:** Once the script finishes, access the application at `http://127.0.0.1:8080`.
+3. **Access:** Once the script finishes, access the application at `http://127.0.0.1:8080`.
 
 ---
 
