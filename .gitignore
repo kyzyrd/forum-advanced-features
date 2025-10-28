@@ -22,3 +22,6 @@
 # IDE and editor temporary files
 # Example for VS Code
 .vscode/
+
+# The development database file
+/assets/database/*.db
