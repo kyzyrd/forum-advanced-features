@@ -224,17 +224,12 @@ func (r *DBRepo) DeleteComment(ctx context.Context, commentID, userID int) (int,
 
 	err := r.db.QueryRowContext(ctx,
 		`SELECT post_id, user_id FROM comments WHERE id = ?`, commentID).Scan(&postID, &commentUserID)
-
 	if err == sql.ErrNoRows {
 		return 0, errmsg.ErrCommentNotFound
 	}
 	if err != nil {
 		log.Printf("Error retrieving details for comment %d: %v", commentID, err)
 		return 0, fmt.Errorf("database query error: %w", err)
-	}
-
-	if commentUserID != userID {
-		return 0, errmsg.ErrCommentNotFound
 	}
 
 	_, err = r.db.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, commentID)
