@@ -84,17 +84,12 @@ func FileServer() http.Handler {
 
 func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error, userID int) {
 	log.Printf("[server error] %s %s: %v", r.Method, r.URL.Path, err)
-
 	w.WriteHeader(http.StatusInternalServerError)
-
-	renderErr := ts.RenderTemplate(w, "error.html", map[string]any{
-		"UserID": userID,
+	ts.RenderTemplate(w, "error.html", map[string]any{
+		"UserID":      userID,
+		"Error":       "500 - Internal Server Error",
+		"Description": "We're sorry, but our server encountered an **internal error**.\n We've logged the issue and our team is looking into it.",
 	})
-
-	if renderErr != nil {
-		log.Printf("[fatal] Failed to render error template: %v", renderErr)
-		http.Error(w, "An internal error occurred, and our error page failed to load.", http.StatusInternalServerError)
-	}
 }
 
 //--------------------------------------------------------------------------------------|

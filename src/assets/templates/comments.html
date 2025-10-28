@@ -4,11 +4,11 @@
         <span class="author"><strong>{{ .Username }}</strong></span>
         <span class="age"> ({{ .CreatedAt.Format "2006-01-02 15:04" }})</span>
         
-        {{ if $.UserID }}
+        {{ if $.ViewerID }}
             <span class="separator">|</span>
             {{ template "like_dislike_comment" . }}
             
-            {{ if eq $.UserID .UserID }}
+            {{ if eq $.ViewerID .UserID }}
                 <span class="separator">|</span>
                 <form method="POST" action="/comments/delete" class="action-form">
                     <input type="hidden" name="comment_id" value="{{ .ID }}">

@@ -121,6 +121,8 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 				web.InternalServerError(w, r, ts, err, userID)
 				return
 			}
+
+			c.ViewerID = userID
 			c.ParentID = parentID
 			comments = append(comments, c)
 		}
@@ -570,7 +572,7 @@ func OrganizeComments(comments []models.Comment, maxDepth int) []models.Comment 
 			continue
 		}
 
-		parent.Children = append(parent.Children, *c)
+		parent.Children = append(parent.Children, c)
 	}
 
 	out := make([]models.Comment, len(rootComments))

@@ -1,16 +1,9 @@
 {{ define "content" }}
 
   <div class="container">
-    {{ if eq .Status 500 }}
-      <h2>Oops! Something went wrong.</h2>
-      <p>We're sorry, but our server encountered an **internal error**.</p>
-      <p>We've logged the issue and our team is looking into it.</p>
-      <p><a href="/posts">Click here to return to the posts page.</a></p>
-    {{ else }}
      <h1>{{ .Error }}</h1>
      <p>{{ .Description }}</p>
      <button onclick="location.href='/'" class="go-home">back to posts</button>
-    {{ end }}
   </div>
 
 {{ end }}

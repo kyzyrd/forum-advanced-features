@@ -37,6 +37,7 @@ type Comment struct {
 	ID        int           `db:"id" json:"id"`
 	PostID    int           `db:"post_id" json:"post_id"`
 	UserID    int           `db:"user_id" json:"user_id"`
+	ViewerID  int           `db:"viewer_id" json:"viewer_id"`
 	Username  string        `db:"username" json:"username"`
 	ParentID  sql.NullInt64 `db:"parent_id" json:"parent_id,omitempty"`
 	Body      string        `db:"body" json:"body"`
@@ -46,7 +47,7 @@ type Comment struct {
 	UserLike  sql.NullInt64 `db:"user_like" json:"user_like"`
 	Depth     int           `json:"depth"`
 	MaxDepth  int           `json:"max_depth"`
-	Children  []Comment     `json:"children"`
+	Children  []*Comment    `json:"children"`
 }
 
 //--------------------------------------------------------------------------------------|
