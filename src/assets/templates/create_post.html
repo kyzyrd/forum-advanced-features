@@ -6,9 +6,9 @@
 {{ if .UserID }}
     <form method="POST" action="/posts/create">
         <label for="title">title:</label>
-        <input type="text" name="title" id="title" maxlength="200" required>
+        <input type="text" name="title" id="title" maxlength="200" required value="{{ .Title}}">
         <label for="body">body:</label>
-        <textarea name="body" id="body" maxlength="3000" required></textarea>
+        <textarea name="body" id="body" maxlength="3000" required>{{ .Body }}</textarea>
         <fieldset>
             <legend>categories</legend>
             {{ range .Categories }}

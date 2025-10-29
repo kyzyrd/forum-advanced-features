@@ -2,12 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
-	"os"
 	"os/signal"
 	"src/internal/config"
 	"syscall"
@@ -55,21 +53,4 @@ func main() {
 	if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("[fatal] server failed: %v", err)
 	}
-}
-
-//--------------------------------------------------------------------------------------|
-
-func loadConfig(filePath string) (*utils.SrvConfig, error) {
-	var conf utils.SrvConfig
-
-	content, err := os.ReadFile(filePath)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := json.Unmarshal(content, &conf); err != nil {
-		return nil, err
-	}
-
-	return &conf, nil
 }

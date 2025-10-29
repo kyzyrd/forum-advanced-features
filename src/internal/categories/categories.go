@@ -46,7 +46,6 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-
 		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
@@ -55,7 +54,9 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessi
 		}
 
 		if r.Method == http.MethodGet {
-			ts.RenderTemplate(w, "category_create.html", map[string]any{"UserID": userID})
+			ts.RenderTemplate(w, "category_create.html", map[string]any{
+				"UserID": userID,
+			})
 			return
 		}
 

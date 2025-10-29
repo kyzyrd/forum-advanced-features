@@ -43,7 +43,7 @@ forum/
     │   │   └── posts.go        
     │   ├── sessions/           # Database-backed session management
     │   │   └── sessions.go     
-    │   ├── utils/              # Utility functions (Env vars, IP retrieval, UserID lookup)
+    │   ├── utils/              # Utility functions (Env vars, UserID lookup)
     │   │   └── utils.go        
     │   └── web/                # Template store, template rendering, and static file serving
     │       └── web.go          
@@ -73,8 +73,6 @@ erDiagram
     SESSIONS {
         string id PK
         int user_id FK
-        string ip_address
-        string user_agent
         datetime created_at
         datetime expires_at
     }
@@ -140,7 +138,7 @@ go mod tidy
 ```bash
 go run cmd/server/main.go
 ```
-- Creates `internal/databse/forum.db` automatically via migrations.
+- Creates `internal/database/forum.db` automatically via migrations.
 4. Access at `http://localhost:8080`.
 
 **The recommended way to run the application is via Docker.**

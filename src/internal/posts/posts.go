@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 	return func(w http.ResponseWriter, r *http.Request) {
 
 		userID := utils.GetUserID(r.Context(), r, sm)
+		log.Printf("UserID in GetPostsHandler: %d", userID)
 		limit, offset := web.GetLimitOffset(r)
 		categoryID, _ := strconv.Atoi(r.URL.Query().Get("category"))
 		filter := r.URL.Query().Get("filter")
@@ -140,7 +142,7 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 
 func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-
+		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -214,15 +216,15 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 func DeletePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
+		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
@@ -254,7 +256,6 @@ func DeletePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-
 		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID == 0 {
@@ -560,7 +561,7 @@ func OrganizeComments(comments []models.Comment, maxDepth int) []models.Comment 
 	var rootComments []*models.Comment
 	for i := range comments {
 		c := &comments[i]
-		if !c.ParentID.Valid || c.Depth == 0 {
+		if !c.ParentID.Valid {
 			rootComments = append(rootComments, c)
 			continue
 		}
