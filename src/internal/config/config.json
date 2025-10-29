@@ -1,0 +1,10 @@
+{
+    "schemaPath": "./assets/database/schema.sql",
+    "defaultPort": 8080,
+    "defaultDBPath": "./assets/database/forum.db",
+    "DefaultStaticDir": "./assets/static/",
+    "defaultStaticDir": "./assets/static/",
+    "defaultTemplateDir": "./assets/templates/",
+    "DefaultLimit": 10,
+    "MaxLimit": 100
+}

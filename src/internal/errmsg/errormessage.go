@@ -83,7 +83,6 @@ func ValidatePassword(password string) error {
 		len(passwordRunes) > maxLen {
 		return ErrPasswordLength
 	}
-
 	if !rePasswordHasLower.MatchString(password) {
 		return ErrPasswordComplexity
 	}
@@ -96,7 +95,6 @@ func ValidatePassword(password string) error {
 	if !rePasswordHasSymbol.MatchString(password) {
 		return ErrPasswordComplexity
 	}
-
 	return nil
 }
 
