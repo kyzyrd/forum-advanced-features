@@ -95,7 +95,7 @@ func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ttl ti
 func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.Session, error) {
 	var session models.Session
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, user_id, ip_address, user_agent, created_at, expires_at 
+		`SELECT id, user_id, created_at, expires_at 
          FROM sessions WHERE id = ? AND expires_at > ?`,
 		id, time.Now()).Scan(
 		&session.ID, &session.UserID, &session.CreatedAt, &session.ExpiresAt)

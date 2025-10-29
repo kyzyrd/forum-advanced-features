@@ -112,7 +112,6 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "Invalid form data", http.StatusBadRequest)
 			return
@@ -181,7 +180,7 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 
 func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-
+		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID > 0 {
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)

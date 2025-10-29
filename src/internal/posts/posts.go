@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -39,7 +38,6 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 	return func(w http.ResponseWriter, r *http.Request) {
 
 		userID := utils.GetUserID(r.Context(), r, sm)
-		log.Printf("UserID in GetPostsHandler: %d", userID)
 		limit, offset := web.GetLimitOffset(r)
 		categoryID, _ := strconv.Atoi(r.URL.Query().Get("category"))
 		filter := r.URL.Query().Get("filter")
