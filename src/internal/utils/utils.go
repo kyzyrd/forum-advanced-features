@@ -6,23 +6,7 @@ import (
 	"os"
 	"src/internal/sessions"
 	"strconv"
-	"strings"
 )
-
-//--------------------------------------------------------------------------------------|
-
-func GetClientIP(r *http.Request) string {
-	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-		parts := strings.Split(forwarded, ",")
-		return strings.TrimSpace(parts[0])
-	}
-
-	host := r.RemoteAddr
-	if colon := strings.LastIndex(host, ":"); colon != -1 {
-		host = host[:colon]
-	}
-	return host
-}
 
 //--------------------------------------------------------------------------------------|
 

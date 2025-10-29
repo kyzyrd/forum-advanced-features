@@ -15,8 +15,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci ON users(LOWER(username)
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
-    ip_address TEXT,
-    user_agent TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at DATETIME NOT NULL CHECK(expires_at > CURRENT_TIMESTAMP),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

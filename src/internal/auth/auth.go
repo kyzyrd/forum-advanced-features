@@ -170,7 +170,7 @@ func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 			return
 		}
 
-		session, err := sm.CreateSession(r.Context(), user.ID, utils.GetClientIP(r), r.UserAgent())
+		session, err := sm.CreateSession(r.Context(), user.ID)
 		if err != nil {
 			web.InternalServerError(w, r, ts, err, 0)
 			return
@@ -236,7 +236,7 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 			return
 		}
 
-		session, err := sm.CreateSession(r.Context(), user.ID, utils.GetClientIP(r), r.UserAgent())
+		session, err := sm.CreateSession(r.Context(), user.ID)
 		if err != nil {
 			web.InternalServerError(w, r, ts, err, 0)
 			return
