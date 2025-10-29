@@ -20,10 +20,6 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-type contextKey string
-
-const UserIDKey = contextKey("userID")
-
 type DBRepo struct {
 	db *sql.DB
 }
@@ -102,6 +98,7 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 func RegisterHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
+		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
 		if userID > 0 {
 			http.Redirect(w, r, "/posts", http.StatusSeeOther)
