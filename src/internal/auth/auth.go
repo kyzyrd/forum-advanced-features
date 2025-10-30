@@ -215,10 +215,6 @@ func LoginHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager
 			renderForm(err.Error())
 			return
 		}
-		if err := errmsg.ValidatePassword(password); err != nil {
-			renderForm(err.Error())
-			return
-		}
 
 		repo := NewDBRepo(db)
 		user, err := repo.Login(r.Context(), email, password)

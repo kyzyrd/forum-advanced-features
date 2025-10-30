@@ -16,7 +16,7 @@ runserver.sh
 /forum
 
 # The development database file
-/assets/database/*.db
+/assets/database/forum.db
 
 # The entire Go module cache, which can be huge
 /vendor
