@@ -11,7 +11,7 @@ Go-based and **Hacker News inspired** web **Forum** for user communication, post
 * **Database:** SQLite3
 * **Styling:** Custom CSS (Hacker News inspired aesthetic)
 * **Deployment:** Docker (Multi-stage build)
-* **Authentication:** bcrypt for password hashing, DB-backed sessions.
+* **Authentication:** bcrypt for password hashing, DB-backed sessions, and **OAuth2 support** (Google & GitHub).
 
 ---
 
@@ -28,7 +28,8 @@ forum/
     │   └── main.go             # Application entrypoint
     ├── internal/
     │   ├── auth/               # Handlers and repository methods for user Auth (register/login/logout)
-    │   │   └── auth.go
+    │   │   ├── auth.go
+    │   │   └── oauth.go         # OAuth2 handlers (Google/GitHub)
     │   ├── categories/         # Handlers and repository methods for Category management
     │   │   └── categories.go
     │   ├── comments/           # Handlers and repository methods for nested Comments
@@ -69,6 +70,8 @@ erDiagram
         string password_hash
         datetime created_at
         string role
+        string google_id
+        string github_id
     }
     SESSIONS {
         string id PK
@@ -141,6 +144,26 @@ go run cmd/server/main.go
 - Creates `internal/database/forum.db` automatically via migrations.
 4. Access at `http://localhost:8080`.
 
+### Configuration (.env)
+
+Create a `.env` file in the `src` directory with your OAuth2 credentials:
+
+```env
+# Google OAuth2
+GOOGLE_CLIENT_ID=your_client_id
+GOOGLE_CLIENT_SECRET=your_client_secret
+GOOGLE_REDIRECT_URI=http://localhost:8080/auth/google/callback
+
+# GitHub OAuth2
+GITHUB_CLIENT_ID=your_client_id
+GITHUB_CLIENT_SECRET=your_client_secret
+
+# General
+PORT=8080
+DB_PATH=./assets/database/forum.db
+```
+
+
 **The recommended way to run the application is via Docker.**
 
 ### Docker
@@ -161,7 +184,7 @@ chmod +x runserver.sh
 
 ## Usage
 
-* **Register/Login**: Use `/register` to create an account and `/login` to access authenticated features.
+* **Register/Login**: Create an account using traditional forms or with **Google/GitHub OAuth2**.
 * **Posts**: View all posts at `/posts`, create at `/posts/create`, view a single post at `/posts/<id>`.
 * **Filtering**: Filter posts by category via `/posts?category=<id>` or by user-specific types (created, liked) via the dropdown on the posts page.
 * **Comments**: Add/delete comments on post detail pages (`/posts/<id>`). The system supports **nested comments** up to a depth of 9.
