@@ -12,5 +12,9 @@
     <input type="password" name="password" id="password" required minlength="8">
     <button type="submit">register</button>
 </form>
+<div class="oauth-buttons">
+    <a href="/auth/google/login" class="oauth-button google">register with google</a>
+    <a href="/auth/github/login" class="oauth-button github">register with github</a>
+</div>
 <p><a href="/login">already have an account? login</a></p>
 {{ end }}

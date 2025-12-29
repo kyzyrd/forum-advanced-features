@@ -13,6 +13,7 @@ import (
 	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
+	"strings"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -36,6 +37,7 @@ type Config struct {
 //--------------------------------------------------------------------------------------|
 
 func Setup() (*Config, error) {
+	_ = utils.LoadEnv(".env")
 	dbPath := utils.Getenv("DB_PATH", defaultDBPath)
 	db, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
@@ -60,6 +62,10 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/register", auth.RegisterHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/login", auth.LoginHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/logout", auth.LogoutHandler(db, sessionManager))
+	http.HandleFunc("/auth/google/login", auth.GoogleLoginHandler())
+	http.HandleFunc("/auth/google/callback", auth.GoogleCallbackHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/auth/github/login", auth.GithubLoginHandler())
+	http.HandleFunc("/auth/github/callback", auth.GithubCallbackHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore, sessionManager))
@@ -89,15 +95,38 @@ func (c *Config) Close() {
 //--------------------------------------------------------------------------------------|
 
 func migrate(db *sql.DB) error {
-	schemaPath := os.Getenv("SCHEMA_PATH")
-	if schemaPath == "" {
-		schemaPath = "./assets/database/schema.sql"
-	}
+	schemaPath := utils.Getenv("SCHEMA_PATH", "./assets/database/schema.sql")
 	schema, err := os.ReadFile(schemaPath)
 	if err != nil {
 		return err
 	}
 
-	_, err = db.Exec(string(schema))
-	return err
+	if _, err = db.Exec(string(schema)); err != nil {
+		return err
+	}
+
+	log.Println("[database] running migrations...")
+
+	// Helper to add column if it doesn't exist
+	addColumn := func(column string) error {
+		_, err := db.Exec(fmt.Sprintf("ALTER TABLE users ADD COLUMN %s TEXT", column))
+		if err != nil {
+			if strings.Contains(err.Error(), "duplicate column name") {
+				return nil
+			}
+			return fmt.Errorf("adding %s: %v", column, err)
+		}
+		// Add unique index for the new column
+		_, _ = db.Exec(fmt.Sprintf("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_%s ON users(%s)", column, column))
+		return nil
+	}
+
+	if err := addColumn("google_id"); err != nil {
+		return err
+	}
+	if err := addColumn("github_id"); err != nil {
+		return err
+	}
+
+	return nil
 }

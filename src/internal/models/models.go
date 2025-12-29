@@ -8,12 +8,14 @@ import (
 //--------------------------------------------------------------------------------------|
 
 type User struct {
-	ID           int       `db:"id" json:"id"`
-	Username     string    `db:"username" json:"username"`
-	Email        string    `db:"email" json:"email"`
-	PasswordHash string    `db:"password_hash" json:"-"`
-	CreatedAt    time.Time `db:"created_at" json:"created_at"`
-	Role         string    `db:"role" json:"role"`
+	ID           int            `db:"id" json:"id"`
+	Username     string         `db:"username" json:"username"`
+	Email        string         `db:"email" json:"email"`
+	PasswordHash sql.NullString `db:"password_hash" json:"-"`
+	GoogleID     sql.NullString `db:"google_id" json:"google_id"`
+	GithubID     sql.NullString `db:"github_id" json:"github_id"`
+	CreatedAt    time.Time      `db:"created_at" json:"created_at"`
+	Role         string         `db:"role" json:"role"`
 }
 
 //--------------------------------------------------------------------------------------|

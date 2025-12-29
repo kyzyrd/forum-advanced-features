@@ -1,12 +1,49 @@
 package utils
 
 import (
+	"bufio"
 	"context"
 	"net/http"
 	"os"
 	"src/internal/sessions"
 	"strconv"
+	"strings"
 )
+
+//--------------------------------------------------------------------------------------|
+
+func LoadEnv(path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) != 2 {
+			continue
+		}
+
+		key := strings.TrimSpace(parts[0])
+		val := strings.TrimSpace(parts[1])
+
+		// Strip quotes if present
+		if len(val) >= 2 && ((val[0] == '"' && val[len(val)-1] == '"') || (val[0] == '\'' && val[len(val)-1] == '\'')) {
+			val = val[1 : len(val)-1]
+		}
+
+		os.Setenv(key, val)
+	}
+
+	return scanner.Err()
+}
 
 //--------------------------------------------------------------------------------------|
 
@@ -41,4 +78,10 @@ func GetUserID(ctx context.Context, r *http.Request, sm *sessions.SessionManager
 		return 0
 	}
 	return session.UserID
+}
+
+//--------------------------------------------------------------------------------------|
+
+func IsLoggedIn(ctx context.Context, r *http.Request, sm *sessions.SessionManager) bool {
+	return GetUserID(ctx, r, sm) > 0
 }
