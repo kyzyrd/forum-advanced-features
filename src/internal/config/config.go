@@ -10,6 +10,7 @@ import (
 	"src/internal/categories"
 	"src/internal/comments"
 	"src/internal/moderator"
+	"src/internal/notifications"
 	"src/internal/posts"
 	"src/internal/sessions"
 	"src/internal/utils"
@@ -40,17 +41,18 @@ type Config struct {
 
 // Container holds all application dependencies.
 type Container struct {
-	Templates      *web.TemplateStore
-	Sessions       *sessions.SessionManager
-	AuthRepo       auth.Repository
-	PostsRepo      posts.Repository
-	CategoriesRepo categories.Repository
-	CommentsRepo   comments.Repository
-	AdminRepo      admin.Repository
-	ModeratorRepo  moderator.Repository
-	StaticDir      string
-	ForceHTTPS     bool
-	AuthCfg        auth.OAuthConfig
+	Templates         *web.TemplateStore
+	Sessions          *sessions.SessionManager
+	AuthRepo          auth.Repository
+	PostsRepo         posts.Repository
+	CategoriesRepo    categories.Repository
+	CommentsRepo      comments.Repository
+	AdminRepo         admin.Repository
+	ModeratorRepo     moderator.Repository
+	NotificationsRepo notifications.Repository
+	StaticDir         string
+	ForceHTTPS        bool
+	AuthCfg           auth.OAuthConfig
 }
 
 //--------------------------------------------------------------------------------------|
@@ -88,6 +90,7 @@ func Setup() (*Config, http.Handler, error) {
 	commentsRepo := comments.NewRepository(db)
 	adminRepo := admin.NewRepository(db)
 	moderatorRepo := moderator.NewRepository(db)
+	notificationsRepo := notifications.NewRepository(db)
 
 	authCfg := auth.OAuthConfig{
 		GoogleClientID:     utils.Getenv("GOOGLE_CLIENT_ID", ""),
@@ -99,17 +102,18 @@ func Setup() (*Config, http.Handler, error) {
 	}
 
 	container := &Container{
-		Templates:      templateStore,
-		Sessions:       sessionManager,
-		AuthRepo:       authRepo,
-		PostsRepo:      postsRepo,
-		CategoriesRepo: categoriesRepo,
-		CommentsRepo:   commentsRepo,
-		AdminRepo:      adminRepo,
-		ModeratorRepo:  moderatorRepo,
-		StaticDir:      staticDir,
-		ForceHTTPS:     forceHTTPS,
-		AuthCfg:        authCfg,
+		Templates:         templateStore,
+		Sessions:          sessionManager,
+		AuthRepo:          authRepo,
+		PostsRepo:         postsRepo,
+		CategoriesRepo:    categoriesRepo,
+		CommentsRepo:      commentsRepo,
+		AdminRepo:         adminRepo,
+		ModeratorRepo:     moderatorRepo,
+		NotificationsRepo: notificationsRepo,
+		StaticDir:         staticDir,
+		ForceHTTPS:        forceHTTPS,
+		AuthCfg:           authCfg,
 	}
 
 	mux := http.NewServeMux()

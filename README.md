@@ -34,6 +34,7 @@ forum/
     │   ├── comments/           # Hierarchical discussion engine
     │   ├── middleware/         # Security, recovery, and role-verification layers
     │   ├── models/             # Unified data structures and status constants
+    │   ├── notifications/      # Real-time user notification engine
     │   ├── posts/              # Main content lifecycle and complex filtering
     │   ├── sessions/           # Robust session lifecycle manager
     │   ├── utils/              # Centralized permission and environment helpers
@@ -118,6 +119,16 @@ erDiagram
         string reason
         string status "pending | resolved"
     }
+    NOTIFICATIONS {
+        int id PK
+        int user_id FK
+        int actor_id FK
+        string target_type "post | comment"
+        int target_id
+        string notification_type "like | dislike | comment"
+        boolean is_read
+        datetime created_at
+    }
 
     USERS ||--o{ SESSIONS : "manages"
     USERS ||--o{ POSTS : "authors"
@@ -178,4 +189,10 @@ go run cmd/server/main.go
 *   **Scoped Styling:** Separation of concerns between component-level CSS and template structure.
 *   **Responsive Media:** Built-in image upload handling with server-side compression and class-based reactive scaling.
 *   **User Feedback:** Dynamic error handling and standardized layout data passing for a smooth, single-page-style experience.
+
+### Advanced User Engagement
+*   **Real-time Notifications:** Users are instantly notified when their posts receive likes, dislikes, or comments.
+*   **Activity Tracking:** Dedicated views for users to track their own posts and liked content.
+*   **Self-Correction:** Users can edit or delete their own posts and comments to correct mistakes or retracted statements.
+*   **Notification Center:** A central hub to manage unread notifications with quick navigation to the relevant discussion.
 

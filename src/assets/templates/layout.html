@@ -29,6 +29,8 @@
                     <a href="/categories" class="nav-link">categories</a>
                     {{ if .UserID }}
                     <span class="separator">|</span>
+                    <a href="/notifications" class="nav-link">notifications</a>
+                    <span class="separator">|</span>
                     <a href="/posts/create" class="nav-link">create post</a>
                     {{ if eq .UserRole "admin" }}
                     <span class="separator">|</span>

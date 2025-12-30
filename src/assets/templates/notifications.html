@@ -1,0 +1,47 @@
+{{ define "content" }}
+<div class="notifications-container">
+    <div class="top-row">
+        <h2>notifications</h2>
+        {{ if .Data.Notifications }}
+        <form method="POST" action="/notifications/mark-all-read">
+            <button type="submit" class="button secondary-button">mark all as read</button>
+        </form>
+        {{ end }}
+    </div>
+
+    <div class="notifications-list">
+        {{ range .Data.Notifications }}
+        <div class="notification-item {{ if not .IsRead }}unread{{ end }}">
+            <div class="notification-content">
+                <span class="notification-actor">{{ .ActorUsername }}</span>
+                {{ if eq .NotificationType "like" }}
+                liked your
+                {{ else if eq .NotificationType "dislike" }}
+                disliked your
+                {{ else if eq .NotificationType "comment" }}
+                commented on your
+                {{ end }}
+                <span class="notification-target-type">{{ .TargetType }}</span>
+
+                {{ if .TargetTitle }}
+                <a href="/posts/{{ .LinkID }}" class="notification-link">"{{ .TargetTitle }}"</a>
+                {{ else }}
+                <a href="/posts/{{ .LinkID }}" class="notification-link">post</a>
+                {{ end }}
+
+                <span class="notification-time">{{ .CreatedAt.Format "2006-01-02 15:04" }}</span>
+            </div>
+
+            {{ if not .IsRead }}
+            <form method="POST" action="/notifications/mark-read" class="mark-read-form">
+                <input type="hidden" name="notification_id" value="{{ .ID }}">
+                <button type="submit" class="button x-small-button" title="Mark as read">✓</button>
+            </form>
+            {{ end }}
+        </div>
+        {{ else }}
+        <p class="no-notifications">No notifications yet.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

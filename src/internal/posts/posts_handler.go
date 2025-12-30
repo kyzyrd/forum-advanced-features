@@ -15,6 +15,7 @@ import (
 	"src/internal/categories"
 	"src/internal/middleware"
 	"src/internal/models"
+	"src/internal/notifications"
 	"src/internal/utils"
 	"src/internal/validator"
 	"src/internal/web"
@@ -31,9 +32,10 @@ const (
 //--------------------------------------------------------------------------------------|
 
 type Handler struct {
-	Repo           Repository
-	CategoriesRepo categories.Repository
-	Templates      *web.TemplateStore
+	Repo              Repository
+	CategoriesRepo    categories.Repository
+	NotificationsRepo notifications.Repository
+	Templates         *web.TemplateStore
 }
 
 //--------------------------------------------------------------------------------------|
@@ -448,6 +450,33 @@ func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		web.InternalServerError(w, r, h.Templates, err, identity)
 		return
+	}
+
+	// Create notification for the content author (only for likes/dislikes, not removals)
+	if value != 0 {
+		var authorID int
+		if targetType == "post" {
+			post, err := h.Repo.GetPost(r.Context(), targetID, 0)
+			if err == nil {
+				authorID = post.UserID
+			}
+		} else if targetType == "comment" {
+			// Get comment author from database
+			err := h.Repo.(*sqlRepository).db.QueryRowContext(r.Context(),
+				`SELECT user_id FROM comments WHERE id = ?`, targetID).Scan(&authorID)
+			if err != nil {
+				authorID = 0
+			}
+		}
+
+		if authorID > 0 {
+			notifType := models.NotificationTypeLike
+			if value == -1 {
+				notifType = models.NotificationTypeDislike
+			}
+			// Notification creation handles self-action check internally
+			h.NotificationsRepo.CreateNotification(r.Context(), authorID, identity.ID, targetType, targetID, notifType)
+		}
 	}
 
 	postID, err := h.Repo.GetParentPostID(r.Context(), targetID, targetType)

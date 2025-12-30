@@ -10,6 +10,7 @@ import (
 	"src/internal/auth"
 	"src/internal/middleware"
 	"src/internal/models"
+	"src/internal/notifications"
 	"src/internal/posts"
 	"src/internal/utils"
 	"src/internal/validator"
@@ -19,9 +20,10 @@ import (
 //--------------------------------------------------------------------------------------|
 
 type Handler struct {
-	Repo      Repository
-	PostsRepo posts.Repository
-	Templates *web.TemplateStore
+	Repo              Repository
+	PostsRepo         posts.Repository
+	NotificationsRepo notifications.Repository
+	Templates         *web.TemplateStore
 }
 
 //--------------------------------------------------------------------------------------|
@@ -104,6 +106,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		web.InternalServerError(w, r, h.Templates, err, identity)
 		return
 	}
+
+	// Create notification for the post author
+	post, err := h.PostsRepo.GetPost(r.Context(), postID, 0)
+	if err == nil && post.UserID > 0 {
+		h.NotificationsRepo.CreateNotification(r.Context(), post.UserID, identity.ID, models.TargetPost, postID, models.NotificationTypeComment)
+	}
+
 	http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
 }
 

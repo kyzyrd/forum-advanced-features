@@ -8,6 +8,7 @@ import (
 	"src/internal/comments"
 	"src/internal/middleware"
 	"src/internal/moderator"
+	"src/internal/notifications"
 	"src/internal/posts"
 	"src/internal/web"
 )
@@ -38,14 +39,16 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 		OAuthCfg:   c.AuthCfg,
 	}
 	postH := &posts.Handler{
-		Repo:           c.PostsRepo,
-		CategoriesRepo: c.CategoriesRepo,
-		Templates:      c.Templates,
+		Repo:              c.PostsRepo,
+		CategoriesRepo:    c.CategoriesRepo,
+		NotificationsRepo: c.NotificationsRepo,
+		Templates:         c.Templates,
 	}
 	commentH := &comments.Handler{
-		Repo:      c.CommentsRepo,
-		PostsRepo: c.PostsRepo,
-		Templates: c.Templates,
+		Repo:              c.CommentsRepo,
+		PostsRepo:         c.PostsRepo,
+		NotificationsRepo: c.NotificationsRepo,
+		Templates:         c.Templates,
 	}
 	categoryH := &categories.Handler{
 		Repo:      c.CategoriesRepo,
@@ -61,6 +64,10 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 		Repo:      c.ModeratorRepo,
 		Templates: c.Templates,
 	}
+	notificationH := &notifications.Handler{
+		Repo:      c.NotificationsRepo,
+		Templates: c.Templates,
+	}
 
 	// Auth routes
 	mux.HandleFunc("/register", authH.Register)
@@ -72,6 +79,12 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 	mux.HandleFunc("/auth/google/callback", authH.GoogleCallback)
 	mux.HandleFunc("/auth/github/login", authH.GithubLogin)
 	mux.HandleFunc("/auth/github/callback", authH.GithubCallback)
+
+	// Notification routes
+	mux.HandleFunc("/notifications", auth.RequireAuth(notificationH.List))
+	mux.HandleFunc("/notifications/mark-read", auth.RequireAuth(notificationH.MarkAsRead))
+	mux.HandleFunc("/notifications/mark-all-read", auth.RequireAuth(notificationH.MarkAllAsRead))
+
 
 	// Post routes
 	mux.HandleFunc("/posts", postH.GetPosts)
