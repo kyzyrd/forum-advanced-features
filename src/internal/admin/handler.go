@@ -18,13 +18,13 @@ func AdminDashboardHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.Ses
 
 		requests, err := repo.GetPendingModRequests(r.Context())
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
 			return
 		}
 
 		reports, err := repo.GetPendingReports(r.Context())
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
 			return
 		}
 
@@ -57,7 +57,7 @@ func PromoteUserHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.Sessio
 
 		err = repo.UpdateUserRole(r.Context(), targetUserID, models.RoleModerator)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
 			return
 		}
 

@@ -41,13 +41,13 @@ func GetPostsHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *
 
 		posts, err := repo.GetPosts(r.Context(), userID, categoryID, filter, limit, offset)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, models.RoleUser) // Fallback to user role on error before fetching role
 			return
 		}
 
 		categoriesList, err := categoriesRepo.GetCategories(r.Context())
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, models.RoleUser)
 			return
 		}
 
@@ -86,27 +86,27 @@ func GetPostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, 
 		}
 
 		userID := utils.GetUserID(r.Context(), r, sm)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
+
 		post, err := repo.GetPost(r.Context(), postID, userID)
 
 		if errors.Is(err, sql.ErrNoRows) {
-			web.NotFound(w, r, ts, userID)
+			web.NotFound(w, r, ts, userID, role)
 			return
 		}
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 
 		commentsList, err := repo.GetPostComments(r.Context(), postID, userID)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
-		}
-
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
 		}
 
 		organizedComments := OrganizeComments(commentsList, models.MaxCommentDepth)
@@ -125,20 +125,20 @@ func GetPostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, 
 func CreatePostHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := utils.GetUserID(r.Context(), r, sm)
-
-		categoriesList, err := categoriesRepo.GetCategories(r.Context())
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
-			return
-		}
-
 		user, _ := authRepo.GetByID(r.Context(), userID)
 		role := models.RoleUser
 		if user != nil {
 			role = user.Role
 		}
 
+		categoriesList, err := categoriesRepo.GetCategories(r.Context())
+		if err != nil {
+			web.InternalServerError(w, r, ts, err, userID, role)
+			return
+		}
+
 		renderForm := func(w http.ResponseWriter, errorMsg, title, body string, categoryIDs []int) {
+
 			selectedCategories := make(map[int]bool)
 			for _, id := range categoryIDs {
 				selectedCategories[id] = true
@@ -192,14 +192,14 @@ func CreatePostHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo
 				renderForm(w, err.Error(), title, body, categoryIDs)
 				return
 			} else {
-				web.InternalServerError(w, r, ts, err, userID)
+				web.InternalServerError(w, r, ts, err, userID, role)
 				return
 			}
 		}
 
 		post, err := repo.CreatePost(r.Context(), userID, title, body, categoryIDs, imageURL)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 
@@ -263,9 +263,15 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 //--------------------------------------------------------------------------------------|
 
 // DeletePostHandler handles the deletion of a post.
-func DeletePostHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func DeletePostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := utils.GetUserID(r.Context(), r, sm)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -284,10 +290,10 @@ func DeletePostHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.Session
 
 		if err := repo.DeletePost(r.Context(), postID, userID); err != nil {
 			if errors.Is(err, errmsg.ErrPostNotFound) {
-				web.NotFound(w, r, ts, userID)
+				web.NotFound(w, r, ts, userID, role)
 				return
 			}
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
@@ -297,9 +303,15 @@ func DeletePostHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.Session
 //--------------------------------------------------------------------------------------|
 
 // LikeHandler handles voting (like/dislike) on posts and comments.
-func LikeHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func LikeHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := utils.GetUserID(r.Context(), r, sm)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -329,11 +341,11 @@ func LikeHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManage
 
 		err = repo.Vote(r.Context(), userID, targetID, targetType, value)
 		if err == sql.ErrNoRows {
-			web.NotFound(w, r, ts, userID)
+			web.NotFound(w, r, ts, userID, role)
 			return
 		}
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 

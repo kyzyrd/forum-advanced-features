@@ -83,7 +83,7 @@ func RegisterHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionMa
 
 		session, err := sm.CreateSession(r.Context(), user.ID)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, 0)
+			web.InternalServerError(w, r, ts, err, user.ID, user.Role)
 			return
 		}
 
@@ -142,7 +142,7 @@ func LoginHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManag
 
 		session, err := sm.CreateSession(r.Context(), user.ID)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, 0)
+			web.InternalServerError(w, r, ts, err, user.ID, user.Role)
 			return
 		}
 
@@ -181,7 +181,7 @@ func SetAuthCookie(w http.ResponseWriter, sessionID string, expiresAt time.Time,
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   forceHTTPS,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		Expires:  expiresAt,
 	})
 }

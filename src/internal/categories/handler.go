@@ -19,16 +19,16 @@ func GetCategoriesHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateS
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := utils.GetUserID(r.Context(), r, sm)
 
-		categoriesList, err := repo.GetCategories(r.Context())
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
-			return
-		}
-
 		user, _ := authRepo.GetByID(r.Context(), userID)
 		role := models.RoleUser
 		if user != nil {
 			role = user.Role
+		}
+
+		categoriesList, err := repo.GetCategories(r.Context())
+		if err != nil {
+			web.InternalServerError(w, r, ts, err, userID, role)
+			return
 		}
 
 		ts.RenderTemplate(w, "categories.html", map[string]any{
@@ -89,7 +89,7 @@ func CreateCategoryHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.Template
 					"UserRole": role,
 				})
 			} else {
-				web.InternalServerError(w, r, ts, err, userID)
+				web.InternalServerError(w, r, ts, err, userID, role)
 			}
 			return
 		}

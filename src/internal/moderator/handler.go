@@ -22,7 +22,7 @@ func RequestModeratorHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.Templa
 
 		user, err := authRepo.GetByID(r.Context(), userID)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, models.RoleUser)
 			return
 		}
 
@@ -46,7 +46,7 @@ func RequestModeratorHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.Templa
 
 		err = repo.CreateModRequest(r.Context(), userID)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 
@@ -57,9 +57,14 @@ func RequestModeratorHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.Templa
 //--------------------------------------------------------------------------------------|
 
 // ReportContentHandler handles HTTP requests to report a post or comment.
-func ReportContentHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func ReportContentHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := utils.GetUserID(r.Context(), r, sm)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -73,7 +78,7 @@ func ReportContentHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.Sess
 
 		err := repo.CreateReport(r.Context(), userID, targetID, targetType, reason, description)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 

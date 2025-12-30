@@ -122,18 +122,18 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/posts", posts.GetPostsHandler(postsRepo, categoriesRepo, authRepo, templateStore, sessionManager))
 	http.HandleFunc("/posts/", posts.GetPostHandler(postsRepo, authRepo, templateStore, sessionManager))
 	http.HandleFunc("/posts/create", auth.RequireAuth(sessionManager, posts.CreatePostHandler(postsRepo, categoriesRepo, authRepo, templateStore, sessionManager)))
-	http.HandleFunc("/posts/delete", auth.RequireAuth(sessionManager, posts.DeletePostHandler(postsRepo, templateStore, sessionManager)))
+	http.HandleFunc("/posts/delete", auth.RequireAuth(sessionManager, posts.DeletePostHandler(postsRepo, authRepo, templateStore, sessionManager)))
 
 	http.HandleFunc("/comments/create", auth.RequireAuth(sessionManager, comments.CreateCommentHandler(commentsRepo, postsRepo, authRepo, templateStore, sessionManager)))
-	http.HandleFunc("/comments/delete", auth.RequireAuth(sessionManager, comments.DeleteCommentHandler(commentsRepo, templateStore, sessionManager)))
+	http.HandleFunc("/comments/delete", auth.RequireAuth(sessionManager, comments.DeleteCommentHandler(commentsRepo, authRepo, templateStore, sessionManager)))
 
 	http.HandleFunc("/categories", categories.GetCategoriesHandler(categoriesRepo, authRepo, templateStore, sessionManager))
 	http.HandleFunc("/categories/create", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(categories.CreateCategoryHandler(categoriesRepo, authRepo, templateStore, sessionManager)))
 
-	http.HandleFunc("/likes", auth.RequireAuth(sessionManager, posts.LikeHandler(postsRepo, templateStore, sessionManager)))
+	http.HandleFunc("/likes", auth.RequireAuth(sessionManager, posts.LikeHandler(postsRepo, authRepo, templateStore, sessionManager)))
 
 	http.HandleFunc("/moderator/request", auth.RequireAuth(sessionManager, moderator.RequestModeratorHandler(moderatorRepo, authRepo, templateStore, sessionManager)))
-	http.HandleFunc("/moderator/report", middleware.RequireModerator(authRepo, sessionManager, templateStore)(moderator.ReportContentHandler(moderatorRepo, templateStore, sessionManager)))
+	http.HandleFunc("/moderator/report", middleware.RequireModerator(authRepo, sessionManager, templateStore)(moderator.ReportContentHandler(moderatorRepo, authRepo, templateStore, sessionManager)))
 
 	http.HandleFunc("/admin", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.AdminDashboardHandler(adminRepo, templateStore, sessionManager)))
 	http.HandleFunc("/admin/users/promote", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.PromoteUserHandler(adminRepo, templateStore, sessionManager)))

@@ -97,7 +97,7 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, user_id, created_at, expires_at 
          FROM sessions WHERE id = ? AND expires_at > ?`,
-		id, time.Now()).Scan(
+		id, time.Now().UTC()).Scan(
 		&session.ID, &session.UserID, &session.CreatedAt, &session.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errmsg.ErrSessionNotFound

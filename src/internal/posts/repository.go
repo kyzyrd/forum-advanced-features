@@ -88,7 +88,11 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 		args = append(args, whereArgs...)
 	}
 
-	query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
+	if role == models.RoleUser || userID == 0 {
+		query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
+	} else {
+		query += ` ORDER BY p.created_at DESC LIMIT ? OFFSET ?`
+	}
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -160,7 +164,7 @@ func (r *DBRepo) GetPostComments(ctx context.Context, postID, userID int) ([]mod
 	}
 
 	if role == models.RoleUser || userID == 0 {
-		query = fmt.Sprintf("SELECT * FROM (%s) WHERE approved = 1 OR user_id = ?", query)
+		query = fmt.Sprintf("SELECT * FROM (%s) WHERE approved = 1 OR user_id = ? ORDER BY created_at ASC", query)
 		args := []any{userID, postID, userID}
 		rows, err := r.db.QueryContext(ctx, query, args...)
 		if err != nil {

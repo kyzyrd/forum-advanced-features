@@ -34,14 +34,14 @@
                     <a href="/categories/create" class="nav-link">create category</a>
                     <span class="separator">|</span>
                     <a href="/admin" class="nav-link">admin dashboard</a>
-                    {{ end }}
-                    {{ if or (eq .UserRole "moderator") (eq .UserRole "admin") }}
+                    {{ else if eq .UserRole "moderator" }}
                     <span class="separator">|</span>
                     <a href="/moderator/request" class="nav-link">mod status</a>
-                    {{ else if .UserID }}
+                    {{ else }}
                     <span class="separator">|</span>
                     <a href="/moderator/request" class="nav-link">become moderator</a>
                     {{ end }}
+
                     {{ end}}
                 </nav>
 

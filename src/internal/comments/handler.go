@@ -40,22 +40,22 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 		body := r.FormValue("body")
 
 		renderForm := func(w http.ResponseWriter, errorMsg, body string, postID, userID int) {
+			user, _ := authRepo.GetByID(r.Context(), userID)
+			role := models.RoleUser
+			if user != nil {
+				role = user.Role
+			}
+
 			post, err := postsRepo.GetPost(r.Context(), postID, userID)
 			if err != nil {
-				web.InternalServerError(w, r, ts, err, userID)
+				web.InternalServerError(w, r, ts, err, userID, role)
 				return
 			}
 
 			commentsList, err := postsRepo.GetPostComments(r.Context(), postID, userID)
 			if err != nil {
-				web.InternalServerError(w, r, ts, err, userID)
+				web.InternalServerError(w, r, ts, err, userID, role)
 				return
-			}
-
-			user, _ := authRepo.GetByID(r.Context(), userID)
-			role := models.RoleUser
-			if user != nil {
-				role = user.Role
 			}
 
 			organized := posts.OrganizeComments(commentsList, models.MaxCommentDepth)
@@ -97,8 +97,12 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 				http.Error(w, "Post not found", http.StatusNotFound)
 				return
 			}
-
-			web.InternalServerError(w, r, ts, err, userID)
+			user, _ := authRepo.GetByID(r.Context(), userID)
+			role := models.RoleUser
+			if user != nil {
+				role = user.Role
+			}
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
@@ -108,9 +112,14 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 //--------------------------------------------------------------------------------------|
 
 // DeleteCommentHandler handles the deletion of a comment.
-func DeleteCommentHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func DeleteCommentHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := utils.GetUserID(r.Context(), r, sm)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -130,11 +139,11 @@ func DeleteCommentHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.Sess
 
 		if err != nil {
 			if errors.Is(err, errmsg.ErrCommentNotFound) {
-				web.NotFound(w, r, ts, userID)
+				web.NotFound(w, r, ts, userID, role)
 				return
 			}
 
-			web.InternalServerError(w, r, ts, err, userID)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 

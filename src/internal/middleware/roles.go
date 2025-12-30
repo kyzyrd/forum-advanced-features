@@ -24,7 +24,7 @@ func RequireRole(authRepo *auth.DBRepo, sm *sessions.SessionManager, ts *web.Tem
 
 			user, err := authRepo.GetByID(r.Context(), userID)
 			if err != nil {
-				web.InternalServerError(w, r, ts, err, userID)
+				web.InternalServerError(w, r, ts, err, userID, models.RoleUser)
 				return
 			}
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"src/internal/models"
 	"src/internal/sessions"
 	"src/internal/web"
 )
@@ -67,7 +68,7 @@ func GoogleCallbackHandler(repo *DBRepo, cfg OAuthConfig, ts *web.TemplateStore,
 		googleUser, err := exchangeGoogleCode(code, cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURI)
 		if err != nil {
 			log.Printf("Google OAuth exchange failed: %v", err)
-			web.InternalServerError(w, r, ts, err, 0)
+			web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
 			return
 		}
 
@@ -137,7 +138,7 @@ func GithubCallbackHandler(repo *DBRepo, cfg OAuthConfig, ts *web.TemplateStore,
 		githubUser, err := exchangeGithubCode(code, cfg.GithubClientID, cfg.GithubClientSecret)
 		if err != nil {
 			log.Printf("GitHub OAuth exchange failed: %v", err)
-			web.InternalServerError(w, r, ts, err, 0)
+			web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
 			return
 		}
 
@@ -212,14 +213,14 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request, repo *DBRepo, cfg 
 
 	user, err := repo.GetByOAuthID(ctx, provider, oUser.ID.String())
 	if err != nil {
-		web.InternalServerError(w, r, ts, err, 0)
+		web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
 		return
 	}
 
 	if user == nil {
 		user, err = repo.GetByEmail(ctx, oUser.Email)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, 0)
+			web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
 			return
 		}
 
@@ -234,12 +235,12 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request, repo *DBRepo, cfg 
 
 			user, err = repo.CreateOAuthUser(ctx, username, oUser.Email, provider, oUser.ID.String())
 			if err != nil {
-				web.InternalServerError(w, r, ts, err, 0)
+				web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
 				return
 			}
 		} else {
 			if err := repo.LinkOAuth(ctx, user.ID, provider, oUser.ID.String()); err != nil {
-				web.InternalServerError(w, r, ts, err, 0)
+				web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
 				return
 			}
 		}
@@ -247,7 +248,7 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request, repo *DBRepo, cfg 
 
 	session, err := sm.CreateSession(ctx, user.ID)
 	if err != nil {
-		web.InternalServerError(w, r, ts, err, 0)
+		web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
 		return
 	}
 
