@@ -104,7 +104,6 @@ func Setup() (*Config, error) {
 		ForceHTTPS:         securityCfg.ForceHTTPS,
 	}
 
-	// Route Registration
 	http.Handle("/static/", http.StripPrefix("/static/", web.FileServer(staticDir)))
 
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

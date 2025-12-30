@@ -79,7 +79,6 @@ func PromoteUserHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateSto
 			return
 		}
 
-		// Mark mod request as approved
 		_ = repo.ResolveModRequest(r.Context(), targetUserID, models.StatusApproved)
 
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)

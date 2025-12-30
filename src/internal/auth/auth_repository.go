@@ -42,8 +42,8 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	result, err := r.db.ExecContext(ctx,
-		`INSERT INTO users (username, email, password_hash, created_at, role) 
-         VALUES (LOWER(?), LOWER(?), ?, ?, 'user')`, username, email, hash, now)
+		fmt.Sprintf(`INSERT INTO users (username, email, password_hash, created_at, role) 
+         VALUES (LOWER(?), LOWER(?), ?, ?, '%s')`, models.RoleUser), username, email, hash, now)
 
 	if err != nil {
 		log.Printf("User registration error for email %s: %v", email, err)
@@ -65,7 +65,7 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		Email:        email,
 		PasswordHash: sql.NullString{String: string(hash), Valid: true},
 		CreatedAt:    now,
-		Role:         "user",
+		Role:         models.RoleUser,
 	}, nil
 }
 
@@ -102,6 +102,9 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) GetByOAuthID(ctx context.Context, provider, oauthID string) (*models.User, error) {
+	if !isValidProvider(provider) {
+		return nil, fmt.Errorf("invalid oauth provider: %s", provider)
+	}
 	var user models.User
 	query := fmt.Sprintf("SELECT %s FROM users WHERE %s_id = ?", userFields, provider)
 
@@ -156,6 +159,9 @@ func (r *DBRepo) GetByID(ctx context.Context, id int) (*models.User, error) {
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) LinkOAuth(ctx context.Context, userID int, provider, oauthID string) error {
+	if !isValidProvider(provider) {
+		return fmt.Errorf("invalid oauth provider: %s", provider)
+	}
 	query := fmt.Sprintf("UPDATE users SET %s_id = ? WHERE id = ?", provider)
 	_, err := r.db.ExecContext(ctx, query, oauthID, userID)
 	return err
@@ -164,10 +170,13 @@ func (r *DBRepo) LinkOAuth(ctx context.Context, userID int, provider, oauthID st
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) CreateOAuthUser(ctx context.Context, username, email, provider, oauthID string) (*models.User, error) {
+	if !isValidProvider(provider) {
+		return nil, fmt.Errorf("invalid oauth provider: %s", provider)
+	}
 	uniqueUsername := r.ensureUniqueUsername(ctx, username)
 
 	now := time.Now().UTC().Truncate(time.Second)
-	query := fmt.Sprintf("INSERT INTO users (username, email, %s_id, created_at, role) VALUES (LOWER(?), LOWER(?), ?, ?, 'user')", provider)
+	query := fmt.Sprintf("INSERT INTO users (username, email, %s_id, created_at, role) VALUES (LOWER(?), LOWER(?), ?, ?, '%s')", provider, models.RoleUser)
 
 	result, err := r.db.ExecContext(ctx, query, uniqueUsername, email, oauthID, now)
 	if err != nil {
@@ -180,7 +189,7 @@ func (r *DBRepo) CreateOAuthUser(ctx context.Context, username, email, provider,
 		Username:  uniqueUsername,
 		Email:     email,
 		CreatedAt: now,
-		Role:      "user",
+		Role:      models.RoleUser,
 	}, nil
 }
 
@@ -199,4 +208,10 @@ func (r *DBRepo) ensureUniqueUsername(ctx context.Context, username string) stri
 		i++
 	}
 	return username
+}
+
+//--------------------------------------------------------------------------------------|
+
+func isValidProvider(provider string) bool {
+	return provider == "google" || provider == "github"
 }

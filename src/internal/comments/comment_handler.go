@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 
 	"src/internal/auth"
 	"src/internal/errmsg"
@@ -33,8 +32,8 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 			return
 		}
 
-		postID, err := strconv.Atoi(r.FormValue("post_id"))
-		if err != nil {
+		postID := utils.ParseInt(r.FormValue("post_id"))
+		if postID == 0 {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
@@ -72,8 +71,7 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 
 		var parentID sql.NullInt64
 		if parentIDStr := r.FormValue("parent_id"); parentIDStr != "" {
-			p, err := strconv.Atoi(parentIDStr)
-			if err == nil {
+			if p := utils.ParseInt(parentIDStr); p != 0 {
 				parentID = sql.NullInt64{Int64: int64(p), Valid: true}
 			}
 		}
@@ -115,8 +113,8 @@ func DeleteCommentHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateS
 			return
 		}
 
-		commentID, err := strconv.Atoi(r.FormValue("comment_id"))
-		if err != nil {
+		commentID := utils.ParseInt(r.FormValue("comment_id"))
+		if commentID == 0 {
 			http.Error(w, "Invalid comment ID", http.StatusBadRequest)
 			return
 		}

@@ -11,6 +11,8 @@ import (
 	"strings"
 )
 
+//--------------------------------------------------------------------------------------|
+
 // AuthByID is an interface to avoid circular dependency with auth package.
 type AuthByID interface {
 	GetByID(ctx context.Context, id int) (*models.User, error)

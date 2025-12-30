@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -265,8 +264,8 @@ func DeletePostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStor
 			return
 		}
 
-		postID, err := strconv.Atoi(r.FormValue("post_id"))
-		if err != nil {
+		postID := utils.ParseInt(r.FormValue("post_id"))
+		if postID == 0 {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
@@ -311,15 +310,15 @@ func LikeHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm 
 			return
 		}
 
-		targetID, err := strconv.Atoi(r.FormValue("target_id"))
-		if err != nil {
+		targetID := utils.ParseInt(r.FormValue("target_id"))
+		if targetID == 0 {
 			http.Error(w, "Invalid target ID", http.StatusBadRequest)
 			return
 		}
 		targetType := r.FormValue("target_type")
-		value, err := strconv.Atoi(r.FormValue("value"))
+		value := utils.ParseInt(r.FormValue("value"))
 
-		if err != nil || (value != 1 && value != -1 && value != 0) {
+		if value != 1 && value != -1 && value != 0 {
 			http.Error(w, "Invalid value", http.StatusBadRequest)
 			return
 		}
@@ -329,7 +328,7 @@ func LikeHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm 
 			return
 		}
 
-		err = repo.Vote(r.Context(), userID, targetID, targetType, value)
+		err := repo.Vote(r.Context(), userID, targetID, targetType, value)
 		if err == sql.ErrNoRows {
 			web.NotFound(w, r, ts, userID, role)
 			return
@@ -354,7 +353,7 @@ func LikeHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm 
 func parseCategoryIDs(ids []string) []int {
 	result := make([]int, 0, len(ids))
 	for _, idStr := range ids {
-		if id, err := strconv.Atoi(idStr); err == nil {
+		if id := utils.ParseInt(idStr); id != 0 {
 			result = append(result, id)
 		}
 	}

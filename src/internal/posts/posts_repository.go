@@ -51,7 +51,6 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 		whereArgs = append(whereArgs, userID)
 	}
 
-	// Determine role for visibility
 	repo := auth.NewDBRepo(r.db)
 	user, _ := repo.GetByID(ctx, userID)
 	role := models.RoleUser
@@ -64,7 +63,7 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 	args := []any{userID}
 	args = append(args, whereArgs...)
 	if role == models.RoleUser || userID == 0 {
-		args = append(args, userID) // For "WHERE approved = 1 OR user_id = ?"
+		args = append(args, userID)
 	}
 
 	query += r.getPostsOrderAndLimit(role, userID)
@@ -329,8 +328,6 @@ func (r *DBRepo) RejectPost(ctx context.Context, postID int) error {
 
 //--------------------------------------------------------------------------------------|
 
-//--------------------------------------------------------------------------------------|
-
 func (r *DBRepo) getPostCategories(ctx context.Context, postID int) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT c.id, c.name FROM categories c JOIN post_categories pc ON pc.category_id = c.id WHERE pc.post_id = ?`, postID)
@@ -413,6 +410,8 @@ func (r *DBRepo) buildPostsQuery(userID int, whereClause, role string) string {
 
 	return baseSelect + whereClause + ` GROUP BY p.id`
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) getPostsOrderAndLimit(role string, userID int) string {
 	if role == models.RoleUser || userID == 0 {
