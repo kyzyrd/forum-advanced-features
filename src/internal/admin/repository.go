@@ -3,12 +3,7 @@ package admin
 import (
 	"context"
 	"database/sql"
-	"net/http"
 	"src/internal/models"
-	"src/internal/sessions"
-	"src/internal/utils"
-	"src/internal/web"
-	"strconv"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -21,35 +16,6 @@ type DBRepo struct {
 // NewDBRepo creates a new administrative repository.
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
-}
-
-//--------------------------------------------------------------------------------------|
-
-// AdminDashboardHandler renders the administrator control panel.
-func AdminDashboardHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-		repo := NewDBRepo(db)
-
-		requests, err := repo.GetPendingModRequests(r.Context())
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
-			return
-		}
-
-		reports, err := repo.GetPendingReports(r.Context())
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
-			return
-		}
-
-		ts.RenderTemplate(w, "admin_dashboard.html", map[string]any{
-			"Requests": requests,
-			"Reports":  reports,
-			"UserID":   userID,
-			"UserRole": models.RoleAdmin,
-		})
-	}
 }
 
 //--------------------------------------------------------------------------------------|
@@ -102,35 +68,6 @@ func (r *DBRepo) GetPendingReports(ctx context.Context) ([]models.Report, error)
 		reports = append(reports, re)
 	}
 	return reports, nil
-}
-
-//--------------------------------------------------------------------------------------|
-
-// PromoteUserHandler handles HTTP requests to promote a user to moderator.
-func PromoteUserHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		userIDStr := r.FormValue("user_id")
-		targetUserID, err := strconv.Atoi(userIDStr)
-		if err != nil {
-			http.Error(w, "Invalid user ID", http.StatusBadRequest)
-			return
-		}
-
-		repo := NewDBRepo(db)
-		err = repo.UpdateUserRole(r.Context(), targetUserID, models.RoleModerator)
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID)
-			return
-		}
-
-		http.Redirect(w, r, "/admin", http.StatusSeeOther)
-	}
 }
 
 //--------------------------------------------------------------------------------------|

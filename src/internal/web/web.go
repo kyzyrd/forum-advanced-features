@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
-	"src/internal/utils"
 	"strconv"
 )
 
@@ -28,8 +27,10 @@ type TemplateStore struct {
 
 //--------------------------------------------------------------------------------------|
 
-func NewTemplateStore() (*TemplateStore, error) {
-	dir := utils.Getenv("TEMPLATE_DIR", defaultTemplateDir)
+func NewTemplateStore(dir string) (*TemplateStore, error) {
+	if dir == "" {
+		dir = defaultTemplateDir
+	}
 	layout := filepath.Join(dir, "layout.html")
 
 	templates := map[string][]string{
@@ -78,8 +79,11 @@ func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data
 
 //--------------------------------------------------------------------------------------|
 
-func FileServer() http.Handler {
-	return http.FileServer(http.Dir(utils.Getenv("STATIC_DIR", defaultStaticDir)))
+func FileServer(dir string) http.Handler {
+	if dir == "" {
+		dir = defaultStaticDir
+	}
+	return http.FileServer(http.Dir(dir))
 }
 
 //--------------------------------------------------------------------------------------|
@@ -90,7 +94,7 @@ func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateSto
 	ts.RenderTemplate(w, "error.html", map[string]any{
 		"UserID":      userID,
 		"Error":       "500 - Internal Server Error",
-		"Description": "We're sorry, but our server encountered an **internal error**.\n We've logged the issue and our team is looking into it.",
+		"Description": "We're sorry, but our server encountered an internal error.\n We've logged the issue and our team is looking into it.",
 	})
 }
 

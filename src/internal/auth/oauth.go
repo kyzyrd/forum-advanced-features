@@ -1,17 +1,24 @@
 package auth
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"src/internal/sessions"
-	"src/internal/utils"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
+
+type OAuthConfig struct {
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURI  string
+	GithubClientID     string
+	GithubClientSecret string
+	ForceHTTPS         bool
+}
 
 type OAuthUser struct {
 	ID    json.Number `json:"id"`
@@ -35,24 +42,21 @@ const (
 
 //--------------------------------------------------------------------------------------|
 
-func GoogleLoginHandler() http.HandlerFunc {
+func GoogleLoginHandler(cfg OAuthConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		clientID := utils.Getenv("GOOGLE_CLIENT_ID", "")
-		redirectURI := utils.Getenv("GOOGLE_REDIRECT_URI", "http://localhost:8080/auth/google/callback")
-
-		if clientID == "" {
+		if cfg.GoogleClientID == "" {
 			http.Error(w, "Google Client ID not configured", http.StatusInternalServerError)
 			return
 		}
 
-		authURL := fmt.Sprintf("%s?client_id=%s&redirect_uri=%s&response_type=code&scope=email%%20profile", googleAuthURL, clientID, redirectURI)
+		authURL := fmt.Sprintf("%s?client_id=%s&redirect_uri=%s&response_type=code&scope=email%%20profile", googleAuthURL, cfg.GoogleClientID, cfg.GoogleRedirectURI)
 		http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
 	}
 }
 
 //--------------------------------------------------------------------------------------|
 
-func GoogleCallbackHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func GoogleCallbackHandler(repo *DBRepo, cfg OAuthConfig, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		code := r.URL.Query().Get("code")
 		if code == "" {
@@ -60,18 +64,14 @@ func GoogleCallbackHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessi
 			return
 		}
 
-		clientID := utils.Getenv("GOOGLE_CLIENT_ID", "")
-		clientSecret := utils.Getenv("GOOGLE_CLIENT_SECRET", "")
-		redirectURI := utils.Getenv("GOOGLE_REDIRECT_URI", "http://localhost:8080/auth/google/callback")
-
-		googleUser, err := exchangeGoogleCode(code, clientID, clientSecret, redirectURI)
+		googleUser, err := exchangeGoogleCode(code, cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURI)
 		if err != nil {
 			log.Printf("Google OAuth exchange failed: %v", err)
 			web.InternalServerError(w, r, ts, err, 0)
 			return
 		}
 
-		handleOAuthLogin(w, r, db, ts, sm, "google", googleUser)
+		handleOAuthLogin(w, r, repo, cfg, ts, sm, "google", googleUser)
 	}
 }
 
@@ -112,22 +112,21 @@ func exchangeGoogleCode(code, clientID, clientSecret, redirectURI string) (OAuth
 
 //--------------------------------------------------------------------------------------|
 
-func GithubLoginHandler() http.HandlerFunc {
+func GithubLoginHandler(cfg OAuthConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		clientID := utils.Getenv("GITHUB_CLIENT_ID", "")
-		if clientID == "" {
+		if cfg.GithubClientID == "" {
 			http.Error(w, "GitHub Client ID not configured", http.StatusInternalServerError)
 			return
 		}
 
-		authURL := fmt.Sprintf("%s?client_id=%s&scope=user:email", githubAuthURL, clientID)
+		authURL := fmt.Sprintf("%s?client_id=%s&scope=user:email", githubAuthURL, cfg.GithubClientID)
 		http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
 	}
 }
 
 //--------------------------------------------------------------------------------------|
 
-func GithubCallbackHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func GithubCallbackHandler(repo *DBRepo, cfg OAuthConfig, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		code := r.URL.Query().Get("code")
 		if code == "" {
@@ -135,17 +134,14 @@ func GithubCallbackHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessi
 			return
 		}
 
-		clientID := utils.Getenv("GITHUB_CLIENT_ID", "")
-		clientSecret := utils.Getenv("GITHUB_CLIENT_SECRET", "")
-
-		githubUser, err := exchangeGithubCode(code, clientID, clientSecret)
+		githubUser, err := exchangeGithubCode(code, cfg.GithubClientID, cfg.GithubClientSecret)
 		if err != nil {
 			log.Printf("GitHub OAuth exchange failed: %v", err)
 			web.InternalServerError(w, r, ts, err, 0)
 			return
 		}
 
-		handleOAuthLogin(w, r, db, ts, sm, "github", githubUser)
+		handleOAuthLogin(w, r, repo, cfg, ts, sm, "github", githubUser)
 	}
 }
 
@@ -211,9 +207,8 @@ func exchangeGithubCode(code, clientID, clientSecret string) (OAuthUser, error) 
 
 //--------------------------------------------------------------------------------------|
 
-func handleOAuthLogin(w http.ResponseWriter, r *http.Request, db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager, provider string, oUser OAuthUser) {
+func handleOAuthLogin(w http.ResponseWriter, r *http.Request, repo *DBRepo, cfg OAuthConfig, ts *web.TemplateStore, sm *sessions.SessionManager, provider string, oUser OAuthUser) {
 	ctx := r.Context()
-	repo := NewDBRepo(db)
 
 	user, err := repo.GetByOAuthID(ctx, provider, oUser.ID.String())
 	if err != nil {
@@ -256,6 +251,6 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request, db *sql.DB, ts *we
 		return
 	}
 
-	SetAuthCookie(w, session.ID, session.ExpiresAt)
+	SetAuthCookie(w, session.ID, session.ExpiresAt, cfg.ForceHTTPS)
 	http.Redirect(w, r, "/posts", http.StatusSeeOther)
 }

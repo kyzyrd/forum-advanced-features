@@ -1,28 +1,33 @@
 {{ define "content" }}
 <h2>create post</h2>
 {{ if .Error }}
-    <p class="error-message">{{ .Error }}</p>
+<p class="error-message">{{ .Error }}</p>
 {{ end }}
 {{ if .UserID }}
-    <form method="POST" action="/posts/create" enctype="multipart/form-data">
-        <label for="title">title:</label>
-        <input type="text" name="title" id="title" maxlength="200" required value="{{ .Title}}">
-        <label for="body">body:</label>
-        <textarea name="body" id="body" maxlength="3000" required>{{ .Body }}</textarea>
-        <label for="image">image (max 20MB, JPEG/PNG/GIF):</label>
-        <input type="file" name="image" id="image" accept="image/jpeg,image/png,image/gif">
-        <fieldset>
-            <legend>categories</legend>
-            {{ range .Categories }}
-                <label><input type="checkbox" name="category_ids" value="{{ .ID }}"> {{ .Name }}</label><br>
-            {{ else }}
-                <p>no categories available</p>
-            {{ end }}
-        </fieldset>
-        <button type="submit">create post</button>
-    </form>
+<form method="POST" action="/posts/create" enctype="multipart/form-data">
+    <label for="title">title:</label>
+    <input type="text" name="title" id="title" maxlength="200" required value="{{ .Title}}">
+    <label for="body">body:</label>
+    <textarea name="body" id="body" maxlength="3000" required>{{ .Body }}</textarea>
+    <label for="image">image (max 20MB, JPEG/PNG/GIF):</label>
+    <input type="file" name="image" id="image" accept="image/jpeg,image/png,image/gif">
+    <fieldset>
+        <legend>categories</legend>
+        {{ $selected := .SelectedCategories }}
+        {{ range .Categories }}
+        <label>
+            <input type="checkbox" name="category_ids" value="{{ .ID }}" {{ if index $selected .ID }}checked{{ end }}>
+            {{ .Name }}
+        </label><br>
+        {{ else }}
+        <p>no categories available</p>
+        {{ end }}
+    </fieldset>
+
+    <button type="submit">create post</button>
+</form>
 {{ else }}
-    <p><a href="/login">login to create a post</a></p>
+<p><a href="/login">login to create a post</a></p>
 {{ end }}
 <p><a href="/posts">back to posts</a></p>
 {{ end }}

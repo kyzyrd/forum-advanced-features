@@ -37,58 +37,111 @@ type Config struct {
 	Port     int
 }
 
+type OAuthConfig struct {
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURI  string
+	GithubClientID     string
+	GithubClientSecret string
+}
+
+type SecurityConfig struct {
+	ForceHTTPS bool
+}
+
 //--------------------------------------------------------------------------------------|
 
 func Setup() (*Config, error) {
 	_ = utils.LoadEnv(".env")
+
+	port := utils.GetIntEnv("PORT", defaultPort)
 	dbPath := utils.Getenv("DB_PATH", defaultDBPath)
+	schemaPath := utils.Getenv("SCHEMA_PATH", "./assets/database/schema.sql")
+	templateDir := utils.Getenv("TEMPLATE_DIR", "")
+	staticDir := utils.Getenv("STATIC_DIR", "")
+
+	oauthCfg := OAuthConfig{
+		GoogleClientID:     utils.Getenv("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret: utils.Getenv("GOOGLE_CLIENT_SECRET", ""),
+		GoogleRedirectURI:  utils.Getenv("GOOGLE_REDIRECT_URI", "http://localhost:8080/auth/google/callback"),
+		GithubClientID:     utils.Getenv("GITHUB_CLIENT_ID", ""),
+		GithubClientSecret: utils.Getenv("GITHUB_CLIENT_SECRET", ""),
+	}
+
+	securityCfg := SecurityConfig{
+		ForceHTTPS: utils.Getenv("FORCE_HTTPS", "false") == "true",
+	}
+
 	db, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("open db: %v", err)
 	}
 
-	if err := migrate(db); err != nil {
+	if err := migrate(db, schemaPath); err != nil {
 		return nil, fmt.Errorf("migrate db: %v", err)
 	}
 
-	templateStore, err := web.NewTemplateStore()
+	templateStore, err := web.NewTemplateStore(templateDir)
 	if err != nil {
 		return nil, fmt.Errorf("template store: %v", err)
 	}
 
 	sessionManager := sessions.NewSessionManager(db, sessions.DefaultSessionTTL)
+	authRepo := auth.NewDBRepo(db)
+	postsRepo := posts.NewDBRepo(db)
+	categoriesRepo := categories.NewDBRepo(db)
+	commentsRepo := comments.NewDBRepo(db)
+	adminRepo := admin.NewDBRepo(db)
+	moderatorRepo := moderator.NewDBRepo(db)
 
-	http.Handle("/static/", http.StripPrefix("/static/", web.FileServer()))
+	authCfg := auth.OAuthConfig{
+		GoogleClientID:     oauthCfg.GoogleClientID,
+		GoogleClientSecret: oauthCfg.GoogleClientSecret,
+		GoogleRedirectURI:  oauthCfg.GoogleRedirectURI,
+		GithubClientID:     oauthCfg.GithubClientID,
+		GithubClientSecret: oauthCfg.GithubClientSecret,
+		ForceHTTPS:         securityCfg.ForceHTTPS,
+	}
+
+	// Route Registration
+	http.Handle("/static/", http.StripPrefix("/static/", web.FileServer(staticDir)))
+
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	})
-	http.HandleFunc("/register", auth.RegisterHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/login", auth.LoginHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/logout", auth.LogoutHandler(db, sessionManager))
-	http.HandleFunc("/auth/google/login", auth.GoogleLoginHandler())
-	http.HandleFunc("/auth/google/callback", auth.GoogleCallbackHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/auth/github/login", auth.GithubLoginHandler())
-	http.HandleFunc("/auth/github/callback", auth.GithubCallbackHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/posts/create", auth.RequireAuth(sessionManager, posts.CreatePostHandler(db, templateStore, sessionManager)))
-	http.HandleFunc("/posts/delete", auth.RequireAuth(sessionManager, posts.DeletePostHandler(db, templateStore, sessionManager)))
-	http.HandleFunc("/comments/create", auth.RequireAuth(sessionManager, comments.CreateCommentHandler(db, templateStore, sessionManager)))
-	http.HandleFunc("/comments/delete", auth.RequireAuth(sessionManager, comments.DeleteCommentHandler(db, templateStore, sessionManager)))
-	http.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/categories/create", middleware.RequireAdmin(db, sessionManager, templateStore)(categories.CreateCategoryHandler(db, templateStore, sessionManager)))
-	http.HandleFunc("/likes", auth.RequireAuth(sessionManager, posts.LikeHandler(db, templateStore, sessionManager)))
 
-	http.HandleFunc("/moderator/request", auth.RequireAuth(sessionManager, moderator.RequestModeratorHandler(db, templateStore, sessionManager)))
-	http.HandleFunc("/moderator/report", middleware.RequireModerator(db, sessionManager, templateStore)(moderator.ReportContentHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/register", auth.RegisterHandler(authRepo, templateStore, sessionManager, securityCfg.ForceHTTPS))
+	http.HandleFunc("/login", auth.LoginHandler(authRepo, templateStore, sessionManager, securityCfg.ForceHTTPS))
+	http.HandleFunc("/logout", auth.LogoutHandler(sessionManager))
 
-	http.HandleFunc("/admin", middleware.RequireAdmin(db, sessionManager, templateStore)(admin.AdminDashboardHandler(db, templateStore, sessionManager)))
-	http.HandleFunc("/admin/users/promote", middleware.RequireAdmin(db, sessionManager, templateStore)(admin.PromoteUserHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/auth/google/login", auth.GoogleLoginHandler(authCfg))
+	http.HandleFunc("/auth/google/callback", auth.GoogleCallbackHandler(authRepo, authCfg, templateStore, sessionManager))
+	http.HandleFunc("/auth/github/login", auth.GithubLoginHandler(authCfg))
+	http.HandleFunc("/auth/github/callback", auth.GithubCallbackHandler(authRepo, authCfg, templateStore, sessionManager))
+
+	http.HandleFunc("/posts", posts.GetPostsHandler(postsRepo, categoriesRepo, authRepo, templateStore, sessionManager))
+	http.HandleFunc("/posts/", posts.GetPostHandler(postsRepo, authRepo, templateStore, sessionManager))
+	http.HandleFunc("/posts/create", auth.RequireAuth(sessionManager, posts.CreatePostHandler(postsRepo, categoriesRepo, authRepo, templateStore, sessionManager)))
+	http.HandleFunc("/posts/delete", auth.RequireAuth(sessionManager, posts.DeletePostHandler(postsRepo, templateStore, sessionManager)))
+
+	http.HandleFunc("/comments/create", auth.RequireAuth(sessionManager, comments.CreateCommentHandler(commentsRepo, postsRepo, authRepo, templateStore, sessionManager)))
+	http.HandleFunc("/comments/delete", auth.RequireAuth(sessionManager, comments.DeleteCommentHandler(commentsRepo, templateStore, sessionManager)))
+
+	http.HandleFunc("/categories", categories.GetCategoriesHandler(categoriesRepo, authRepo, templateStore, sessionManager))
+	http.HandleFunc("/categories/create", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(categories.CreateCategoryHandler(categoriesRepo, authRepo, templateStore, sessionManager)))
+
+	http.HandleFunc("/likes", auth.RequireAuth(sessionManager, posts.LikeHandler(postsRepo, templateStore, sessionManager)))
+
+	http.HandleFunc("/moderator/request", auth.RequireAuth(sessionManager, moderator.RequestModeratorHandler(moderatorRepo, authRepo, templateStore, sessionManager)))
+	http.HandleFunc("/moderator/report", middleware.RequireModerator(authRepo, sessionManager, templateStore)(moderator.ReportContentHandler(moderatorRepo, templateStore, sessionManager)))
+
+	http.HandleFunc("/admin", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.AdminDashboardHandler(adminRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/users/promote", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.PromoteUserHandler(adminRepo, templateStore, sessionManager)))
 
 	cfg := &Config{
 		DB:       db,
 		Template: templateStore,
-		Port:     utils.GetIntEnv("PORT", defaultPort),
+		Port:     port,
 	}
 	return cfg, nil
 }
@@ -103,8 +156,7 @@ func (c *Config) Close() {
 
 //--------------------------------------------------------------------------------------|
 
-func migrate(db *sql.DB) error {
-	schemaPath := utils.Getenv("SCHEMA_PATH", "./assets/database/schema.sql")
+func migrate(db *sql.DB, schemaPath string) error {
 	schema, err := os.ReadFile(schemaPath)
 	if err != nil {
 		return err

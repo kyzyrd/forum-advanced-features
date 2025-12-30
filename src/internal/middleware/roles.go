@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"database/sql"
 	"log"
 	"net/http"
 	"src/internal/auth"
@@ -14,7 +13,7 @@ import (
 //--------------------------------------------------------------------------------------|
 
 // RequireRole is a generic middleware that restricts access to users with specific roles.
-func RequireRole(db *sql.DB, sm *sessions.SessionManager, ts *web.TemplateStore, allowedRoles ...string) func(http.HandlerFunc) http.HandlerFunc {
+func RequireRole(authRepo *auth.DBRepo, sm *sessions.SessionManager, ts *web.TemplateStore, allowedRoles ...string) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			userID := utils.GetUserID(r.Context(), r, sm)
@@ -23,8 +22,7 @@ func RequireRole(db *sql.DB, sm *sessions.SessionManager, ts *web.TemplateStore,
 				return
 			}
 
-			repo := auth.NewDBRepo(db)
-			user, err := repo.GetByID(r.Context(), userID)
+			user, err := authRepo.GetByID(r.Context(), userID)
 			if err != nil {
 				web.InternalServerError(w, r, ts, err, userID)
 				return
@@ -52,13 +50,13 @@ func RequireRole(db *sql.DB, sm *sessions.SessionManager, ts *web.TemplateStore,
 //--------------------------------------------------------------------------------------|
 
 // RequireModerator restricts access to moderators and administrators.
-func RequireModerator(db *sql.DB, sm *sessions.SessionManager, ts *web.TemplateStore) func(http.HandlerFunc) http.HandlerFunc {
-	return RequireRole(db, sm, ts, models.RoleModerator, models.RoleAdmin)
+func RequireModerator(authRepo *auth.DBRepo, sm *sessions.SessionManager, ts *web.TemplateStore) func(http.HandlerFunc) http.HandlerFunc {
+	return RequireRole(authRepo, sm, ts, models.RoleModerator, models.RoleAdmin)
 }
 
 //--------------------------------------------------------------------------------------|
 
 // RequireAdmin restricts access to administrators only.
-func RequireAdmin(db *sql.DB, sm *sessions.SessionManager, ts *web.TemplateStore) func(http.HandlerFunc) http.HandlerFunc {
-	return RequireRole(db, sm, ts, models.RoleAdmin)
+func RequireAdmin(authRepo *auth.DBRepo, sm *sessions.SessionManager, ts *web.TemplateStore) func(http.HandlerFunc) http.HandlerFunc {
+	return RequireRole(authRepo, sm, ts, models.RoleAdmin)
 }
