@@ -1,19 +1,19 @@
 {{ define "content" }}
 <h2>edit post</h2>
-{{ if .Error }}
-<p class="error-message">{{ .Error }}</p>
+{{ if .Data.Error }}
+<p class="error-message">{{ .Data.Error }}</p>
 {{ end }}
 {{ if .UserID }}
-<form method="POST" action="/posts/edit/{{ .Post.ID }}">
+<form method="POST" action="/posts/edit/{{ .Data.Post.ID }}">
     <label for="title">title:</label>
-    <input type="text" name="title" id="title" maxlength="200" required value="{{ .Post.Title }}">
+    <input type="text" name="title" id="title" maxlength="200" required value="{{ .Data.Post.Title }}">
     <label for="body">body:</label>
-    <textarea name="body" id="body" maxlength="3000" required>{{ .Post.Body }}</textarea>
+    <textarea name="body" id="body" maxlength="3000" required>{{ .Data.Post.Body }}</textarea>
 
     <fieldset>
         <legend>categories</legend>
-        {{ $selected := .SelectedCategories }}
-        {{ range .Categories }}
+        {{ $selected := .Data.SelectedCategories }}
+        {{ range .Data.Categories }}
         <label>
             <input type="checkbox" name="category_ids" value="{{ .ID }}" {{ if index $selected .ID }}checked{{ end }}>
             {{ .Name }}
@@ -28,5 +28,5 @@
 {{ else }}
 <p><a href="/login">login to edit a post</a></p>
 {{ end }}
-<p><a href="/posts/{{ .Post.ID }}">back to post</a></p>
+<p><a href="/posts/{{ .Data.Post.ID }}">back to post</a></p>
 {{ end }}

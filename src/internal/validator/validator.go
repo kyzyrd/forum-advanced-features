@@ -1,4 +1,4 @@
-package errmsg
+package validator
 
 import (
 	"errors"
@@ -9,13 +9,7 @@ import (
 //--------------------------------------------------------------------------------------|
 
 var (
-	ErrSessionNotFound       = errors.New("session not found")
-	ErrPostNotFound          = errors.New("post not found")
-	ErrCommentNotFound       = errors.New("comment not found")
-	ErrParentCommentNotFound = errors.New("parent comment not found")
-	ErrCommentDepthExceeded  = errors.New("comment depth limit exceeded")
-	ErrUniqueConstraint      = errors.New("unique constraint violation")
-	ErrForeignKeyConstraint  = errors.New("foreign key constraint violation")
+	ErrCommentDepthExceeded = errors.New("comment depth limit exceeded")
 )
 
 var (

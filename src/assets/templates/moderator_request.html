@@ -1,10 +1,25 @@
 {{ define "content" }}
-<div class="auth-container">
-    <h1>Request Moderator Role</h1>
-    <p>Submit a request to the administrators to become a moderator of this forum.</p>
+<div class="hn-form-container">
+    <h2>Become a Moderator</h2>
 
-    <form method="POST" class="auth-form">
-        <button type="submit" class="auth-btn">Request Role</button>
+    <div class="info-box">
+        <p>Moderators help keep the community clean by:</p>
+        <ul>
+            <li>Reviewing pending posts and comments</li>
+            <li>Handling user reports</li>
+            <li>Managing categories</li>
+        </ul>
+    </div>
+
+    {{ if eq .UserRole "user" }}
+    <form method="POST" action="/moderator/request" class="hn-form">
+        <p>Would you like to request moderator privileges?</p>
+        <button type="submit" class="button primary-button">Submit Request</button>
     </form>
+    {{ else }}
+    <p class="status-message">You are already a <strong>{{ .UserRole }}</strong>.</p>
+    {{ end }}
+
+    <p><a href="/posts" class="back-link">Back to posts</a></p>
 </div>
 {{ end }}

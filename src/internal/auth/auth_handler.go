@@ -6,156 +6,173 @@ import (
 	"net/http"
 	"time"
 
-	"src/internal/errmsg"
+	"src/internal/middleware"
+	"src/internal/models"
 	"src/internal/sessions"
 	"src/internal/utils"
+	"src/internal/validator"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 
-func RegisterHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager, forceHTTPS bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if utils.IsLoggedIn(r.Context(), r, sm) {
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
-			return
-		}
+type Handler struct {
+	Repo       Repository
+	Templates  *web.TemplateStore
+	Sessions   *sessions.SessionManager
+	ForceHTTPS bool
+	OAuthCfg   OAuthConfig
+}
 
-		if r.Method == http.MethodGet {
-			ts.RenderTemplate(w, "register.html", nil)
-			return
-		}
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Invalid form data", http.StatusBadRequest)
-			return
-		}
+//--------------------------------------------------------------------------------------|
 
-		email := r.FormValue("email")
-		username := r.FormValue("username")
-		password := r.FormValue("password")
+// Register handles user registration.
+func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
+	if utils.IsLoggedIn(r.Context(), r, h.Sessions) {
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+		return
+	}
 
-		renderForm := func(errorMsg string) {
-			ts.RenderTemplate(w, "register.html", map[string]any{
+	if r.Method == http.MethodGet {
+		h.Templates.RenderTemplate(w, "register.html", web.LayoutData{
+			Data: map[string]any{},
+		})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	email := r.FormValue("email")
+	username := r.FormValue("username")
+	password := r.FormValue("password")
+
+	renderForm := func(errorMsg string) {
+		h.Templates.RenderTemplate(w, "register.html", web.LayoutData{
+			Data: map[string]any{
 				"Error":    errorMsg,
 				"Email":    email,
 				"Username": username,
-			})
-		}
-
-		if err := errmsg.ValidateEmail(email); err != nil {
-			renderForm(err.Error())
-			return
-		}
-		if err := errmsg.ValidateUsername(username); err != nil {
-			renderForm(err.Error())
-			return
-		}
-		if err := errmsg.ValidatePassword(password); err != nil {
-			renderForm(err.Error())
-			return
-		}
-
-		_, err := repo.Register(r.Context(), email, username, password)
-
-		if err != nil {
-			errMsg := "Registration failed due to a server error"
-
-			if errors.Is(err, errmsg.ErrUserAlreadyExists) {
-				errMsg = "Email or username is already taken"
-			} else {
-				log.Printf("Registration error: %v", err)
-			}
-
-			renderForm(errMsg)
-			return
-		}
-
-		user, err := repo.Login(r.Context(), email, password)
-		if err != nil {
-			log.Printf("Auto-login failed after registration for %s: %v", email, err)
-			renderForm("Registration successful, but auto-login failed. Please try logging in manually.")
-			return
-		}
-
-		handleSuccessfulLogin(w, r, ts, sm, user.ID, user.Role, forceHTTPS)
+			},
+		})
 	}
+
+	if err := validator.ValidateEmail(email); err != nil {
+		renderForm(err.Error())
+		return
+	}
+	if err := validator.ValidateUsername(username); err != nil {
+		renderForm(err.Error())
+		return
+	}
+	if err := validator.ValidatePassword(password); err != nil {
+		renderForm(err.Error())
+		return
+	}
+
+	_, err := h.Repo.Register(r.Context(), email, username, password)
+
+	if err != nil {
+		errMsg := "Registration failed due to a server error"
+
+		if errors.Is(err, validator.ErrUserAlreadyExists) {
+			errMsg = "Email or username is already taken"
+		} else {
+			log.Printf("Registration error: %v", err)
+		}
+
+		renderForm(errMsg)
+		return
+	}
+
+	user, err := h.Repo.Login(r.Context(), email, password)
+	if err != nil {
+		log.Printf("Auto-login failed after registration for %s: %v", email, err)
+		renderForm("Registration successful, but auto-login failed. Please try logging in manually.")
+		return
+	}
+
+	h.handleSuccessfulLogin(w, r, user.ID, user.Role)
 }
 
 //--------------------------------------------------------------------------------------|
 
-func LoginHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager, forceHTTPS bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if utils.IsLoggedIn(r.Context(), r, sm) {
-			http.Redirect(w, r, "/posts", http.StatusSeeOther)
-			return
-		}
+// Login handles user login.
+func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
+	if utils.IsLoggedIn(r.Context(), r, h.Sessions) {
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+		return
+	}
 
-		if r.Method == http.MethodGet {
-			ts.RenderTemplate(w, "login.html", nil)
-			return
-		}
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
+	if r.Method == http.MethodGet {
+		h.Templates.RenderTemplate(w, "login.html", web.LayoutData{
+			Data: map[string]any{},
+		})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Invalid form data", http.StatusBadRequest)
-			return
-		}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
 
-		email := r.FormValue("email")
-		password := r.FormValue("password")
+	email := r.FormValue("email")
+	password := r.FormValue("password")
 
-		renderForm := func(errorMsg string) {
-			ts.RenderTemplate(w, "login.html", map[string]any{
+	renderForm := func(errorMsg string) {
+		h.Templates.RenderTemplate(w, "login.html", web.LayoutData{
+			Data: map[string]any{
 				"Error": errorMsg,
 				"Email": email,
-			})
-		}
-
-		if err := errmsg.ValidateEmail(email); err != nil {
-			renderForm(err.Error())
-			return
-		}
-
-		user, err := repo.Login(r.Context(), email, password)
-
-		if err != nil {
-			if !errors.Is(err, errmsg.ErrInvalidCredentials) {
-				log.Printf("Login lookup/db error for email '%s': %v", email, err)
-			}
-			renderForm("Invalid credentials")
-			return
-		}
-
-		handleSuccessfulLogin(w, r, ts, sm, user.ID, user.Role, forceHTTPS)
+			},
+		})
 	}
+
+	if err := validator.ValidateEmail(email); err != nil {
+		renderForm(err.Error())
+		return
+	}
+
+	user, err := h.Repo.Login(r.Context(), email, password)
+
+	if err != nil {
+		if !errors.Is(err, validator.ErrInvalidCredentials) {
+			log.Printf("Login lookup/db error for email '%s': %v", email, err)
+		}
+		renderForm("Invalid credentials")
+		return
+	}
+
+	h.handleSuccessfulLogin(w, r, user.ID, user.Role)
 }
 
 //--------------------------------------------------------------------------------------|
 
-func LogoutHandler(sm *sessions.SessionManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		cookie, err := r.Cookie("session_id")
-		if err == nil {
-			if err := sm.DeleteSession(r.Context(), cookie.Value); err != nil {
-				log.Printf("Failed to delete session: %v", err)
-			}
-		}
-
-		clearAuthCookie(w)
-		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+// Logout handles user logout.
+func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
 	}
+
+	cookie, err := r.Cookie("session_id")
+	if err == nil {
+		if err := h.Sessions.DeleteSession(r.Context(), cookie.Value); err != nil {
+			log.Printf("Failed to delete session: %v", err)
+		}
+	}
+
+	clearAuthCookie(w)
+	http.Redirect(w, r, "/posts", http.StatusSeeOther)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -185,10 +202,10 @@ func clearAuthCookie(w http.ResponseWriter) {
 
 //--------------------------------------------------------------------------------------|
 
-func RequireAuth(sm *sessions.SessionManager, handler http.HandlerFunc) http.HandlerFunc {
+func RequireAuth(handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-		if userID == 0 {
+		identity := middleware.GetIdentity(r.Context())
+		if identity.ID == 0 {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
@@ -198,13 +215,13 @@ func RequireAuth(sm *sessions.SessionManager, handler http.HandlerFunc) http.Han
 
 //--------------------------------------------------------------------------------------|
 
-func handleSuccessfulLogin(w http.ResponseWriter, r *http.Request, ts *web.TemplateStore, sm *sessions.SessionManager, userID int, role string, forceHTTPS bool) {
-	session, err := sm.CreateSession(r.Context(), userID)
+func (h *Handler) handleSuccessfulLogin(w http.ResponseWriter, r *http.Request, userID int, role string) {
+	session, err := h.Sessions.CreateSession(r.Context(), userID)
 	if err != nil {
-		web.InternalServerError(w, r, ts, err, userID, role)
+		web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: userID, Role: role})
 		return
 	}
 
-	SetAuthCookie(w, session.ID, session.ExpiresAt, forceHTTPS)
+	SetAuthCookie(w, session.ID, session.ExpiresAt, h.ForceHTTPS)
 	http.Redirect(w, r, "/posts", http.StatusSeeOther)
 }

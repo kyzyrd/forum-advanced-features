@@ -5,22 +5,34 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"src/internal/models"
 	"strconv"
 	"strings"
 	"time"
-
-	"src/internal/auth"
-	"src/internal/models"
 )
 
 //--------------------------------------------------------------------------------------|
 
-type DBRepo struct {
+type Repository interface {
+	GetPosts(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error)
+	GetPost(ctx context.Context, postID, userID int) (*models.Post, error)
+	GetPostComments(ctx context.Context, postID, userID int, role string) ([]models.Comment, error)
+	CreatePost(ctx context.Context, userID int, isPrivileged bool, title, body string, categoryIDs []int, imageURL string) (*models.Post, error)
+	UpdatePost(ctx context.Context, postID int, title, body string, categoryIDs []int) error
+	DeletePost(ctx context.Context, id int) error
+	Vote(ctx context.Context, userID, targetID int, targetType string, value int) error
+	GetParentPostID(ctx context.Context, targetID int, targetType string) (int, error)
+	GetPendingPosts(ctx context.Context) ([]models.Post, error)
+	ApprovePost(ctx context.Context, postID int) error
+	RejectPost(ctx context.Context, postID int) error
+}
+
+type sqlRepository struct {
 	db *sql.DB
 }
 
-func NewDBRepo(db *sql.DB) *DBRepo {
-	return &DBRepo{db: db}
+func NewRepository(db *sql.DB) Repository {
+	return &sqlRepository{db: db}
 }
 
 //--------------------------------------------------------------------------------------|
@@ -34,7 +46,7 @@ const postSelectFields = `p.id, p.user_id, u.username, p.title, p.body, p.image_
 //--------------------------------------------------------------------------------------|
 
 // GetPosts retrieves a slice of posts based on the provided filters.
-func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
+func (r *sqlRepository) GetPosts(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
 	var whereClause string
 	var whereArgs []any
 
@@ -49,13 +61,6 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 	} else if filter == "liked" && userID > 0 {
 		whereClause += fmt.Sprintf(` JOIN likes l2 ON l2.target_id = p.id AND l2.target_type = '%s' AND l2.user_id = ? AND l2.value = 1`, models.TargetPost)
 		whereArgs = append(whereArgs, userID)
-	}
-
-	repo := auth.NewDBRepo(r.db)
-	user, _ := repo.GetByID(ctx, userID)
-	role := models.RoleUser
-	if user != nil {
-		role = user.Role
 	}
 
 	query := r.buildPostsQuery(userID, whereClause, role)
@@ -93,7 +98,7 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
+func (r *sqlRepository) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
 	var p models.Post
 	query := fmt.Sprintf(`
 		SELECT %s
@@ -114,7 +119,7 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetPostComments(ctx context.Context, postID, userID int) ([]models.Comment, error) {
+func (r *sqlRepository) GetPostComments(ctx context.Context, postID, userID int, role string) ([]models.Comment, error) {
 	query := `SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
 					COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
 					COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
@@ -125,13 +130,6 @@ func (r *DBRepo) GetPostComments(ctx context.Context, postID, userID int) ([]mod
 			 LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
 			 WHERE c.post_id = ?
 			 GROUP BY c.id`
-
-	repo := auth.NewDBRepo(r.db)
-	user, _ := repo.GetByID(ctx, userID)
-	role := models.RoleUser
-	if user != nil {
-		role = user.Role
-	}
 
 	if role == models.RoleUser || userID == 0 {
 		query = fmt.Sprintf("SELECT * FROM (%s) WHERE approved = 1 OR user_id = ? ORDER BY created_at ASC", query)
@@ -155,7 +153,7 @@ func (r *DBRepo) GetPostComments(ctx context.Context, postID, userID int) ([]mod
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) scanComments(rows *sql.Rows, userID int) ([]models.Comment, error) {
+func (r *sqlRepository) scanComments(rows *sql.Rows, userID int) ([]models.Comment, error) {
 	var comments []models.Comment
 	for rows.Next() {
 		var c models.Comment
@@ -173,7 +171,7 @@ func (r *DBRepo) scanComments(rows *sql.Rows, userID int) ([]models.Comment, err
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int, imageURL string) (*models.Post, error) {
+func (r *sqlRepository) CreatePost(ctx context.Context, userID int, isPrivileged bool, title, body string, categoryIDs []int, imageURL string) (*models.Post, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("could not begin transaction: %w", err)
@@ -185,12 +183,9 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 		}
 	}()
 
-	authRepo := auth.NewDBRepo(r.db)
-	user, _ := authRepo.GetByID(ctx, userID)
-
 	approvalStatus := models.StatusPending
 	approved := 0
-	if user != nil && (user.Role == models.RoleModerator || user.Role == models.RoleAdmin) {
+	if isPrivileged {
 		approvalStatus = models.StatusApproved
 		approved = 1
 	}
@@ -229,7 +224,7 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) UpdatePost(ctx context.Context, postID int, title, body string, categoryIDs []int) error {
+func (r *sqlRepository) UpdatePost(ctx context.Context, postID int, title, body string, categoryIDs []int) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("could not begin transaction: %w", err)
@@ -264,14 +259,14 @@ func (r *DBRepo) UpdatePost(ctx context.Context, postID int, title, body string,
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
+func (r *sqlRepository) DeletePost(ctx context.Context, id int) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) Vote(ctx context.Context, userID, targetID int, targetType string, value int) error {
+func (r *sqlRepository) Vote(ctx context.Context, userID, targetID int, targetType string, value int) error {
 	var authorID int
 	var query string
 	switch targetType {
@@ -306,7 +301,7 @@ func (r *DBRepo) Vote(ctx context.Context, userID, targetID int, targetType stri
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetParentPostID(ctx context.Context, targetID int, targetType string) (int, error) {
+func (r *sqlRepository) GetParentPostID(ctx context.Context, targetID int, targetType string) (int, error) {
 	if targetType == "post" {
 		return targetID, nil
 	}
@@ -317,7 +312,7 @@ func (r *DBRepo) GetParentPostID(ctx context.Context, targetID int, targetType s
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
+func (r *sqlRepository) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at, p.approval_status, p.approved
 		FROM posts p
@@ -342,21 +337,21 @@ func (r *DBRepo) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) ApprovePost(ctx context.Context, postID int) error {
+func (r *sqlRepository) ApprovePost(ctx context.Context, postID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 1 WHERE id = ?`, models.StatusApproved, postID)
 	return err
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) RejectPost(ctx context.Context, postID int) error {
+func (r *sqlRepository) RejectPost(ctx context.Context, postID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 0 WHERE id = ?`, models.StatusRejected, postID)
 	return err
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) getPostCategories(ctx context.Context, postID int) ([]models.Category, error) {
+func (r *sqlRepository) getPostCategories(ctx context.Context, postID int) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT c.id, c.name FROM categories c JOIN post_categories pc ON pc.category_id = c.id WHERE pc.post_id = ?`, postID)
 	if err != nil {
@@ -377,7 +372,7 @@ func (r *DBRepo) getPostCategories(ctx context.Context, postID int) ([]models.Ca
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) fetchCategoriesForPosts(ctx context.Context, posts []models.Post) error {
+func (r *sqlRepository) fetchCategoriesForPosts(ctx context.Context, posts []models.Post) error {
 	if len(posts) == 0 {
 		return nil
 	}
@@ -419,7 +414,7 @@ func (r *DBRepo) fetchCategoriesForPosts(ctx context.Context, posts []models.Pos
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) buildPostsQuery(userID int, whereClause, role string) string {
+func (r *sqlRepository) buildPostsQuery(userID int, whereClause, role string) string {
 	baseSelect := fmt.Sprintf(`
 		SELECT %s
 		FROM posts p
@@ -441,7 +436,7 @@ func (r *DBRepo) buildPostsQuery(userID int, whereClause, role string) string {
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) getPostsOrderAndLimit(role string, userID int) string {
+func (r *sqlRepository) getPostsOrderAndLimit(role string, userID int) string {
 	if role == models.RoleUser || userID == 0 {
 		return ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
 	}

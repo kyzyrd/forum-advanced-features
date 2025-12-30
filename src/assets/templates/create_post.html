@@ -1,20 +1,20 @@
 {{ define "content" }}
 <h2>create post</h2>
-{{ if .Error }}
-<p class="error-message">{{ .Error }}</p>
+{{ if .Data.Error }}
+<p class="error-message">{{ .Data.Error }}</p>
 {{ end }}
 {{ if .UserID }}
 <form method="POST" action="/posts/create" enctype="multipart/form-data">
     <label for="title">title:</label>
-    <input type="text" name="title" id="title" maxlength="200" required value="{{ .Title}}">
+    <input type="text" name="title" id="title" maxlength="200" required value="{{ .Data.Title}}">
     <label for="body">body:</label>
-    <textarea name="body" id="body" maxlength="3000" required>{{ .Body }}</textarea>
+    <textarea name="body" id="body" maxlength="3000" required>{{ .Data.Body }}</textarea>
     <label for="image">image (max 20MB, JPEG/PNG/GIF):</label>
     <input type="file" name="image" id="image" accept="image/jpeg,image/png,image/gif">
     <fieldset>
         <legend>categories</legend>
-        {{ $selected := .SelectedCategories }}
-        {{ range .Categories }}
+        {{ $selected := .Data.SelectedCategories }}
+        {{ range .Data.Categories }}
         <label>
             <input type="checkbox" name="category_ids" value="{{ .ID }}" {{ if index $selected .ID }}checked{{ end }}>
             {{ .Name }}

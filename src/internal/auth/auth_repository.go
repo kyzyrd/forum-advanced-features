@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"src/internal/errmsg"
 	"src/internal/models"
+	"src/internal/validator"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -23,17 +23,29 @@ const (
 
 //--------------------------------------------------------------------------------------|
 
-type DBRepo struct {
-	db *sql.DB
-}
-
-func NewDBRepo(db *sql.DB) *DBRepo {
-	return &DBRepo{db: db}
+type Repository interface {
+	Register(ctx context.Context, email, username, password string) (*models.User, error)
+	Login(ctx context.Context, email, password string) (*models.User, error)
+	GetByOAuthID(ctx context.Context, provider, oauthID string) (*models.User, error)
+	GetByEmail(ctx context.Context, email string) (*models.User, error)
+	GetByID(ctx context.Context, id int) (*models.User, error)
+	LinkOAuth(ctx context.Context, userID int, provider, oauthID string) error
+	CreateOAuthUser(ctx context.Context, username, email, provider, oauthID string) (*models.User, error)
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) Register(ctx context.Context, email, username, password string) (*models.User, error) {
+type sqlRepository struct {
+	db *sql.DB
+}
+
+func NewRepository(db *sql.DB) Repository {
+	return &sqlRepository{db: db}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (r *sqlRepository) Register(ctx context.Context, email, username, password string) (*models.User, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
@@ -49,7 +61,7 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 		log.Printf("User registration error for email %s: %v", email, err)
 
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return nil, errmsg.ErrUserAlreadyExists
+			return nil, validator.ErrUserAlreadyExists
 		}
 		return nil, fmt.Errorf("database insert error: %w", err)
 	}
@@ -71,7 +83,7 @@ func (r *DBRepo) Register(ctx context.Context, email, username, password string)
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.User, error) {
+func (r *sqlRepository) Login(ctx context.Context, email, password string) (*models.User, error) {
 	var user models.User
 
 	err := r.db.QueryRowContext(ctx,
@@ -79,19 +91,19 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 		&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.GoogleID, &user.GithubID, &user.CreatedAt, &user.Role)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errmsg.ErrInvalidCredentials
+		return nil, validator.ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, fmt.Errorf("database query error: %w", err)
 	}
 
 	if !user.PasswordHash.Valid {
-		return nil, errmsg.ErrInvalidCredentials
+		return nil, validator.ErrInvalidCredentials
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash.String), []byte(password)); err != nil {
 		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-			return nil, errmsg.ErrInvalidCredentials
+			return nil, validator.ErrInvalidCredentials
 		}
 		return nil, fmt.Errorf("password comparison failed: %w", err)
 	}
@@ -101,7 +113,7 @@ func (r *DBRepo) Login(ctx context.Context, email, password string) (*models.Use
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetByOAuthID(ctx context.Context, provider, oauthID string) (*models.User, error) {
+func (r *sqlRepository) GetByOAuthID(ctx context.Context, provider, oauthID string) (*models.User, error) {
 	if !isValidProvider(provider) {
 		return nil, fmt.Errorf("invalid oauth provider: %s", provider)
 	}
@@ -122,7 +134,7 @@ func (r *DBRepo) GetByOAuthID(ctx context.Context, provider, oauthID string) (*m
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetByEmail(ctx context.Context, email string) (*models.User, error) {
+func (r *sqlRepository) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	var user models.User
 	query := fmt.Sprintf("SELECT %s FROM users WHERE email = LOWER(?)", userFields)
 
@@ -140,7 +152,7 @@ func (r *DBRepo) GetByEmail(ctx context.Context, email string) (*models.User, er
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) GetByID(ctx context.Context, id int) (*models.User, error) {
+func (r *sqlRepository) GetByID(ctx context.Context, id int) (*models.User, error) {
 	var user models.User
 	query := fmt.Sprintf("SELECT %s FROM users WHERE id = ?", userFields)
 
@@ -158,7 +170,7 @@ func (r *DBRepo) GetByID(ctx context.Context, id int) (*models.User, error) {
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) LinkOAuth(ctx context.Context, userID int, provider, oauthID string) error {
+func (r *sqlRepository) LinkOAuth(ctx context.Context, userID int, provider, oauthID string) error {
 	if !isValidProvider(provider) {
 		return fmt.Errorf("invalid oauth provider: %s", provider)
 	}
@@ -169,7 +181,7 @@ func (r *DBRepo) LinkOAuth(ctx context.Context, userID int, provider, oauthID st
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) CreateOAuthUser(ctx context.Context, username, email, provider, oauthID string) (*models.User, error) {
+func (r *sqlRepository) CreateOAuthUser(ctx context.Context, username, email, provider, oauthID string) (*models.User, error) {
 	if !isValidProvider(provider) {
 		return nil, fmt.Errorf("invalid oauth provider: %s", provider)
 	}
@@ -195,7 +207,7 @@ func (r *DBRepo) CreateOAuthUser(ctx context.Context, username, email, provider,
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) ensureUniqueUsername(ctx context.Context, username string) string {
+func (r *sqlRepository) ensureUniqueUsername(ctx context.Context, username string) string {
 	var count int
 	baseUsername := username
 	i := 1

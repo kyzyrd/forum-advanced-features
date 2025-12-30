@@ -1,16 +1,18 @@
 {{ define "content" }}
-<h2>create category</h2>
-{{ if .Error }}
-    <p class="error-message">{{ .Error }}</p>
-{{ end }}
-{{ if .UserID }}
-    <form method="POST" action="/categories/create">
-        <label for="name">category name:</label>
-        <input type="text" name="name" id="name" maxlength="50" required>
-        <button type="submit">create category</button>
+<div class="hn-form-container">
+    <h2>create category</h2>
+
+    {{ if .Data.Error }}
+    <p class="error-message">{{ .Data.Error }}</p>
+    {{ end }}
+
+    <form method="POST" action="/categories/create" class="hn-form">
+        <div class="form-group">
+            <label for="name" class="form-label">category name:</label>
+            <input type="text" name="name" id="name" maxlength="50" required class="form-input">
+        </div>
+        <button type="submit" class="button primary-button">create</button>
     </form>
-{{ else }}
-    <p><a href="/login">login to create a category</a></p>
-{{ end }}
-<p><a href="/posts">back to posts</a> | <a href="/categories">categories</a></p>
+    <p><a href="/categories" class="back-link">back to categories</a></p>
+</div>
 {{ end }}

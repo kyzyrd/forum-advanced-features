@@ -4,83 +4,92 @@ import (
 	"errors"
 	"net/http"
 
-	"src/internal/auth"
-	"src/internal/errmsg"
-	"src/internal/sessions"
-	"src/internal/utils"
+	"src/internal/middleware"
+	"src/internal/models"
+	"src/internal/validator"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 
-// GetCategoriesHandler handles retrieving the list of all categories.
-func GetCategoriesHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
-
-		categoriesList, err := repo.GetCategories(r.Context())
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID, role)
-			return
-		}
-
-		ts.RenderTemplate(w, "categories.html", map[string]any{
-			"Categories": categoriesList,
-			"UserID":     userID,
-			"UserRole":   role,
-		})
-	}
+type Handler struct {
+	Repo      Repository
+	Templates *web.TemplateStore
 }
 
 //--------------------------------------------------------------------------------------|
 
-// CreateCategoryHandler handles the creation of a new category.
-func CreateCategoryHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
+// List renders the list of all categories.
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	identity := middleware.GetIdentity(r.Context())
 
-		if r.Method == http.MethodGet {
-			ts.RenderTemplate(w, "category_create.html", map[string]any{
-				"UserID":   userID,
-				"UserRole": role,
-			})
-			return
-		}
-
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Invalid form data", http.StatusBadRequest)
-			return
-		}
-
-		name := r.FormValue("name")
-		if err := errmsg.ValidateCategoryName(name); err != nil {
-			ts.RenderTemplate(w, "category_create.html", map[string]any{
-				"Error":    err.Error(),
-				"UserID":   userID,
-				"UserRole": role,
-			})
-			return
-		}
-
-		_, err := repo.CreateCategory(r.Context(), name)
-		if err != nil {
-			if errors.Is(err, errmsg.ErrUniqueConstraint) {
-				ts.RenderTemplate(w, "category_create.html", map[string]any{
-					"Error":    "A category with this name already exists",
-					"UserID":   userID,
-					"UserRole": role,
-				})
-			} else {
-				web.InternalServerError(w, r, ts, err, userID, role)
-			}
-			return
-		}
-
-		http.Redirect(w, r, "/categories", http.StatusSeeOther)
+	categoriesList, err := h.Repo.GetCategories(r.Context())
+	if err != nil {
+		web.InternalServerError(w, r, h.Templates, err, identity)
+		return
 	}
+
+	h.Templates.RenderTemplate(w, "categories.html", web.LayoutData{
+		UserID:   identity.ID,
+		UserRole: identity.Role,
+		Data: map[string]any{
+			"Categories": categoriesList,
+		},
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+// Create handles the creation of a new category.
+func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
+	identity := middleware.GetIdentity(r.Context())
+
+	if r.Method == http.MethodGet {
+		h.Templates.RenderTemplate(w, "category_create.html", web.LayoutData{
+			UserID:   identity.ID,
+			UserRole: identity.Role,
+			Data:     map[string]any{},
+		})
+		return
+	}
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	name := r.FormValue("name")
+	if err := validator.ValidateCategoryName(name); err != nil {
+		h.Templates.RenderTemplate(w, "category_create.html", web.LayoutData{
+			UserID:   identity.ID,
+			UserRole: identity.Role,
+			Data: map[string]any{
+				"Error": err.Error(),
+			},
+		})
+		return
+	}
+
+	_, err := h.Repo.CreateCategory(r.Context(), name)
+	if err != nil {
+		if errors.Is(err, models.ErrUniqueConstraint) {
+			h.Templates.RenderTemplate(w, "category_create.html", web.LayoutData{
+				UserID:   identity.ID,
+				UserRole: identity.Role,
+				Data: map[string]any{
+					"Error": "A category with this name already exists",
+				},
+			})
+		} else {
+			web.InternalServerError(w, r, h.Templates, err, identity)
+		}
+		return
+	}
+
+	http.Redirect(w, r, "/categories", http.StatusSeeOther)
 }

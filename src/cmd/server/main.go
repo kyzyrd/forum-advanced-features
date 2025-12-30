@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"os/signal"
 	"src/internal/config"
@@ -18,24 +17,16 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	cfg, err := config.Setup()
+	cfg, handler, err := config.Setup()
 	if err != nil {
 		log.Fatalf("Failed to setup: %v", err)
 	}
 	defer cfg.Close()
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
-	var listener net.Listener
-
-	listener, err = net.Listen("tcp", addr)
-
-	if err != nil {
-		log.Fatalf("[fatal] listen on port %d: %v", cfg.Port, err)
-	}
-
 	srv := &http.Server{
 		Addr:    addr,
-		Handler: http.DefaultServeMux,
+		Handler: handler,
 	}
 	go func() {
 		<-ctx.Done()
@@ -43,14 +34,13 @@ func main() {
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
 			log.Printf("[error] server shutdown: %v", err)
-		}
-		if err == nil {
+		} else {
 			log.Printf("[server] server shutdown gracefully")
 		}
 	}()
 
 	log.Printf("[server] running at http://localhost:%d", cfg.Port)
-	if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("[fatal] server failed: %v", err)
 	}
 }

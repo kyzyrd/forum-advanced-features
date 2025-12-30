@@ -1,14 +1,18 @@
 {{ define "content" }}
-<h2>categories</h2>
-{{ if .Error }}
-    <p class="error-message">{{ .Error }}</p>
-{{ end }}
-    <div class="category-filter-bar">
-    <span class="filter-label">categories:</span>
-    <a href="/posts" class="category-link">All</a>
-    {{ range .Categories }}
-        <a href="/posts?category={{ .ID }}" class="category-link">{{ .Name }}</a>
+<div class="top-row">
+    <h2>categories</h2>
+    {{ if eq .UserRole "admin" }}
+    <a href="/categories/create" class="button primary-button">create category</a>
     {{ end }}
 </div>
-<p><a href="/posts">back to posts</a></p>
+
+<div class="categories-list">
+    {{ range .Data.Categories }}
+    <div class="category-item">
+        <a href="/posts?category={{ .ID }}" class="category-name">{{ .Name }}</a>
+    </div>
+    {{ else }}
+    <p>no categories found.</p>
+    {{ end }}
+</div>
 {{ end }}

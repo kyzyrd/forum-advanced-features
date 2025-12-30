@@ -13,13 +13,6 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-// AuthByID is an interface to avoid circular dependency with auth package.
-type AuthByID interface {
-	GetByID(ctx context.Context, id int) (*models.User, error)
-}
-
-//--------------------------------------------------------------------------------------|
-
 func LoadEnv(path string) error {
 	file, err := os.Open(path)
 	if err != nil {
@@ -75,6 +68,10 @@ func GetIntEnv(key string, defaultVal int) int {
 //--------------------------------------------------------------------------------------|
 
 func GetUserID(ctx context.Context, r *http.Request, sm *sessions.SessionManager) int {
+	if identity, ok := ctx.Value(models.UserKey).(*models.UserIdentity); ok {
+		return identity.ID
+	}
+
 	cookie, err := r.Cookie("session_id")
 	if err != nil {
 		return 0
@@ -91,23 +88,6 @@ func GetUserID(ctx context.Context, r *http.Request, sm *sessions.SessionManager
 
 func IsLoggedIn(ctx context.Context, r *http.Request, sm *sessions.SessionManager) bool {
 	return GetUserID(ctx, r, sm) > 0
-}
-
-//--------------------------------------------------------------------------------------|
-
-// GetUserIDAndRole returns both the user ID and their role from the session.
-func GetUserIDAndRole(ctx context.Context, r *http.Request, sm *sessions.SessionManager, authRepo AuthByID) (int, string) {
-	userID := GetUserID(ctx, r, sm)
-	if userID == 0 {
-		return 0, models.RoleUser
-	}
-
-	user, err := authRepo.GetByID(ctx, userID)
-	if err != nil || user == nil {
-		return userID, models.RoleUser
-	}
-
-	return userID, user.Role
 }
 
 //--------------------------------------------------------------------------------------|

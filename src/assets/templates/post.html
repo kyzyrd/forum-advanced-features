@@ -1,15 +1,15 @@
 {{ define "content" }}
 <div class="main-post-content">
-    <h2 class="post-detail-title">{{ .Post.Title }}</h2>
+    <h2 class="post-detail-title">{{ .Data.Post.Title }}</h2>
 
     <div class="post-meta-row post-detail-meta">
-        <span class="score">{{ .Post.Likes }} points</span> by <span class="author">{{ .Post.Username }}</span>
-        <span class="age">{{ .Post.CreatedAt.Format "2006-01-02 15:04" }}</span>
+        <span class="score">{{ .Data.Post.Likes }} points</span> by <span class="author">{{ .Data.Post.Username }}</span>
+        <span class="age">{{ .Data.Post.CreatedAt.Format "2006-01-02 15:04" }}</span>
 
         <span class="separator">|</span>
         <span class="categories-list">categories:
-            {{ if .Post.Categories }}
-            {{ range $i, $c := .Post.Categories }}
+            {{ if .Data.Post.Categories }}
+            {{ range $i, $c := .Data.Post.Categories }}
             {{ if $i }}, {{ end }}<a href="/posts?category={{ $c.ID }}" class="category-link">{{ $c.Name }}</a>
             {{ end }}
             {{ else }}
@@ -19,12 +19,12 @@
 
         {{ if $.UserID }}
         <span class="separator">|</span>
-        {{ template "like_dislike_post" .Post }} {{ if eq $.UserID .Post.UserID }}
+        {{ template "like_dislike_post" .Data.Post }} {{ if eq $.UserID .Data.Post.UserID }}
         <span class="separator">|</span>
-        <a href="/posts/edit/{{ .Post.ID }}" class="action-link">edit</a>
+        <a href="/posts/edit/{{ .Data.Post.ID }}" class="action-link">edit</a>
         <span class="separator">|</span>
         <form method="POST" action="/posts/delete" class="action-form">
-            <input type="hidden" name="post_id" value="{{ .Post.ID }}">
+            <input type="hidden" name="post_id" value="{{ .Data.Post.ID }}">
             <button type="submit" class="action-link delete-button">delete</button>
         </form>
         {{ end }}
@@ -33,21 +33,21 @@
         {{ end }}
     </div>
 
-    <div class="post-body">{{ .Post.Body }}</div>
+    <div class="post-body">{{ .Data.Post.Body }}</div>
 
-    {{ if .Post.ImageURL.Valid }}
+    {{ if .Data.Post.ImageURL.Valid }}
     <div class="post-image">
-        <img src="{{ .Post.ImageURL.String }}" alt="Post image">
+        <img src="{{ .Data.Post.ImageURL.String }}" alt="Post image">
     </div>
     {{ end }}
 
     <h3>comments</h3>
-    {{ if .Error }}
-    <p class="error-message">{{ .Error }}</p>
+    {{ if .Data.Error }}
+    <p class="error-message">{{ .Data.Error }}</p>
     {{ end }}
     {{ if $.UserID }}
     <form method="POST" action="/comments/create" class="hn-form comment-create-form">
-        <input type="hidden" name="post_id" value="{{ .Post.ID }}">
+        <input type="hidden" name="post_id" value="{{ .Data.Post.ID }}">
         <textarea name="body" id="body" required maxlength="1250" class="form-input comment-textarea"></textarea>
         <button type="submit" class="button primary-button">add comment</button>
     </form>
@@ -56,7 +56,7 @@
     {{ end }}
 
     <div class="comments-list">
-        {{ range .Comments }}
+        {{ range .Data.Comments }}
         {{ template "comment" . }}
         {{ else }}
         <p>No comments yet.</p>

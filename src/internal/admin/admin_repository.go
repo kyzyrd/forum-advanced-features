@@ -8,18 +8,26 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-type DBRepo struct {
+type Repository interface {
+	GetPendingModRequests(ctx context.Context) ([]models.ModeratorRequest, error)
+	GetPendingReports(ctx context.Context) ([]models.Report, error)
+	UpdateUserRole(ctx context.Context, userID int, role string) error
+	ResolveModRequest(ctx context.Context, userID int, status string) error
+	ResolveReport(ctx context.Context, reportID int, status string) error
+}
+
+type sqlRepository struct {
 	db *sql.DB
 }
 
-func NewDBRepo(db *sql.DB) *DBRepo {
-	return &DBRepo{db: db}
+func NewRepository(db *sql.DB) Repository {
+	return &sqlRepository{db: db}
 }
 
 //--------------------------------------------------------------------------------------|
 
 // GetPendingModRequests retrieves all moderator requests with a 'pending' status.
-func (r *DBRepo) GetPendingModRequests(ctx context.Context) ([]models.ModeratorRequest, error) {
+func (r *sqlRepository) GetPendingModRequests(ctx context.Context) ([]models.ModeratorRequest, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT mr.id, mr.user_id, u.username, mr.status, mr.requested_at
 		FROM moderator_requests mr
@@ -45,7 +53,7 @@ func (r *DBRepo) GetPendingModRequests(ctx context.Context) ([]models.ModeratorR
 //--------------------------------------------------------------------------------------|
 
 // GetPendingReports retrieves all content reports with a 'pending' status.
-func (r *DBRepo) GetPendingReports(ctx context.Context) ([]models.Report, error) {
+func (r *sqlRepository) GetPendingReports(ctx context.Context) ([]models.Report, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT re.id, re.reporter_id, u.username, re.target_type, re.target_id, re.reason, re.description, re.status, re.created_at
 		FROM reports re
@@ -71,7 +79,7 @@ func (r *DBRepo) GetPendingReports(ctx context.Context) ([]models.Report, error)
 //--------------------------------------------------------------------------------------|
 
 // UpdateUserRole updates the role of a user in the database.
-func (r *DBRepo) UpdateUserRole(ctx context.Context, userID int, role string) error {
+func (r *sqlRepository) UpdateUserRole(ctx context.Context, userID int, role string) error {
 	_, err := r.db.ExecContext(ctx, "UPDATE users SET role = ? WHERE id = ?", role, userID)
 	return err
 }
@@ -79,7 +87,7 @@ func (r *DBRepo) UpdateUserRole(ctx context.Context, userID int, role string) er
 //--------------------------------------------------------------------------------------|
 
 // ResolveModRequest updates a moderator request with the reviewer's decision.
-func (r *DBRepo) ResolveModRequest(ctx context.Context, userID int, status string) error {
+func (r *sqlRepository) ResolveModRequest(ctx context.Context, userID int, status string) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE moderator_requests 
 		SET status = ?
@@ -90,7 +98,7 @@ func (r *DBRepo) ResolveModRequest(ctx context.Context, userID int, status strin
 //--------------------------------------------------------------------------------------|
 
 // ResolveReport marks a content report as resolved.
-func (r *DBRepo) ResolveReport(ctx context.Context, reportID int, status string) error {
+func (r *sqlRepository) ResolveReport(ctx context.Context, reportID int, status string) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE reports 
 		SET status = ?

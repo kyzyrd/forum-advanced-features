@@ -6,7 +6,9 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
+	"src/internal/models"
 	"src/internal/utils"
+	"strings"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -97,13 +99,13 @@ func FileServer(dir string) http.Handler {
 
 //--------------------------------------------------------------------------------------|
 
-func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error, userID int, userRole string) {
+func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error, identity *models.UserIdentity) {
 	log.Printf("[server error] %s %s: %v", r.Method, r.URL.Path, err)
 	w.WriteHeader(http.StatusInternalServerError)
 
 	ts.RenderTemplate(w, "error.html", LayoutData{
-		UserID:   userID,
-		UserRole: userRole,
+		UserID:   identity.ID,
+		UserRole: identity.Role,
 		Data: map[string]string{
 			"Error":       "500 - Internal Server Error",
 			"Description": "We're sorry, but our server encountered an internal error.\n We've logged the issue and our team is looking into it.",
@@ -113,13 +115,13 @@ func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateSto
 
 //--------------------------------------------------------------------------------------|
 
-func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore, userID int, userRole string) {
+func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore, identity *models.UserIdentity) {
 	log.Printf("[client error] %s %s: 404 Not Found", r.Method, r.URL.Path)
 	w.WriteHeader(http.StatusNotFound)
 
 	ts.RenderTemplate(w, "error.html", LayoutData{
-		UserID:   userID,
-		UserRole: userRole,
+		UserID:   identity.ID,
+		UserRole: identity.Role,
 		Data: map[string]string{
 			"Error":       "404 - Not Found",
 			"Description": "The page you are looking for does not exist.",
@@ -146,4 +148,21 @@ func GetLimitOffset(r *http.Request) (int, int) {
 	}
 
 	return limit, offset
+}
+
+//--------------------------------------------------------------------------------------|
+
+// ExtractIDFromPath parses an integer ID from a specific segment of a URL path.
+func ExtractIDFromPath(path string, segmentIndex int) (int, error) {
+	parts := strings.Split(path, "/")
+	if len(parts) <= segmentIndex {
+		return 0, errors.New("invalid URL structure")
+	}
+
+	id := utils.ParseInt(parts[segmentIndex])
+	if id == 0 {
+		return 0, errors.New("invalid ID")
+	}
+
+	return id, nil
 }

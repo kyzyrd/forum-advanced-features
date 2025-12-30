@@ -5,49 +5,54 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
-	"strings"
-
-	"src/internal/auth"
-	"src/internal/errmsg"
 	"src/internal/models"
+	"src/internal/validator"
+	"strings"
 )
 
 //--------------------------------------------------------------------------------------|
 
-type DBRepo struct {
+type Repository interface {
+	CreateComment(ctx context.Context, userID, postID int, isPrivileged bool, body string, parentID sql.NullInt64) error
+	DeleteComment(ctx context.Context, commentID int) (int, error)
+	GetComment(ctx context.Context, commentID int) (*models.Comment, error)
+	GetPendingComments(ctx context.Context) ([]models.Comment, error)
+	ApproveComment(ctx context.Context, commentID int) error
+	RejectComment(ctx context.Context, commentID int) error
+}
+
+type sqlRepository struct {
 	db *sql.DB
 }
 
-func NewDBRepo(db *sql.DB) *DBRepo {
-	return &DBRepo{db: db}
+func NewRepository(db *sql.DB) Repository {
+	return &sqlRepository{db: db}
 }
 
 //--------------------------------------------------------------------------------------|
 
 // CreateComment adds a internal/models.Comment to the database.
-func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error {
+func (r *sqlRepository) CreateComment(ctx context.Context, userID, postID int, isPrivileged bool, body string, parentID sql.NullInt64) error {
 	var depth int
 	if parentID.Valid {
 		err := r.db.QueryRowContext(ctx, `SELECT depth FROM comments WHERE id = ?`, parentID.Int64).Scan(&depth)
 
 		if err == sql.ErrNoRows {
-			return errmsg.ErrParentCommentNotFound
+			return models.ErrParentCommentNotFound
 		}
 		if err != nil {
 			log.Printf("Error checking parent comment depth: %v", err)
 			return fmt.Errorf("database query error: %w", err)
 		}
 		if depth >= models.MaxCommentDepth {
-			return errmsg.ErrCommentDepthExceeded
+			return validator.ErrCommentDepthExceeded
 		}
 		depth++
 	}
-	authRepo := auth.NewDBRepo(r.db)
-	user, _ := authRepo.GetByID(ctx, userID)
 
 	approvalStatus := models.StatusPending
 	approved := 0
-	if user != nil && (user.Role == models.RoleModerator || user.Role == models.RoleAdmin) {
+	if isPrivileged {
 		approvalStatus = models.StatusApproved
 		approved = 1
 	}
@@ -57,7 +62,7 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 		VALUES (?, ?, ?, ?, ?, ?, ?)`, userID, postID, parentID, body, depth, approvalStatus, approved)
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
-			return errmsg.ErrForeignKeyConstraint
+			return models.ErrForeignKeyConstraint
 		}
 		log.Printf("CreateComment error: %v", err)
 	}
@@ -67,11 +72,11 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 //--------------------------------------------------------------------------------------|
 
 // DeleteComment removes a comment from the database.
-func (r *DBRepo) DeleteComment(ctx context.Context, commentID int) (int, error) {
+func (r *sqlRepository) DeleteComment(ctx context.Context, commentID int) (int, error) {
 	var postID int
 	err := r.db.QueryRowContext(ctx, `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
 	if err == sql.ErrNoRows {
-		return 0, errmsg.ErrCommentNotFound
+		return 0, models.ErrCommentNotFound
 	}
 	if err != nil {
 		return 0, fmt.Errorf("database query error: %w", err)
@@ -84,7 +89,7 @@ func (r *DBRepo) DeleteComment(ctx context.Context, commentID int) (int, error) 
 //--------------------------------------------------------------------------------------|
 
 // GetComment retrieves a single comment by its ID.
-func (r *DBRepo) GetComment(ctx context.Context, commentID int) (*models.Comment, error) {
+func (r *sqlRepository) GetComment(ctx context.Context, commentID int) (*models.Comment, error) {
 	var c models.Comment
 	var parentID sql.NullInt64
 	err := r.db.QueryRowContext(ctx, `
@@ -93,7 +98,7 @@ func (r *DBRepo) GetComment(ctx context.Context, commentID int) (*models.Comment
 		&c.ID, &c.UserID, &c.PostID, &parentID, &c.Body, &c.Depth, &c.ApprovalStatus, &c.Approved, &c.CreatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, errmsg.ErrCommentNotFound
+			return nil, models.ErrCommentNotFound
 		}
 		return nil, err
 	}
@@ -104,7 +109,7 @@ func (r *DBRepo) GetComment(ctx context.Context, commentID int) (*models.Comment
 //--------------------------------------------------------------------------------------|
 
 // GetPendingComments retrieves all comments that are currently pending approval.
-func (r *DBRepo) GetPendingComments(ctx context.Context) ([]models.Comment, error) {
+func (r *sqlRepository) GetPendingComments(ctx context.Context) ([]models.Comment, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth, c.approval_status, c.approved
 		FROM comments c
@@ -132,7 +137,7 @@ func (r *DBRepo) GetPendingComments(ctx context.Context) ([]models.Comment, erro
 //--------------------------------------------------------------------------------------|
 
 // ApproveComment sets the status of a comment to 'approved'.
-func (r *DBRepo) ApproveComment(ctx context.Context, commentID int) error {
+func (r *sqlRepository) ApproveComment(ctx context.Context, commentID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE comments SET approval_status = ?, approved = 1 WHERE id = ?`, models.StatusApproved, commentID)
 	return err
 }
@@ -140,7 +145,7 @@ func (r *DBRepo) ApproveComment(ctx context.Context, commentID int) error {
 //--------------------------------------------------------------------------------------|
 
 // RejectComment sets the status of a comment to 'rejected'.
-func (r *DBRepo) RejectComment(ctx context.Context, commentID int) error {
+func (r *sqlRepository) RejectComment(ctx context.Context, commentID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE comments SET approval_status = ?, approved = 0 WHERE id = ?`, models.StatusRejected, commentID)
 	return err
 }

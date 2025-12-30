@@ -8,18 +8,23 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-type DBRepo struct {
+type Repository interface {
+	CreateModRequest(ctx context.Context, userID int) error
+	CreateReport(ctx context.Context, reporterID, targetID int, targetType, reason, description string) error
+}
+
+type sqlRepository struct {
 	db *sql.DB
 }
 
-func NewDBRepo(db *sql.DB) *DBRepo {
-	return &DBRepo{db: db}
+func NewRepository(db *sql.DB) Repository {
+	return &sqlRepository{db: db}
 }
 
 //--------------------------------------------------------------------------------------|
 
 // CreateModRequest saves a new moderator request to the database.
-func (r *DBRepo) CreateModRequest(ctx context.Context, userID int) error {
+func (r *sqlRepository) CreateModRequest(ctx context.Context, userID int) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO moderator_requests (user_id, status)
 		VALUES (?, ?)
@@ -30,7 +35,7 @@ func (r *DBRepo) CreateModRequest(ctx context.Context, userID int) error {
 //--------------------------------------------------------------------------------------|
 
 // CreateReport saves a content report to the database.
-func (r *DBRepo) CreateReport(ctx context.Context, reporterID, targetID int, targetType, reason, description string) error {
+func (r *sqlRepository) CreateReport(ctx context.Context, reporterID, targetID int, targetType, reason, description string) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO reports (reporter_id, target_type, target_id, reason, description, status)
 		VALUES (?, ?, ?, ?, ?, ?)`, reporterID, targetType, targetID, reason, description, models.StatusPending)

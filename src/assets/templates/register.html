@@ -1,13 +1,13 @@
 {{ define "content" }}
 <h2>register</h2>
-{{ if .Error }}
-    <p class="error-message">{{ .Error }}</p>
+{{ if .Data.Error }}
+<p class="error-message">{{ .Data.Error }}</p>
 {{ end }}
 <form method="POST" action="/register">
     <label for="email">email:</label>
-    <input type="email" name="email" id="email" required maxlength="254" value="{{ .Email}}">
+    <input type="email" name="email" id="email" required maxlength="254" value="{{ .Data.Email}}">
     <label for="username">username:</label>
-    <input type="text" name="username" id="username" required minlength="3" maxlength="16" value="{{ .Username}}">
+    <input type="text" name="username" id="username" required minlength="3" maxlength="16" value="{{ .Data.Username}}">
     <label for="password">password:</label>
     <input type="password" name="password" id="password" required minlength="8">
     <button type="submit">register</button>

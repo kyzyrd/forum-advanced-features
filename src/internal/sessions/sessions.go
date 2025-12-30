@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
-	"src/internal/errmsg"
 	"src/internal/models"
 	"time"
 )
@@ -100,7 +99,7 @@ func (s *DBSessionStorage) GetSession(ctx context.Context, id string) (*models.S
 		id, time.Now().UTC()).Scan(
 		&session.ID, &session.UserID, &session.CreatedAt, &session.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errmsg.ErrSessionNotFound
+		return nil, models.ErrSessionNotFound
 	}
 	if err != nil {
 		return nil, err

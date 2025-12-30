@@ -6,24 +6,28 @@ import (
 	"fmt"
 	"strings"
 
-	"src/internal/errmsg"
 	"src/internal/models"
 )
 
 //--------------------------------------------------------------------------------------|
 
-type DBRepo struct {
+type Repository interface {
+	GetCategories(ctx context.Context) ([]models.Category, error)
+	CreateCategory(ctx context.Context, name string) (*models.Category, error)
+}
+
+type sqlRepository struct {
 	db *sql.DB
 }
 
-func NewDBRepo(db *sql.DB) *DBRepo {
-	return &DBRepo{db: db}
+func NewRepository(db *sql.DB) Repository {
+	return &sqlRepository{db: db}
 }
 
 //--------------------------------------------------------------------------------------|
 
 // GetCategories retrieves all categories from the database.
-func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
+func (r *sqlRepository) GetCategories(ctx context.Context) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM categories ORDER BY name ASC`)
 	if err != nil {
 		return nil, err
@@ -44,11 +48,11 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 //--------------------------------------------------------------------------------------|
 
 // CreateCategory adds a new category to the database.
-func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
+func (r *sqlRepository) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
 	result, err := r.db.ExecContext(ctx, `INSERT INTO categories (name) VALUES (?)`, name)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return nil, errmsg.ErrUniqueConstraint
+			return nil, models.ErrUniqueConstraint
 		}
 
 		return nil, fmt.Errorf("create category failed: %w", err)

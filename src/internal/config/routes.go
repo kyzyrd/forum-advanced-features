@@ -1,0 +1,102 @@
+package config
+
+import (
+	"net/http"
+	"src/internal/admin"
+	"src/internal/auth"
+	"src/internal/categories"
+	"src/internal/comments"
+	"src/internal/middleware"
+	"src/internal/moderator"
+	"src/internal/posts"
+	"src/internal/web"
+)
+
+//--------------------------------------------------------------------------------------|
+
+func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
+	handler := middleware.Identity(c.Sessions, c.AuthRepo)(mux)
+
+	mux.Handle("/static/", http.StripPrefix("/static/", web.FileServer(c.StaticDir)))
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	})
+
+	authH := &auth.Handler{
+		Repo:       c.AuthRepo,
+		Templates:  c.Templates,
+		Sessions:   c.Sessions,
+		ForceHTTPS: c.ForceHTTPS,
+		OAuthCfg:   c.AuthCfg,
+	}
+	postH := &posts.Handler{
+		Repo:           c.PostsRepo,
+		CategoriesRepo: c.CategoriesRepo,
+		Templates:      c.Templates,
+	}
+	commentH := &comments.Handler{
+		Repo:      c.CommentsRepo,
+		PostsRepo: c.PostsRepo,
+		Templates: c.Templates,
+	}
+	categoryH := &categories.Handler{
+		Repo:      c.CategoriesRepo,
+		Templates: c.Templates,
+	}
+	adminH := &admin.Handler{
+		Repo:         c.AdminRepo,
+		PostsRepo:    c.PostsRepo,
+		CommentsRepo: c.CommentsRepo,
+		Templates:    c.Templates,
+	}
+	moderatorH := &moderator.Handler{
+		Repo:      c.ModeratorRepo,
+		Templates: c.Templates,
+	}
+
+	// Auth routes
+	mux.HandleFunc("/register", authH.Register)
+	mux.HandleFunc("/login", authH.Login)
+	mux.HandleFunc("/logout", authH.Logout)
+
+	// OAuth routes
+	mux.HandleFunc("/auth/google/login", authH.GoogleLogin)
+	mux.HandleFunc("/auth/google/callback", authH.GoogleCallback)
+	mux.HandleFunc("/auth/github/login", authH.GithubLogin)
+	mux.HandleFunc("/auth/github/callback", authH.GithubCallback)
+
+	// Post routes
+	mux.HandleFunc("/posts", postH.GetPosts)
+	mux.HandleFunc("/posts/", postH.GetPost)
+	mux.HandleFunc("/posts/create", auth.RequireAuth(postH.CreatePost))
+	mux.HandleFunc("/posts/edit/", auth.RequireAuth(postH.EditPost))
+	mux.HandleFunc("/posts/delete", auth.RequireAuth(postH.DeletePost))
+
+	// Comment routes
+	mux.HandleFunc("/comments/create", auth.RequireAuth(commentH.Create))
+	mux.HandleFunc("/comments/delete", auth.RequireAuth(commentH.Delete))
+
+	// Category routes
+	mux.HandleFunc("/categories", categoryH.List)
+	mux.HandleFunc("/categories/create", middleware.RequireAdmin()(categoryH.Create))
+
+	// Like routes
+	mux.HandleFunc("/likes", auth.RequireAuth(postH.Like))
+
+	// Moderator routes
+	mux.HandleFunc("/moderator/request", auth.RequireAuth(moderatorH.RequestModerator))
+	mux.HandleFunc("/moderator/report", middleware.RequireModerator()(moderatorH.ReportContent))
+
+	// Admin routes
+	mux.HandleFunc("/admin", middleware.RequireModerator()(adminH.Dashboard))
+	mux.HandleFunc("/admin/users/promote", middleware.RequireAdmin()(adminH.PromoteUser))
+
+	mux.HandleFunc("/admin/posts/approve", middleware.RequireModerator()(adminH.ApprovePost))
+	mux.HandleFunc("/admin/posts/reject", middleware.RequireModerator()(adminH.RejectPost))
+
+	mux.HandleFunc("/admin/comments/approve", middleware.RequireModerator()(adminH.ApproveComment))
+	mux.HandleFunc("/admin/comments/reject", middleware.RequireModerator()(adminH.RejectComment))
+
+	return handler
+}

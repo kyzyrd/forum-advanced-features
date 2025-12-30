@@ -2,73 +2,76 @@ package moderator
 
 import (
 	"net/http"
-	"src/internal/auth"
-	"src/internal/sessions"
+	"src/internal/middleware"
 	"src/internal/utils"
 	"src/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
 
-// RequestModeratorHandler handles the user workflow for requesting a moderator role.
-func RequestModeratorHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
-		if userID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
-		if r.Method == http.MethodGet {
-			ts.RenderTemplate(w, "moderator_request.html", map[string]any{
-				"UserID":   userID,
-				"UserRole": role,
-			})
-			return
-		}
-
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		err := repo.CreateModRequest(r.Context(), userID)
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID, role)
-			return
-		}
-
-		http.Redirect(w, r, "/posts", http.StatusSeeOther)
-	}
+type Handler struct {
+	Repo      Repository
+	Templates *web.TemplateStore
 }
 
 //--------------------------------------------------------------------------------------|
 
-// ReportContentHandler handles HTTP requests to report a post or comment.
-func ReportContentHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
-
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		targetType := r.FormValue("target_type")
-		targetID := utils.ParseInt(r.FormValue("target_id"))
-		reason := r.FormValue("reason")
-		description := r.FormValue("description")
-
-		err := repo.CreateReport(r.Context(), userID, targetID, targetType, reason, description)
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID, role)
-			return
-		}
-
-		redirectURL := r.Header.Get("Referer")
-		if redirectURL == "" {
-			redirectURL = "/posts"
-		}
-		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+// RequestModerator handles the user workflow for requesting a moderator role.
+func (h *Handler) RequestModerator(w http.ResponseWriter, r *http.Request) {
+	identity := middleware.GetIdentity(r.Context())
+	if identity.ID == 0 {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
 	}
+
+	if r.Method == http.MethodGet {
+		h.Templates.RenderTemplate(w, "moderator_request.html", web.LayoutData{
+			UserID:   identity.ID,
+			UserRole: identity.Role,
+			Data:     map[string]any{},
+		})
+		return
+	}
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	err := h.Repo.CreateModRequest(r.Context(), identity.ID)
+	if err != nil {
+		web.InternalServerError(w, r, h.Templates, err, identity)
+		return
+	}
+
+	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+}
+
+//--------------------------------------------------------------------------------------|
+
+// ReportContent handles HTTP requests to report a post or comment.
+func (h *Handler) ReportContent(w http.ResponseWriter, r *http.Request) {
+	identity := middleware.GetIdentity(r.Context())
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	targetType := r.FormValue("target_type")
+	targetID := utils.ParseInt(r.FormValue("target_id"))
+	reason := r.FormValue("reason")
+	description := r.FormValue("description")
+
+	err := h.Repo.CreateReport(r.Context(), identity.ID, targetID, targetType, reason, description)
+	if err != nil {
+		web.InternalServerError(w, r, h.Templates, err, identity)
+		return
+	}
+
+	redirectURL := r.Header.Get("Referer")
+	if redirectURL == "" {
+		redirectURL = "/posts"
+	}
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 }
