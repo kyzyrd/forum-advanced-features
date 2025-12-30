@@ -4,11 +4,13 @@
     <p class="error-message">{{ .Error }}</p>
 {{ end }}
 {{ if .UserID }}
-    <form method="POST" action="/posts/create">
+    <form method="POST" action="/posts/create" enctype="multipart/form-data">
         <label for="title">title:</label>
         <input type="text" name="title" id="title" maxlength="200" required value="{{ .Title}}">
         <label for="body">body:</label>
         <textarea name="body" id="body" maxlength="3000" required>{{ .Body }}</textarea>
+        <label for="image">image (max 20MB, JPEG/PNG/GIF):</label>
+        <input type="file" name="image" id="image" accept="image/jpeg,image/png,image/gif">
         <fieldset>
             <legend>categories</legend>
             {{ range .Categories }}

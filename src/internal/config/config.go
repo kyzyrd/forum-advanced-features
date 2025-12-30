@@ -107,26 +107,32 @@ func migrate(db *sql.DB) error {
 
 	log.Println("[database] running migrations...")
 
-	// Helper to add column if it doesn't exist
-	addColumn := func(column string) error {
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE users ADD COLUMN %s TEXT", column))
-		if err != nil {
-			if strings.Contains(err.Error(), "duplicate column name") {
-				return nil
-			}
-			return fmt.Errorf("adding %s: %v", column, err)
+	if err := addColumn(db, "users", "google_id"); err != nil {
+		return err
+	}
+	if err := addColumn(db, "users", "github_id"); err != nil {
+		return err
+	}
+	if err := addColumn(db, "posts", "image_url"); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func addColumn(db *sql.DB, table, column string) error {
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s TEXT", table, column))
+	if err != nil {
+		if strings.Contains(err.Error(), "duplicate column name") {
+			return nil
 		}
-		// Add unique index for the new column
+		return fmt.Errorf("adding %s to %s: %v", column, table, err)
+	}
+
+	if table == "users" {
 		_, _ = db.Exec(fmt.Sprintf("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_%s ON users(%s)", column, column))
-		return nil
 	}
-
-	if err := addColumn("google_id"); err != nil {
-		return err
-	}
-	if err := addColumn("github_id"); err != nil {
-		return err
-	}
-
 	return nil
 }

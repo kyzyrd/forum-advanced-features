@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +23,12 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-const MaxCommentDepth = 9
+const (
+	MaxCommentDepth = 9
+	MaxImageSize    = 20 << 20 // 20 MB
+	UploadDir       = "./assets/static/uploads"
+	UploadURLPrefix = "/static/uploads/"
+)
 
 //--------------------------------------------------------------------------------------|
 
@@ -182,8 +190,10 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 			return
 		}
 
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Invalid form data", http.StatusBadRequest)
+		// Max upload size 20MB
+		r.Body = http.MaxBytesReader(w, r.Body, MaxImageSize)
+		if err := r.ParseMultipartForm(MaxImageSize); err != nil {
+			renderForm(w, "image is too big", "", "", nil)
 			return
 		}
 
@@ -200,7 +210,20 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 			return
 		}
 
-		post, err := repo.CreatePost(r.Context(), userID, title, body, categoryIDs)
+		imageURL, err := handleImageUpload(r, userID)
+		if err != nil {
+			if errors.Is(err, http.ErrMissingFile) {
+				// No file uploaded, that's fine
+			} else if strings.Contains(err.Error(), "too big") || strings.Contains(err.Error(), "format") {
+				renderForm(w, err.Error(), title, body, categoryIDs)
+				return
+			} else {
+				web.InternalServerError(w, r, ts, err, userID)
+				return
+			}
+		}
+
+		post, err := repo.CreatePost(r.Context(), userID, title, body, categoryIDs, imageURL)
 		if err != nil {
 			web.InternalServerError(w, r, ts, err, userID)
 			return
@@ -208,6 +231,61 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 		http.Redirect(w, r, fmt.Sprintf("/posts/%d", post.ID), http.StatusSeeOther)
 	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func handleImageUpload(r *http.Request, userID int) (string, error) {
+	file, handler, err := r.FormFile("image")
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+
+	if handler.Size > MaxImageSize {
+		return "", errors.New("image is too big")
+	}
+
+	// Validate file type
+	buff := make([]byte, 512)
+	if _, err := file.Read(buff); err != nil {
+		return "", err
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
+
+	mimeType := http.DetectContentType(buff)
+	var ext string
+	switch mimeType {
+	case "image/jpeg":
+		ext = ".jpg"
+	case "image/png":
+		ext = ".png"
+	case "image/gif":
+		ext = ".gif"
+	default:
+		return "", errors.New("Invalid image format. Only JPEG, PNG and GIF are allowed.")
+	}
+
+	// Save file with unique name
+	newFileName := fmt.Sprintf("%d-%d%s", userID, time.Now().UnixNano(), ext)
+	if err := os.MkdirAll(UploadDir, 0755); err != nil {
+		return "", err
+	}
+
+	filePath := filepath.Join(UploadDir, newFileName)
+	dst, err := os.Create(filePath)
+	if err != nil {
+		return "", err
+	}
+	defer dst.Close()
+
+	if _, err := io.Copy(dst, file); err != nil {
+		return "", err
+	}
+
+	return UploadURLPrefix + newFileName, nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -347,7 +425,7 @@ func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager)
 
 func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
 	query := `
-        SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
+        SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
                COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
                COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
                COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
@@ -380,7 +458,7 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 	var posts []models.Post
 	for rows.Next() {
 		var p models.Post
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)
@@ -398,7 +476,7 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
 	var p models.Post
 	err := r.db.QueryRowContext(ctx,
-		`SELECT p.id, p.user_id, u.username, p.title, p.body, p.created_at,
+		`SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
                 COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
                 COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
                 COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
@@ -407,7 +485,7 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
          LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
          WHERE p.id = ?
          GROUP BY p.id`, userID, postID).Scan(
-		&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike)
+		&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike)
 	if err != nil {
 		return nil, err
 	}
@@ -417,7 +495,7 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 
 //--------------------------------------------------------------------------------------|
 
-func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int) (*models.Post, error) {
+func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int, imageURL string) (*models.Post, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("could not begin transaction: %w", err)
@@ -429,8 +507,9 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 		}
 	}()
 
-	result, err := tx.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, created_at) VALUES (?, ?, ?, ?)`,
-		userID, title, body, time.Now())
+	sqlImageURL := sql.NullString{String: imageURL, Valid: imageURL != ""}
+	result, err := tx.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, image_url, created_at) VALUES (?, ?, ?, ?, ?)`,
+		userID, title, body, sqlImageURL, time.Now())
 	if err != nil {
 		return nil, fmt.Errorf("failed to insert post: %w", err)
 	}
@@ -449,7 +528,7 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
-	return &models.Post{ID: postID, UserID: userID, Title: title, Body: body}, nil
+	return &models.Post{ID: postID, UserID: userID, Title: title, Body: body, ImageURL: sqlImageURL}, nil
 }
 
 //--------------------------------------------------------------------------------------|
