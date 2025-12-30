@@ -27,6 +27,14 @@ type TemplateStore struct {
 
 //--------------------------------------------------------------------------------------|
 
+type LayoutData struct {
+	UserID   int
+	UserRole string
+	Data     any
+}
+
+//--------------------------------------------------------------------------------------|
+
 func NewTemplateStore(dir string) (*TemplateStore, error) {
 	if dir == "" {
 		dir = defaultTemplateDir
@@ -91,11 +99,14 @@ func FileServer(dir string) http.Handler {
 func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error, userID int, userRole string) {
 	log.Printf("[server error] %s %s: %v", r.Method, r.URL.Path, err)
 	w.WriteHeader(http.StatusInternalServerError)
-	ts.RenderTemplate(w, "error.html", map[string]any{
-		"UserID":      userID,
-		"UserRole":    userRole,
-		"Error":       "500 - Internal Server Error",
-		"Description": "We're sorry, but our server encountered an internal error.\n We've logged the issue and our team is looking into it.",
+
+	ts.RenderTemplate(w, "error.html", LayoutData{
+		UserID:   userID,
+		UserRole: userRole,
+		Data: map[string]string{
+			"Error":       "500 - Internal Server Error",
+			"Description": "We're sorry, but our server encountered an internal error.\n We've logged the issue and our team is looking into it.",
+		},
 	})
 }
 
@@ -104,11 +115,14 @@ func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateSto
 func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore, userID int, userRole string) {
 	log.Printf("[client error] %s %s: 404 Not Found", r.Method, r.URL.Path)
 	w.WriteHeader(http.StatusNotFound)
-	ts.RenderTemplate(w, "error.html", map[string]any{
-		"UserID":      userID,
-		"UserRole":    userRole,
-		"Error":       "404 - Not Found",
-		"Description": "The page you are looking for does not exist.",
+
+	ts.RenderTemplate(w, "error.html", LayoutData{
+		UserID:   userID,
+		UserRole: userRole,
+		Data: map[string]string{
+			"Error":       "404 - Not Found",
+			"Description": "The page you are looking for does not exist.",
+		},
 	})
 }
 

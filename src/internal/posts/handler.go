@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -57,13 +58,16 @@ func GetPostsHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *
 			role = user.Role
 		}
 
-		ts.RenderTemplate(w, "posts.html", map[string]any{
-			"Posts":          posts,
-			"Categories":     categoriesList,
-			"UserID":         userID,
-			"UserRole":       role,
-			"FilterCategory": categoryID,
-			"FilterType":     filter,
+		ts.RenderTemplate(w, "posts.html", web.LayoutData{
+			UserID:   userID,
+			UserRole: role,
+			Data: map[string]any{
+				"Posts":          posts,
+				"Categories":     categoriesList,
+				"FilterCategory": categoryID,
+				"FilterType":     filter,
+				"UserID":         userID,
+			},
 		})
 	}
 }
@@ -288,11 +292,23 @@ func DeletePostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStor
 			return
 		}
 
-		if err := repo.DeletePost(r.Context(), postID, userID); err != nil {
-			if errors.Is(err, errmsg.ErrPostNotFound) {
+		post, err := repo.GetPost(r.Context(), postID, 0)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
 				web.NotFound(w, r, ts, userID, role)
 				return
 			}
+			web.InternalServerError(w, r, ts, err, userID, role)
+			return
+		}
+
+		if !utils.CanManageContent(role, userID, post.UserID) {
+			log.Printf("[security] user %d (role %s) attempted to delete post %d (author %d) without permission", userID, role, postID, post.UserID)
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+
+		if err := repo.DeletePost(r.Context(), postID); err != nil {
 			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}

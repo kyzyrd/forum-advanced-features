@@ -1,24 +1,24 @@
 {{ define "content" }}
 <div class="top-row">
     <h2>posts</h2>
-    {{ if .Error }}
-    <p class="error-message">{{ .Error }}</p>
+    {{ if .Data.Error }}
+    <p class="error-message">{{ .Data.Error }}</p>
     {{ end }}
 
     <form method="GET" action="/posts" class="filter-form">
         <label for="category" class="form-label">category:</label>
         <select name="category" id="category" class="form-select">
             <option value="">All Categories</option>
-            {{ range .Categories }}
-            <option value="{{ .ID }}" {{ if eq .ID $.FilterCategory }}selected{{ end }}>{{ .Name }}</option>
+            {{ range .Data.Categories }}
+            <option value="{{ .ID }}" {{ if eq .ID $.Data.FilterCategory }}selected{{ end }}>{{ .Name }}</option>
             {{ end }}
         </select>
         {{ if .UserID }}
         <label for="filter" class="form-label">filter:</label>
         <select name="filter" id="filter" class="form-select">
-            <option value="" {{ if eq $.FilterType "" }}selected{{ end }}>all posts</option>
-            <option value="created" {{ if eq $.FilterType "created" }}selected{{ end }}>my posts</option>
-            <option value="liked" {{ if eq $.FilterType "liked" }}selected{{ end }}>my liked posts</option>
+            <option value="" {{ if eq $.Data.FilterType "" }}selected{{ end }}>all posts</option>
+            <option value="created" {{ if eq $.Data.FilterType "created" }}selected{{ end }}>my posts</option>
+            <option value="liked" {{ if eq $.Data.FilterType "liked" }}selected{{ end }}>my liked posts</option>
         </select>
         {{ end }}
         <button type="submit" class="button primary-button">filter</button>
@@ -26,7 +26,7 @@
 </div>
 
 <div class="post-list-container">
-    {{ range $index, $post := .Posts }}
+    {{ range $index, $post := .Data.Posts }}
 
     {{ $is_upvoted := and $post.UserLike.Valid (eq $post.UserLike.Int64 1) }}
     {{ $is_downvoted := and $post.UserLike.Valid (eq $post.UserLike.Int64 -1) }}
@@ -49,8 +49,7 @@
         <div class="post-content">
             <div class="title-row">
                 {{ if $post.ImageURL.Valid }}
-                <img src="{{ $post.ImageURL.String }}" alt="thumbnail"
-                    style="width: 50px; height: 50px; object-fit: cover; margin-right: 10px; vertical-align: middle; border-radius: 4px;">
+                <img src="{{ $post.ImageURL.String }}" alt="thumbnail" class="post-thumbnail">
                 {{ end }}
                 <a href="/posts/{{ $post.ID }}" class="post-title-link">{{ $post.Title }}</a>
                 <span class="sitebit">

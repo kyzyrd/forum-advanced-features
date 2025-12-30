@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"src/internal/auth"
-	"src/internal/errmsg"
 	"src/internal/models"
 )
 
@@ -44,55 +43,23 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 		whereArgs = append(whereArgs, userID)
 	}
 
-	query := `
-        SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
-               COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-               COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-               COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
-               p.approval_status, p.approved
-        FROM posts p
-        JOIN users u ON p.user_id = u.id
-        LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'`
-
-	args := []any{userID}
-
+	// Determine role for visibility
 	repo := auth.NewDBRepo(r.db)
 	user, _ := repo.GetByID(ctx, userID)
-
 	role := models.RoleUser
 	if user != nil {
 		role = user.Role
 	}
 
-	// Guest and regular users can only see approved posts OR their own pending/rejected posts.
-	if role == models.RoleUser || userID == 0 {
-		query = fmt.Sprintf(`
-            SELECT * FROM (
-                SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
-                       COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-                       COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-                       COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
-                       p.approval_status, p.approved
-                FROM posts p
-                JOIN users u ON p.user_id = u.id
-                LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
-                %s
-                GROUP BY p.id
-            ) WHERE approved = 1 OR user_id = ?`, whereClause)
+	query := r.buildPostsQuery(userID, whereClause, role)
 
-		args = []any{userID}
-		args = append(args, whereArgs...)
-		args = append(args, userID)
-	} else {
-		query += whereClause + ` GROUP BY p.id`
-		args = append(args, whereArgs...)
+	args := []any{userID}
+	args = append(args, whereArgs...)
+	if role == models.RoleUser || userID == 0 {
+		args = append(args, userID) // For "WHERE approved = 1 OR user_id = ?"
 	}
 
-	if role == models.RoleUser || userID == 0 {
-		query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
-	} else {
-		query += ` ORDER BY p.created_at DESC LIMIT ? OFFSET ?`
-	}
+	query += r.getPostsOrderAndLimit(role, userID)
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -261,21 +228,8 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 //--------------------------------------------------------------------------------------|
 
 // DeletePost removes a post and its associated data from the database.
-func (r *DBRepo) DeletePost(ctx context.Context, id, userID int) error {
-	var postUserID int
-	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM posts WHERE id = ?`, id).Scan(&postUserID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return errmsg.ErrPostNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("database query error: %w", err)
-	}
-
-	if postUserID != userID {
-		return errmsg.ErrPostNotFound
-	}
-
-	_, err = r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
+func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
 }
 
@@ -324,6 +278,50 @@ func (r *DBRepo) GetParentPostID(ctx context.Context, targetID int, targetType s
 	err := r.db.QueryRowContext(ctx, `SELECT post_id FROM comments WHERE id = ?`, targetID).Scan(&postID)
 	return postID, err
 }
+
+//--------------------------------------------------------------------------------------|
+
+// GetPendingPosts retrieves all posts that are currently pending approval.
+func (r *DBRepo) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at, p.approval_status, p.approved
+		FROM posts p
+		JOIN users u ON p.user_id = u.id
+		WHERE p.approval_status = ?
+		ORDER BY p.created_at ASC`, models.StatusPending)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var posts []models.Post
+	for rows.Next() {
+		var p models.Post
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.ApprovalStatus, &p.Approved); err != nil {
+			return nil, err
+		}
+		posts = append(posts, p)
+	}
+	return posts, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+// ApprovePost sets the status of a post to 'approved'.
+func (r *DBRepo) ApprovePost(ctx context.Context, postID int) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 1 WHERE id = ?`, models.StatusApproved, postID)
+	return err
+}
+
+//--------------------------------------------------------------------------------------|
+
+// RejectPost sets the status of a post to 'rejected'.
+func (r *DBRepo) RejectPost(ctx context.Context, postID int) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 0 WHERE id = ?`, models.StatusRejected, postID)
+	return err
+}
+
+//--------------------------------------------------------------------------------------|
 
 //--------------------------------------------------------------------------------------|
 
@@ -386,4 +384,37 @@ func (r *DBRepo) fetchCategoriesForPosts(ctx context.Context, posts []models.Pos
 		}
 	}
 	return nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (r *DBRepo) buildPostsQuery(userID int, whereClause, role string) string {
+	baseSelect := `
+		SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
+			COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+			COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+			COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
+			p.approval_status, p.approved
+		FROM posts p
+		JOIN users u ON p.user_id = u.id
+		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+	`
+
+	if role == models.RoleUser || userID == 0 {
+		return fmt.Sprintf(`
+			SELECT * FROM (
+				%s
+				%s
+				GROUP BY p.id
+			) WHERE approved = 1 OR user_id = ?`, baseSelect, whereClause)
+	}
+
+	return baseSelect + whereClause + ` GROUP BY p.id`
+}
+
+func (r *DBRepo) getPostsOrderAndLimit(role string, userID int) string {
+	if role == models.RoleUser || userID == 0 {
+		return ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
+	}
+	return ` ORDER BY p.created_at DESC LIMIT ? OFFSET ?`
 }

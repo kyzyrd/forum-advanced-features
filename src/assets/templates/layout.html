@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/static/typography.css">
     <link rel="stylesheet" href="/static/components.css">
     <link rel="stylesheet" href="/static/forms.css">
+    <link rel="stylesheet" href="/static/admin.css">
 </head>
 
 <body>
@@ -36,7 +37,7 @@
                     <a href="/admin" class="nav-link">admin dashboard</a>
                     {{ else if eq .UserRole "moderator" }}
                     <span class="separator">|</span>
-                    <a href="/moderator/request" class="nav-link">mod status</a>
+                    <a href="/admin" class="nav-link">moderator dashboard</a>
                     {{ else }}
                     <span class="separator">|</span>
                     <a href="/moderator/request" class="nav-link">become moderator</a>

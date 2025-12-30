@@ -1,10 +1,11 @@
 {{ define "content" }}
 <div class="admin-dashboard">
-    <h1>Administrator Dashboard</h1>
+    <h1>{{ if eq .UserRole "admin" }}Administrator{{ else }}Moderator{{ end }} Dashboard</h1>
 
+    {{ if eq .UserRole "admin" }}
     <section>
         <h2>Moderator Requests</h2>
-        {{ if .Requests }}
+        {{ if .Data.Requests }}
         <table>
             <thead>
                 <tr>
@@ -14,7 +15,7 @@
                 </tr>
             </thead>
             <tbody>
-                {{ range .Requests }}
+                {{ range .Data.Requests }}
                 <tr>
                     <td>{{ .Username }}</td>
                     <td>{{ .RequestedAt.Format "2006-01-02 15:04" }}</td>
@@ -32,10 +33,11 @@
         <p>No pending moderator requests.</p>
         {{ end }}
     </section>
+    {{ end }}
 
     <section>
         <h2>Pending Reports</h2>
-        {{ if .Reports }}
+        {{ if .Data.Reports }}
         <table>
             <thead>
                 <tr>
@@ -46,7 +48,7 @@
                 </tr>
             </thead>
             <tbody>
-                {{ range .Reports }}
+                {{ range .Data.Reports }}
                 <tr>
                     <td>{{ .ReporterName }}</td>
                     <td>{{ .TargetType }}</td>
@@ -60,33 +62,84 @@
         <p>No pending reports.</p>
         {{ end }}
     </section>
+
+    <section>
+        <h2>Pending Posts</h2>
+        {{ if .Data.PendingPosts }}
+        <table>
+            <thead>
+                <tr>
+                    <th>User</th>
+                    <th>Title</th>
+                    <th>Created At</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range .Data.PendingPosts }}
+                <tr>
+                    <td>{{ .Username }}</td>
+                    <td><a href="/posts/{{ .ID }}" target="_blank">{{ .Title }}</a></td>
+                    <td>{{ .CreatedAt.Format "2006-01-02 15:04" }}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <form method="POST" action="/admin/posts/approve">
+                                <input type="hidden" name="post_id" value="{{ .ID }}">
+                                <button type="submit" class="btn-approve">Approve</button>
+                            </form>
+                            <form method="POST" action="/admin/posts/reject">
+                                <input type="hidden" name="post_id" value="{{ .ID }}">
+                                <button type="submit" class="btn-reject">Reject</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+        {{ else }}
+        <p>No pending posts for review.</p>
+        {{ end }}
+    </section>
+
+    <section>
+        <h2>Pending Comments</h2>
+        {{ if .Data.PendingComments }}
+        <table>
+            <thead>
+                <tr>
+                    <th>User</th>
+                    <th>Body</th>
+                    <th>Created At</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range .Data.PendingComments }}
+                <tr>
+                    <td>{{ .Username }}</td>
+                    <td class="comment-body">{{ .Body }}</td>
+                    <td>{{ .CreatedAt.Format "2006-01-02 15:04" }}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <form method="POST" action="/admin/comments/approve">
+                                <input type="hidden" name="comment_id" value="{{ .ID }}">
+                                <button type="submit" class="btn-approve">Approve</button>
+                            </form>
+                            <form method="POST" action="/admin/comments/reject">
+                                <input type="hidden" name="comment_id" value="{{ .ID }}">
+                                <button type="submit" class="btn-reject">Reject</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+        {{ else }}
+        <p>No pending comments for review.</p>
+        {{ end }}
+    </section>
 </div>
 
-<style>
-    .admin-dashboard section {
-        margin-bottom: 30px;
-    }
-
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 10px;
-    }
-
-    th,
-    td {
-        text-align: left;
-        padding: 12px;
-        border-bottom: 1px solid #ddd;
-    }
-
-    .btn-approve {
-        background: #28a745;
-        color: white;
-        border: none;
-        padding: 6px 12px;
-        border-radius: 4px;
-        cursor: pointer;
-    }
-</style>
 {{ end }}

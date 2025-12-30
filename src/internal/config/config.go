@@ -135,8 +135,14 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/moderator/request", auth.RequireAuth(sessionManager, moderator.RequestModeratorHandler(moderatorRepo, authRepo, templateStore, sessionManager)))
 	http.HandleFunc("/moderator/report", middleware.RequireModerator(authRepo, sessionManager, templateStore)(moderator.ReportContentHandler(moderatorRepo, authRepo, templateStore, sessionManager)))
 
-	http.HandleFunc("/admin", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.AdminDashboardHandler(adminRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.AdminDashboardHandler(adminRepo, postsRepo, commentsRepo, templateStore, sessionManager)))
 	http.HandleFunc("/admin/users/promote", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.PromoteUserHandler(adminRepo, templateStore, sessionManager)))
+
+	http.HandleFunc("/admin/posts/approve", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.ApprovePostHandler(postsRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/posts/reject", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.RejectPostHandler(postsRepo, templateStore, sessionManager)))
+
+	http.HandleFunc("/admin/comments/approve", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.ApproveCommentHandler(commentsRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/comments/reject", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.RejectCommentHandler(commentsRepo, templateStore, sessionManager)))
 
 	cfg := &Config{
 		DB:       db,

@@ -1,9 +1,9 @@
 {{ define "content" }}
 
-  <div class="container">
-     <h1>{{ .Error }}</h1>
-     <p>{{ .Description }}</p>
-     <button onclick="location.href='/'" class="go-home">back to posts</button>
-  </div>
+<div class="container">
+  <h1>{{ .Data.Error }}</h1>
+  <p>{{ .Data.Description }}</p>
+  <button onclick="location.href='/'" class="go-home">back to posts</button>
+</div>
 
 {{ end }}

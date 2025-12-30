@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -135,14 +136,24 @@ func DeleteCommentHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateS
 			return
 		}
 
-		postID, err := repo.DeleteComment(r.Context(), commentID, userID)
-
+		comment, err := repo.GetComment(r.Context(), commentID)
 		if err != nil {
 			if errors.Is(err, errmsg.ErrCommentNotFound) {
 				web.NotFound(w, r, ts, userID, role)
 				return
 			}
+			web.InternalServerError(w, r, ts, err, userID, role)
+			return
+		}
 
+		if !utils.CanManageContent(role, userID, comment.UserID) {
+			log.Printf("[security] user %d (role %s) attempted to delete comment %d (author %d) without permission", userID, role, commentID, comment.UserID)
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+
+		postID, err := repo.DeleteComment(r.Context(), commentID)
+		if err != nil {
 			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
