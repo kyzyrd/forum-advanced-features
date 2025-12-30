@@ -1,6 +1,7 @@
 {{ define "layout" }}
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,8 +15,10 @@
     <link rel="stylesheet" href="/static/components.css">
     <link rel="stylesheet" href="/static/forms.css">
 </head>
+
 <body>
-    <div class="hn-wrapper"> <header class="hn-header">
+    <div class="hn-wrapper">
+        <header class="hn-header">
             <div class="header-content">
                 <h1 class="logo"><a href="/" class="logo-link">FORUM</a></h1>
 
@@ -24,22 +27,33 @@
                     <span class="separator">|</span>
                     <a href="/categories" class="nav-link">categories</a>
                     {{ if .UserID }}
-                        <span class="separator">|</span>
-                        <a href="/posts/create" class="nav-link">create post</a>
-                        <span class="separator">|</span>
-                        <a href="/categories/create" class="nav-link">create category</a>
+                    <span class="separator">|</span>
+                    <a href="/posts/create" class="nav-link">create post</a>
+                    {{ if eq .UserRole "admin" }}
+                    <span class="separator">|</span>
+                    <a href="/categories/create" class="nav-link">create category</a>
+                    <span class="separator">|</span>
+                    <a href="/admin" class="nav-link">admin dashboard</a>
+                    {{ end }}
+                    {{ if or (eq .UserRole "moderator") (eq .UserRole "admin") }}
+                    <span class="separator">|</span>
+                    <a href="/moderator/request" class="nav-link">mod status</a>
+                    {{ else if .UserID }}
+                    <span class="separator">|</span>
+                    <a href="/moderator/request" class="nav-link">become moderator</a>
+                    {{ end }}
                     {{ end}}
                 </nav>
-                
+
                 <nav class="main-nav right-nav">
                     {{ if .UserID }}
-                        <form method="POST" action="/logout" class="action-form">
-                            <button type="submit" class="nav-link login-info">logout</button>
-                        </form>
+                    <form method="POST" action="/logout" class="action-form">
+                        <button type="submit" class="nav-link login-info">logout</button>
+                    </form>
                     {{ else }}
-                        <a href="/login" class="nav-link login-info">login</a>
-                        <span class="separator">|</span>
-                        <a href="/register" class="nav-link login-info">register</a>
+                    <a href="/login" class="nav-link login-info">login</a>
+                    <span class="separator">|</span>
+                    <a href="/register" class="nav-link login-info">register</a>
                     {{ end }}
                 </nav>
             </div>
@@ -66,7 +80,8 @@
             </div>
         </footer>
 
-    </div> 
+    </div>
 </body>
+
 </html>
 {{ end }}

@@ -1,0 +1,92 @@
+{{ define "content" }}
+<div class="admin-dashboard">
+    <h1>Administrator Dashboard</h1>
+
+    <section>
+        <h2>Moderator Requests</h2>
+        {{ if .Requests }}
+        <table>
+            <thead>
+                <tr>
+                    <th>User</th>
+                    <th>Requested At</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range .Requests }}
+                <tr>
+                    <td>{{ .Username }}</td>
+                    <td>{{ .RequestedAt.Format "2006-01-02 15:04" }}</td>
+                    <td>
+                        <form method="POST" action="/admin/users/promote">
+                            <input type="hidden" name="user_id" value="{{ .UserID }}">
+                            <button type="submit" class="btn-approve">Approve</button>
+                        </form>
+                    </td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+        {{ else }}
+        <p>No pending moderator requests.</p>
+        {{ end }}
+    </section>
+
+    <section>
+        <h2>Pending Reports</h2>
+        {{ if .Reports }}
+        <table>
+            <thead>
+                <tr>
+                    <th>Reporter</th>
+                    <th>Type</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range .Reports }}
+                <tr>
+                    <td>{{ .ReporterName }}</td>
+                    <td>{{ .TargetType }}</td>
+                    <td>{{ .Reason }}</td>
+                    <td>{{ .Status }}</td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+        {{ else }}
+        <p>No pending reports.</p>
+        {{ end }}
+    </section>
+</div>
+
+<style>
+    .admin-dashboard section {
+        margin-bottom: 30px;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 10px;
+    }
+
+    th,
+    td {
+        text-align: left;
+        padding: 12px;
+        border-bottom: 1px solid #ddd;
+    }
+
+    .btn-approve {
+        background: #28a745;
+        color: white;
+        border: none;
+        padding: 6px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+</style>
+{{ end }}

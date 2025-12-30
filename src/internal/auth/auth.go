@@ -121,6 +121,8 @@ func (r *DBRepo) GetByOAuthID(ctx context.Context, provider, oauthID string) (*m
 	return &user, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	var user models.User
 	query := fmt.Sprintf("SELECT %s FROM users WHERE email = LOWER(?)", userFields)
@@ -137,11 +139,33 @@ func (r *DBRepo) GetByEmail(ctx context.Context, email string) (*models.User, er
 	return &user, nil
 }
 
+//--------------------------------------------------------------------------------------|
+
+func (r *DBRepo) GetByID(ctx context.Context, id int) (*models.User, error) {
+	var user models.User
+	query := fmt.Sprintf("SELECT %s FROM users WHERE id = ?", userFields)
+
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.GoogleID, &user.GithubID, &user.CreatedAt, &user.Role)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) LinkOAuth(ctx context.Context, userID int, provider, oauthID string) error {
 	query := fmt.Sprintf("UPDATE users SET %s_id = ? WHERE id = ?", provider)
 	_, err := r.db.ExecContext(ctx, query, oauthID, userID)
 	return err
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) CreateOAuthUser(ctx context.Context, username, email, provider, oauthID string) (*models.User, error) {
 	uniqueUsername := r.ensureUniqueUsername(ctx, username)
@@ -163,6 +187,8 @@ func (r *DBRepo) CreateOAuthUser(ctx context.Context, username, email, provider,
 		Role:      "user",
 	}, nil
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) ensureUniqueUsername(ctx context.Context, username string) string {
 	var count int

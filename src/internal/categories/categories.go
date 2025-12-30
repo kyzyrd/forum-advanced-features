@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"src/internal/auth"
 	"src/internal/errmsg"
 	"src/internal/models"
 	"src/internal/sessions"
@@ -29,16 +30,25 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 // GetCategoriesHandler handles retrieving the list of all categories.
 func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		userID := utils.GetUserID(r.Context(), r, sm)
 
 		repo := NewDBRepo(db)
 		categories, err := repo.GetCategories(r.Context())
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, utils.GetUserID(r.Context(), r, sm))
+			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
+		authRepo := auth.NewDBRepo(db)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
+
 		ts.RenderTemplate(w, "categories.html", map[string]any{
 			"Categories": categories,
-			"UserID":     utils.GetUserID(r.Context(), r, sm),
+			"UserID":     userID,
+			"UserRole":   role,
 		})
 	}
 }

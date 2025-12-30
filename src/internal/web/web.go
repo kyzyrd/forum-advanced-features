@@ -33,14 +33,16 @@ func NewTemplateStore() (*TemplateStore, error) {
 	layout := filepath.Join(dir, "layout.html")
 
 	templates := map[string][]string{
-		"post.html":            {layout, filepath.Join(dir, "post.html"), filepath.Join(dir, "like_dislike.html"), filepath.Join(dir, "comments.html")},
-		"posts.html":           {layout, filepath.Join(dir, "posts.html"), filepath.Join(dir, "like_dislike.html")},
-		"login.html":           {layout, filepath.Join(dir, "login.html")},
-		"register.html":        {layout, filepath.Join(dir, "register.html")},
-		"categories.html":      {layout, filepath.Join(dir, "categories.html")},
-		"create_post.html":     {layout, filepath.Join(dir, "create_post.html")},
-		"category_create.html": {layout, filepath.Join(dir, "category_create.html")},
-		"error.html":           {layout, filepath.Join(dir, "error.html")},
+		"post.html":              {layout, filepath.Join(dir, "post.html"), filepath.Join(dir, "like_dislike.html"), filepath.Join(dir, "comments.html")},
+		"posts.html":             {layout, filepath.Join(dir, "posts.html"), filepath.Join(dir, "like_dislike.html")},
+		"login.html":             {layout, filepath.Join(dir, "login.html")},
+		"register.html":          {layout, filepath.Join(dir, "register.html")},
+		"categories.html":        {layout, filepath.Join(dir, "categories.html")},
+		"create_post.html":       {layout, filepath.Join(dir, "create_post.html")},
+		"category_create.html":   {layout, filepath.Join(dir, "category_create.html")},
+		"admin_dashboard.html":   {layout, filepath.Join(dir, "admin_dashboard.html")},
+		"moderator_request.html": {layout, filepath.Join(dir, "moderator_request.html")},
+		"error.html":             {layout, filepath.Join(dir, "error.html")},
 	}
 
 	parsed := make(map[string]*template.Template)

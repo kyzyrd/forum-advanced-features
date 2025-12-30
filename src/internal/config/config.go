@@ -6,9 +6,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"src/internal/admin"
 	"src/internal/auth"
 	"src/internal/categories"
 	"src/internal/comments"
+	"src/internal/middleware"
+	"src/internal/moderator"
 	"src/internal/posts"
 	"src/internal/sessions"
 	"src/internal/utils"
@@ -73,8 +76,14 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/comments/create", auth.RequireAuth(sessionManager, comments.CreateCommentHandler(db, templateStore, sessionManager)))
 	http.HandleFunc("/comments/delete", auth.RequireAuth(sessionManager, comments.DeleteCommentHandler(db, templateStore, sessionManager)))
 	http.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/categories/create", auth.RequireAuth(sessionManager, categories.CreateCategoryHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/categories/create", middleware.RequireAdmin(db, sessionManager, templateStore)(categories.CreateCategoryHandler(db, templateStore, sessionManager)))
 	http.HandleFunc("/likes", auth.RequireAuth(sessionManager, posts.LikeHandler(db, templateStore, sessionManager)))
+
+	http.HandleFunc("/moderator/request", auth.RequireAuth(sessionManager, moderator.RequestModeratorHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/moderator/report", middleware.RequireModerator(db, sessionManager, templateStore)(moderator.ReportContentHandler(db, templateStore, sessionManager)))
+
+	http.HandleFunc("/admin", middleware.RequireAdmin(db, sessionManager, templateStore)(admin.AdminDashboardHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/admin/users/promote", middleware.RequireAdmin(db, sessionManager, templateStore)(admin.PromoteUserHandler(db, templateStore, sessionManager)))
 
 	cfg := &Config{
 		DB:       db,
@@ -116,14 +125,35 @@ func migrate(db *sql.DB) error {
 	if err := addColumn(db, "posts", "image_url"); err != nil {
 		return err
 	}
+	if err := addColumn(db, "posts", "approval_status", "pending"); err != nil {
+		return err
+	}
+	if err := addColumn(db, "posts", "approved", "0"); err != nil {
+		return err
+	}
+	if err := addColumn(db, "comments", "approval_status", "pending"); err != nil {
+		return err
+	}
+	if err := addColumn(db, "comments", "approved", "0"); err != nil {
+		return err
+	}
+
+	_, err = db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_moderator_requests_user_id ON moderator_requests(user_id)")
+	if err != nil {
+		return fmt.Errorf("creating unique index: %v", err)
+	}
 
 	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-func addColumn(db *sql.DB, table, column string) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s TEXT", table, column))
+func addColumn(db *sql.DB, table, column string, defaultValue ...string) error {
+	query := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s TEXT", table, column)
+	if len(defaultValue) > 0 {
+		query = fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s TEXT NOT NULL DEFAULT '%s'", table, column, defaultValue[0])
+	}
+	_, err := db.Exec(query)
 	if err != nil {
 		if strings.Contains(err.Error(), "duplicate column name") {
 			return nil

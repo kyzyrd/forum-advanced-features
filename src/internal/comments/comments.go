@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"src/internal/auth"
 	"src/internal/errmsg"
 	"src/internal/models"
 	"src/internal/posts"
@@ -170,9 +171,19 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 		}
 		depth++
 	}
+	authRepo := auth.NewDBRepo(r.db)
+	user, _ := authRepo.GetByID(ctx, userID)
+
+	approvalStatus := models.StatusPending
+	approved := 0
+	if user != nil && (user.Role == models.RoleModerator || user.Role == models.RoleAdmin) {
+		approvalStatus = models.StatusApproved
+		approved = 1
+	}
+
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO comments (user_id, post_id, parent_id, body, depth)
-		VALUES (?, ?, ?, ?, ?)`, userID, postID, parentID, body, depth)
+		INSERT INTO comments (user_id, post_id, parent_id, body, depth, approval_status, approved)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, userID, postID, parentID, body, depth, approvalStatus, approved)
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
 			return errmsg.ErrForeignKeyConstraint

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"src/internal/auth"
 	"src/internal/categories"
 	"src/internal/errmsg"
 	"src/internal/models"
@@ -64,10 +65,18 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 			return
 		}
 
+		authRepo := auth.NewDBRepo(db)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
+
 		ts.RenderTemplate(w, "posts.html", map[string]any{
 			"Posts":          posts,
 			"Categories":     categories,
 			"UserID":         userID,
+			"UserRole":       role,
 			"FilterCategory": categoryID,
 			"FilterType":     filter,
 		})
@@ -111,11 +120,19 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 			return
 		}
 
+		authRepo := auth.NewDBRepo(db)
+		user, _ := authRepo.GetByID(r.Context(), userID)
+		role := models.RoleUser
+		if user != nil {
+			role = user.Role
+		}
+
 		organizedComments := OrganizeComments(comments, models.MaxCommentDepth)
 		ts.RenderTemplate(w, "post.html", map[string]any{
 			"Post":     post,
 			"Comments": organizedComments,
 			"UserID":   userID,
+			"UserRole": role,
 		})
 	}
 }
@@ -216,7 +233,6 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 		return "", errmsg.ErrImageTooBig
 	}
 
-	// Validate file type
 	buff := make([]byte, 512)
 	if _, err := file.Read(buff); err != nil {
 		return "", err
@@ -238,7 +254,6 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 		return "", errmsg.ErrInvalidImageFormat
 	}
 
-	// Save file with unique name
 	newFileName := fmt.Sprintf("%d-%d%s", userID, time.Now().UnixNano(), ext)
 	if err := os.MkdirAll(UploadDir, 0755); err != nil {
 		return "", err
@@ -385,29 +400,67 @@ func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager)
 
 // GetPosts retrieves a slice of posts based on the provided filters.
 func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
+	var whereClause string
+	var whereArgs []any
+
+	if categoryID > 0 {
+		whereClause += ` JOIN post_categories pc ON pc.post_id = p.id AND pc.category_id = ?`
+		whereArgs = append(whereArgs, categoryID)
+	}
+
+	if filter == "created" && userID > 0 {
+		whereClause += ` WHERE p.user_id = ?`
+		whereArgs = append(whereArgs, userID)
+	} else if filter == "liked" && userID > 0 {
+		whereClause += ` JOIN likes l2 ON l2.target_id = p.id AND l2.target_type = 'post' AND l2.user_id = ? AND l2.value = 1`
+		whereArgs = append(whereArgs, userID)
+	}
+
 	query := `
         SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
-               COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-               COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-               COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
+               COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+               COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+               COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
+               p.approval_status, p.approved
         FROM posts p
         JOIN users u ON p.user_id = u.id
         LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'`
+
 	args := []any{userID}
 
-	if categoryID > 0 {
-		query += ` JOIN post_categories pc ON pc.post_id = p.id AND pc.category_id = ?`
-		args = append(args, categoryID)
-	}
-	if filter == "created" && userID > 0 {
-		query += ` WHERE p.user_id = ?`
-		args = append(args, userID)
-	} else if filter == "liked" && userID > 0 {
-		query += ` JOIN likes l2 ON l2.target_id = p.id AND l2.target_type = 'post' AND l2.user_id = ? AND l2.value = 1`
-		args = append(args, userID)
+	repo := auth.NewDBRepo(r.db)
+	user, _ := repo.GetByID(ctx, userID)
+
+	role := models.RoleUser
+	if user != nil {
+		role = user.Role
 	}
 
-	query += ` GROUP BY p.id ORDER BY p.created_at DESC LIMIT ? OFFSET ?`
+	// Guest and regular users can only see approved posts OR their own pending/rejected posts.
+	if role == models.RoleUser || userID == 0 {
+		query = fmt.Sprintf(`
+            SELECT * FROM (
+                SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
+                       COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+                       COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+                       COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
+                       p.approval_status, p.approved
+                FROM posts p
+                JOIN users u ON p.user_id = u.id
+                LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
+                %s
+                GROUP BY p.id
+            ) WHERE approved = 1 OR user_id = ?`, whereClause)
+
+		args = []any{userID} // for user_like in subquery
+		args = append(args, whereArgs...)
+		args = append(args, userID) // for outer WHERE user_id = ?
+	} else {
+		query += whereClause + ` GROUP BY p.id`
+		args = append(args, whereArgs...)
+	}
+
+	query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -419,7 +472,7 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 	var posts []models.Post
 	for rows.Next() {
 		var p models.Post
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike, &p.ApprovalStatus, &p.Approved); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)
@@ -441,13 +494,14 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 		`SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
                 COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
                 COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-                COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
+                COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
+                p.approval_status, p.approved
          FROM posts p
          JOIN users u ON p.user_id = u.id
          LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
          WHERE p.id = ?
          GROUP BY p.id`, userID, postID).Scan(
-		&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike)
+		&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike, &p.ApprovalStatus, &p.Approved)
 	if err != nil {
 		return nil, err
 	}
@@ -457,29 +511,52 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 
 //--------------------------------------------------------------------------------------|
 
-// GetPostComments retrieves all comments for a specific post.
+// GetPostComments retrieves all comments for a specific post, filtered by user visibility.
 func (r *DBRepo) GetPostComments(ctx context.Context, postID, userID int) ([]models.Comment, error) {
-	rows, err := r.db.QueryContext(ctx,
-		`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
+	query := `SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
 					COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
 					COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-					COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
+					COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
+					c.approval_status, c.approved
 			 FROM comments c
 			 JOIN users u ON c.user_id = u.id
 			 LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
 			 WHERE c.post_id = ?
-			 GROUP BY c.id
-			 ORDER BY c.created_at ASC`, userID, postID)
+			 GROUP BY c.id`
+
+	repo := auth.NewDBRepo(r.db)
+	user, _ := repo.GetByID(ctx, userID)
+	role := models.RoleUser
+	if user != nil {
+		role = user.Role
+	}
+
+	if role == models.RoleUser || userID == 0 {
+		query = fmt.Sprintf("SELECT * FROM (%s) WHERE approved = 1 OR user_id = ?", query)
+		args := []any{userID, postID, userID}
+		rows, err := r.db.QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		return r.scanComments(rows, userID)
+	}
+
+	query += ` ORDER BY c.created_at ASC`
+	rows, err := r.db.QueryContext(ctx, query, userID, postID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	return r.scanComments(rows, userID)
+}
 
+func (r *DBRepo) scanComments(rows *sql.Rows, userID int) ([]models.Comment, error) {
 	var comments []models.Comment
 	for rows.Next() {
 		var c models.Comment
 		var parentID sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
+		if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike, &c.ApprovalStatus, &c.Approved); err != nil {
 			return nil, err
 		}
 
@@ -505,9 +582,20 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 		}
 	}()
 
+	// Check user role for auto-approval
+	authRepo := auth.NewDBRepo(r.db)
+	user, _ := authRepo.GetByID(ctx, userID)
+
+	approvalStatus := models.StatusPending
+	approved := 0
+	if user != nil && (user.Role == models.RoleModerator || user.Role == models.RoleAdmin) {
+		approvalStatus = models.StatusApproved
+		approved = 1
+	}
+
 	sqlImageURL := sql.NullString{String: imageURL, Valid: imageURL != ""}
-	result, err := tx.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, image_url, created_at) VALUES (?, ?, ?, ?, ?)`,
-		userID, title, body, sqlImageURL, time.Now())
+	result, err := tx.ExecContext(ctx, `INSERT INTO posts (user_id, title, body, image_url, created_at, approval_status, approved) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		userID, title, body, sqlImageURL, time.Now(), approvalStatus, approved)
 	if err != nil {
 		return nil, fmt.Errorf("failed to insert post: %w", err)
 	}
@@ -526,7 +614,15 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
-	return &models.Post{ID: postID, UserID: userID, Title: title, Body: body, ImageURL: sqlImageURL}, nil
+	return &models.Post{
+		ID:             postID,
+		UserID:         userID,
+		Title:          title,
+		Body:           body,
+		ImageURL:       sqlImageURL,
+		ApprovalStatus: approvalStatus,
+		Approved:       approved == 1,
+	}, nil
 }
 
 //--------------------------------------------------------------------------------------|

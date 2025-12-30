@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
     google_id TEXT UNIQUE,
     github_id TEXT UNIQUE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    role TEXT NOT NULL CHECK(role IN ('user')) DEFAULT 'user'
+    role TEXT NOT NULL CHECK(role IN ('user', 'moderator', 'admin')) DEFAULT 'user'
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_ci ON users(LOWER(email));
@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS posts (
     title TEXT NOT NULL CHECK(length(TRIM(title)) BETWEEN 1 AND 200),
     body TEXT NOT NULL CHECK(length(TRIM(body)) BETWEEN 1 AND 3000),
     image_url TEXT,
+    approval_status TEXT NOT NULL DEFAULT 'pending' CHECK(approval_status IN ('pending', 'approved', 'rejected')),
+    approved BOOLEAN NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -45,6 +47,8 @@ CREATE TABLE IF NOT EXISTS comments (
     body TEXT NOT NULL CHECK(length(TRIM(body)) BETWEEN 1 AND 1250),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     depth INTEGER NOT NULL DEFAULT 0,
+    approval_status TEXT NOT NULL DEFAULT 'pending' CHECK(approval_status IN ('pending', 'approved', 'rejected')),
+    approved BOOLEAN NOT NULL DEFAULT 0,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
     FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE
@@ -82,3 +86,30 @@ CREATE TABLE IF NOT EXISTS likes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_likes_target ON likes(target_id, target_type);
+
+CREATE TABLE IF NOT EXISTS moderator_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+    requested_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    reviewed_by INTEGER,
+    reviewed_at DATETIME,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (reviewed_by) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporter_id INTEGER NOT NULL,
+    target_type TEXT NOT NULL CHECK(target_type IN ('post', 'comment')),
+    target_id INTEGER NOT NULL,
+    reason TEXT NOT NULL CHECK(reason IN ('irrelevant', 'obscene', 'illegal', 'insulting')),
+    description TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'resolved', 'dismissed')),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    reviewed_by INTEGER,
+    admin_response TEXT,
+    resolved_at DATETIME,
+    FOREIGN KEY (reporter_id) REFERENCES users(id),
+    FOREIGN KEY (reviewed_by) REFERENCES users(id)
+);
