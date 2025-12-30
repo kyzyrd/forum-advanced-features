@@ -248,7 +248,7 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request, repo *DBRepo, cfg 
 
 	session, err := sm.CreateSession(ctx, user.ID)
 	if err != nil {
-		web.InternalServerError(w, r, ts, err, 0, models.RoleUser)
+		web.InternalServerError(w, r, ts, err, user.ID, user.Role)
 		return
 	}
 
