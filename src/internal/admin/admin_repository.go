@@ -8,12 +8,10 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-// DBRepo handles database operations for the admin package.
 type DBRepo struct {
 	db *sql.DB
 }
 
-// NewDBRepo creates a new administrative repository.
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }

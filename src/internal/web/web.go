@@ -48,6 +48,7 @@ func NewTemplateStore(dir string) (*TemplateStore, error) {
 		"register.html":          {layout, filepath.Join(dir, "register.html")},
 		"categories.html":        {layout, filepath.Join(dir, "categories.html")},
 		"create_post.html":       {layout, filepath.Join(dir, "create_post.html")},
+		"edit_post.html":         {layout, filepath.Join(dir, "edit_post.html")},
 		"category_create.html":   {layout, filepath.Join(dir, "category_create.html")},
 		"admin_dashboard.html":   {layout, filepath.Join(dir, "admin_dashboard.html")},
 		"moderator_request.html": {layout, filepath.Join(dir, "moderator_request.html")},

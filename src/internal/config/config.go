@@ -38,18 +38,6 @@ type Config struct {
 	Port     int
 }
 
-type OAuthConfig struct {
-	GoogleClientID     string
-	GoogleClientSecret string
-	GoogleRedirectURI  string
-	GithubClientID     string
-	GithubClientSecret string
-}
-
-type SecurityConfig struct {
-	ForceHTTPS bool
-}
-
 //--------------------------------------------------------------------------------------|
 
 func Setup() (*Config, error) {
@@ -60,18 +48,7 @@ func Setup() (*Config, error) {
 	schemaPath := utils.Getenv("SCHEMA_PATH", defaultSchemaPath)
 	templateDir := utils.Getenv("TEMPLATE_DIR", "")
 	staticDir := utils.Getenv("STATIC_DIR", DefaultStaticDir)
-
-	oauthCfg := OAuthConfig{
-		GoogleClientID:     utils.Getenv("GOOGLE_CLIENT_ID", ""),
-		GoogleClientSecret: utils.Getenv("GOOGLE_CLIENT_SECRET", ""),
-		GoogleRedirectURI:  utils.Getenv("GOOGLE_REDIRECT_URI", "http://localhost:8080/auth/google/callback"),
-		GithubClientID:     utils.Getenv("GITHUB_CLIENT_ID", ""),
-		GithubClientSecret: utils.Getenv("GITHUB_CLIENT_SECRET", ""),
-	}
-
-	securityCfg := SecurityConfig{
-		ForceHTTPS: utils.Getenv("FORCE_HTTPS", "false") == "true",
-	}
+	forceHTTPS := utils.Getenv("FORCE_HTTPS", "false") == "true"
 
 	db, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
@@ -96,12 +73,12 @@ func Setup() (*Config, error) {
 	moderatorRepo := moderator.NewDBRepo(db)
 
 	authCfg := auth.OAuthConfig{
-		GoogleClientID:     oauthCfg.GoogleClientID,
-		GoogleClientSecret: oauthCfg.GoogleClientSecret,
-		GoogleRedirectURI:  oauthCfg.GoogleRedirectURI,
-		GithubClientID:     oauthCfg.GithubClientID,
-		GithubClientSecret: oauthCfg.GithubClientSecret,
-		ForceHTTPS:         securityCfg.ForceHTTPS,
+		GoogleClientID:     utils.Getenv("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret: utils.Getenv("GOOGLE_CLIENT_SECRET", ""),
+		GoogleRedirectURI:  utils.Getenv("GOOGLE_REDIRECT_URI", "http://localhost:8080/auth/google/callback"),
+		GithubClientID:     utils.Getenv("GITHUB_CLIENT_ID", ""),
+		GithubClientSecret: utils.Getenv("GITHUB_CLIENT_SECRET", ""),
+		ForceHTTPS:         forceHTTPS,
 	}
 
 	http.Handle("/static/", http.StripPrefix("/static/", web.FileServer(staticDir)))
@@ -110,8 +87,8 @@ func Setup() (*Config, error) {
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
 	})
 
-	http.HandleFunc("/register", auth.RegisterHandler(authRepo, templateStore, sessionManager, securityCfg.ForceHTTPS))
-	http.HandleFunc("/login", auth.LoginHandler(authRepo, templateStore, sessionManager, securityCfg.ForceHTTPS))
+	http.HandleFunc("/register", auth.RegisterHandler(authRepo, templateStore, sessionManager, forceHTTPS))
+	http.HandleFunc("/login", auth.LoginHandler(authRepo, templateStore, sessionManager, forceHTTPS))
 	http.HandleFunc("/logout", auth.LogoutHandler(sessionManager))
 
 	http.HandleFunc("/auth/google/login", auth.GoogleLoginHandler(authCfg))
@@ -122,6 +99,7 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/posts", posts.GetPostsHandler(postsRepo, categoriesRepo, authRepo, templateStore, sessionManager))
 	http.HandleFunc("/posts/", posts.GetPostHandler(postsRepo, authRepo, templateStore, sessionManager))
 	http.HandleFunc("/posts/create", auth.RequireAuth(sessionManager, posts.CreatePostHandler(postsRepo, categoriesRepo, authRepo, templateStore, sessionManager)))
+	http.HandleFunc("/posts/edit/", auth.RequireAuth(sessionManager, posts.EditPostHandler(postsRepo, categoriesRepo, authRepo, templateStore, sessionManager)))
 	http.HandleFunc("/posts/delete", auth.RequireAuth(sessionManager, posts.DeletePostHandler(postsRepo, authRepo, templateStore, sessionManager)))
 
 	http.HandleFunc("/comments/create", auth.RequireAuth(sessionManager, comments.CreateCommentHandler(commentsRepo, postsRepo, authRepo, templateStore, sessionManager)))

@@ -74,13 +74,6 @@ func GetIntEnv(key string, defaultVal int) int {
 
 //--------------------------------------------------------------------------------------|
 
-func GetIntValue(s string) int {
-	v, _ := strconv.Atoi(s)
-	return v
-}
-
-//--------------------------------------------------------------------------------------|
-
 func GetUserID(ctx context.Context, r *http.Request, sm *sessions.SessionManager) int {
 	cookie, err := r.Cookie("session_id")
 	if err != nil {
@@ -119,7 +112,6 @@ func GetUserIDAndRole(ctx context.Context, r *http.Request, sm *sessions.Session
 
 //--------------------------------------------------------------------------------------|
 
-// ParseInt is a helper to parse integers from strings safely, returning 0 on error.
 func ParseInt(s string) int {
 	v, _ := strconv.Atoi(s)
 	return v

@@ -63,6 +63,11 @@
     font-weight: bold;
 }
 
+.like-dislike-group {
+    display: inline-flex;
+    align-items: center;
+}
+
 .action-link .fas {
     display: none;
 }

@@ -12,8 +12,8 @@
 .hn-wrapper {
     max-width: 1250px;
     margin: 8px auto;
-    background-color: var(--hn-bg); 
-    display: flex; 
+    background-color: var(--hn-bg);
+    display: flex;
     flex-direction: column;
 }
 
@@ -21,7 +21,7 @@
     padding: 5px 8px;
     flex-grow: 1;
 
-    word-wrap: break-word; 
+    word-wrap: break-word;
     overflow-wrap: break-word;
 }
 
@@ -49,14 +49,14 @@
 .post-list-container {
     padding: 0;
     list-style: none;
-    word-wrap: break-word; 
+    word-wrap: break-word;
     overflow-wrap: break-word;
 }
 
 .post-content {
-    word-wrap: break-word; 
+    word-wrap: break-word;
     overflow-wrap: break-word;
-    min-width: 0; 
+    min-width: 0;
 }
 
 .post-item {
@@ -75,7 +75,7 @@
 
 .comments-list {
     margin-top: 10px;
-    padding: 0 8px ;
+    padding: 0 8px;
 }
 
 .comment-item {
@@ -86,68 +86,71 @@
 /* --- FOOTER STYLES --- */
 
 .hn-footer {
-    padding: 5px 5px 15px 5px; 
-    font-size: var(--hn-font-size); 
-    text-align: center; 
+    padding: 5px 5px 15px 5px;
+    font-size: var(--hn-font-size);
+    text-align: center;
 }
 
 .more-link {
-    display: block; 
-    margin-bottom: 8px; 
+    display: block;
+    margin-bottom: 8px;
 }
 
 
 .footer-promo-text {
-    font-size: 10pt; 
+    font-size: 10pt;
     margin: 5px 0 5px 0;
     line-height: 1.4;
 }
 
 .footer-separator {
-    border-bottom: 2px solid var(--hn-orange); 
-    height: 1px; 
+    border-bottom: 2px solid var(--hn-orange);
+    height: 1px;
     width: 100%;
-    margin: 10px 0; 
+    margin: 10px 0;
 }
 
 .footer-links {
     display: flex;
-    justify-content: center; 
+    justify-content: center;
     align-items: center;
-    gap: 8px; 
+    gap: 8px;
     margin-top: 5px;
-    margin-bottom: 5px; 
-    font-size: 8pt; 
+    margin-bottom: 5px;
+    font-size: 8pt;
     line-height: 1.2;
 }
 
 .footer-links a {
-    color: var(--hn-text); 
+    color: var(--hn-text);
     text-decoration: none;
 }
 
 .footer-links a:hover {
-    text-decoration: underline; 
+    text-decoration: underline;
 }
 
 .footer-links .separator {
-    color: var(--hn-text); 
+    color: var(--hn-text);
 }
 
-.footer-search, yclinks+form{
+.footer-search,
+yclinks+form {
     display: flex;
     justify-content: center;
     align-items: center;
     gap: 5px;
-    font-size: 8pt; 
-    margin-top: 5px; 
+    font-size: 8pt;
+    margin-top: 5px;
 }
 
-html, body {
+html,
+body {
     height: 100%;
 }
 
 @media (max-width: 600px) {
+
     .header-content,
     .main-content {
         max-width: 98%;
@@ -165,17 +168,17 @@ html, body {
     }
 
     .separator {
-        display: initial; 
+        display: initial;
     }
 
-    form:not(.filter-form, .action-form, .upvote-form) {
-        grid-template-columns: 1fr; 
+    form:not(.filter-form, .action-form, .upvote-form, .comment-create-form, .reply-form) {
+        grid-template-columns: 1fr;
         max-width: none;
     }
 
-    form:not(.filter-form, .action-form, .upvote-form) .button {
-        grid-column: 1 / 2; 
-        justify-self: stretch; 
+    form:not(.filter-form, .action-form, .upvote-form, .comment-create-form, .reply-form) .button {
+        grid-column: 1 / 2;
+        justify-self: stretch;
     }
 
     fieldset {

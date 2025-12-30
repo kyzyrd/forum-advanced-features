@@ -21,6 +21,8 @@
         <span class="separator">|</span>
         {{ template "like_dislike_post" .Post }} {{ if eq $.UserID .Post.UserID }}
         <span class="separator">|</span>
+        <a href="/posts/edit/{{ .Post.ID }}" class="action-link">edit</a>
+        <span class="separator">|</span>
         <form method="POST" action="/posts/delete" class="action-form">
             <input type="hidden" name="post_id" value="{{ .Post.ID }}">
             <button type="submit" class="action-link delete-button">delete</button>

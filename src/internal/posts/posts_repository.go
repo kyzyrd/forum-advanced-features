@@ -93,7 +93,6 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 
 //--------------------------------------------------------------------------------------|
 
-// GetPost retrieves a single post by its ID.
 func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
 	var p models.Post
 	query := fmt.Sprintf(`
@@ -115,7 +114,6 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 
 //--------------------------------------------------------------------------------------|
 
-// GetPostComments retrieves all comments for a specific post, filtered by user visibility.
 func (r *DBRepo) GetPostComments(ctx context.Context, postID, userID int) ([]models.Comment, error) {
 	query := `SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
 					COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
@@ -175,7 +173,6 @@ func (r *DBRepo) scanComments(rows *sql.Rows, userID int) ([]models.Comment, err
 
 //--------------------------------------------------------------------------------------|
 
-// CreatePost creates a new post in the database.
 func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int, imageURL string) (*models.Post, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -232,7 +229,41 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 
 //--------------------------------------------------------------------------------------|
 
-// DeletePost removes a post and its associated data from the database.
+func (r *DBRepo) UpdatePost(ctx context.Context, postID int, title, body string, categoryIDs []int) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("could not begin transaction: %w", err)
+	}
+
+	defer func() {
+		if err != nil {
+			tx.Rollback()
+		}
+	}()
+
+	_, err = tx.ExecContext(ctx, `UPDATE posts SET title = ?, body = ?, approval_status = ?, approved = 0 WHERE id = ?`,
+		title, body, models.StatusPending, postID)
+	if err != nil {
+		return fmt.Errorf("failed to update post: %w", err)
+	}
+
+	_, err = tx.ExecContext(ctx, `DELETE FROM post_categories WHERE post_id = ?`, postID)
+	if err != nil {
+		return fmt.Errorf("failed to clear old categories: %w", err)
+	}
+
+	for _, catID := range categoryIDs {
+		_, err = tx.ExecContext(ctx, `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`, postID, catID)
+		if err != nil {
+			return fmt.Errorf("failed to link category %d: %w", catID, err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+//--------------------------------------------------------------------------------------|
+
 func (r *DBRepo) DeletePost(ctx context.Context, id int) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
 	return err
@@ -286,7 +317,6 @@ func (r *DBRepo) GetParentPostID(ctx context.Context, targetID int, targetType s
 
 //--------------------------------------------------------------------------------------|
 
-// GetPendingPosts retrieves all posts that are currently pending approval.
 func (r *DBRepo) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at, p.approval_status, p.approved
@@ -312,7 +342,6 @@ func (r *DBRepo) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
 
 //--------------------------------------------------------------------------------------|
 
-// ApprovePost sets the status of a post to 'approved'.
 func (r *DBRepo) ApprovePost(ctx context.Context, postID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 1 WHERE id = ?`, models.StatusApproved, postID)
 	return err
@@ -320,7 +349,6 @@ func (r *DBRepo) ApprovePost(ctx context.Context, postID int) error {
 
 //--------------------------------------------------------------------------------------|
 
-// RejectPost sets the status of a post to 'rejected'.
 func (r *DBRepo) RejectPost(ctx context.Context, postID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 0 WHERE id = ?`, models.StatusRejected, postID)
 	return err

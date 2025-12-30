@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"log"
 	"net/http"
 	"src/internal/auth"
 	"src/internal/comments"
@@ -79,7 +80,9 @@ func PromoteUserHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateSto
 			return
 		}
 
-		_ = repo.ResolveModRequest(r.Context(), targetUserID, models.StatusApproved)
+		if err := repo.ResolveModRequest(r.Context(), targetUserID, models.StatusApproved); err != nil {
+			log.Printf("[warning] failed to resolve mod request for user %d: %v", targetUserID, err)
+		}
 
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 	}

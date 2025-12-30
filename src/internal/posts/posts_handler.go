@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"src/internal/auth"
@@ -70,14 +69,8 @@ func GetPostsHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *
 // GetPostHandler handles retrieving a single post and its comments.
 func GetPostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		parts := strings.Split(r.URL.Path, "/")
-		if len(parts) < 3 {
-			http.Error(w, "Invalid post ID", http.StatusBadRequest)
-			return
-		}
-
-		postID := utils.ParseInt(parts[2])
-		if postID == 0 {
+		postID, err := utils.ExtractIDFromPath(r.URL.Path, 2)
+		if err != nil {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
@@ -245,6 +238,124 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 	}
 
 	return UploadURLPrefix + newFileName, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+// EditPostHandler handles rendering the edit form and processing the update.
+func EditPostHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
+
+		postID, err := utils.ExtractIDFromPath(r.URL.Path, 3)
+		if err != nil {
+			http.Error(w, "Invalid post ID", http.StatusBadRequest)
+			return
+		}
+
+		post, err := repo.GetPost(r.Context(), postID, userID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				web.NotFound(w, r, ts, userID, role)
+				return
+			}
+			web.InternalServerError(w, r, ts, err, userID, role)
+			return
+		}
+
+		if post.UserID != userID {
+			http.Error(w, "Forbidden: You do not own this post", http.StatusForbidden)
+			return
+		}
+
+		if r.Method == http.MethodGet {
+			handleEditPostGET(w, r, post, categoriesRepo, authRepo, ts, sm)
+			return
+		}
+
+		handleEditPostPOST(w, r, post, repo, categoriesRepo, authRepo, ts, sm)
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func handleEditPostGET(w http.ResponseWriter, r *http.Request, post *models.Post, categoriesRepo *categories.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) {
+	userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
+
+	categoriesList, err := categoriesRepo.GetCategories(r.Context())
+	if err != nil {
+		web.InternalServerError(w, r, ts, err, userID, role)
+		return
+	}
+
+	selectedCategories := make(map[int]bool)
+	for _, c := range post.Categories {
+		selectedCategories[c.ID] = true
+	}
+
+	ts.RenderTemplate(w, "edit_post.html", map[string]any{
+		"Post":               post,
+		"Categories":         categoriesList,
+		"SelectedCategories": selectedCategories,
+		"UserID":             userID,
+		"UserRole":           role,
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func handleEditPostPOST(w http.ResponseWriter, r *http.Request, post *models.Post, repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) {
+	userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	title := r.FormValue("title")
+	body := r.FormValue("body")
+	categoryIDs := parseCategoryIDs(r.Form["category_ids"])
+
+	renderForm := func(w http.ResponseWriter, errorMsg string) {
+		categoriesList, err := categoriesRepo.GetCategories(r.Context())
+		if err != nil {
+			web.InternalServerError(w, r, ts, err, userID, role)
+			return
+		}
+
+		selectedCategories := make(map[int]bool)
+		for _, id := range categoryIDs {
+			selectedCategories[id] = true
+		}
+
+		post.Title = title
+		post.Body = body
+
+		ts.RenderTemplate(w, "edit_post.html", map[string]any{
+			"Post":               post,
+			"Categories":         categoriesList,
+			"SelectedCategories": selectedCategories,
+			"UserID":             userID,
+			"UserRole":           role,
+			"Error":              errorMsg,
+		})
+	}
+
+	if err := errmsg.ValidatePostTitle(title); err != nil {
+		renderForm(w, err.Error())
+		return
+	}
+	if err := errmsg.ValidatePostBody(body); err != nil {
+		renderForm(w, err.Error())
+		return
+	}
+
+	if err := repo.UpdatePost(r.Context(), post.ID, title, body, categoryIDs); err != nil {
+		web.InternalServerError(w, r, ts, err, userID, role)
+		return
+	}
+
+	http.Redirect(w, r, fmt.Sprintf("/posts/%d", post.ID), http.StatusSeeOther)
 }
 
 //--------------------------------------------------------------------------------------|

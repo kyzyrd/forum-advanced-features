@@ -8,12 +8,10 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-// DBRepo handles database operations for the moderator package.
 type DBRepo struct {
 	db *sql.DB
 }
 
-// NewDBRepo creates a new moderator repository.
 func NewDBRepo(db *sql.DB) *DBRepo {
 	return &DBRepo{db: db}
 }
