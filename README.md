@@ -132,7 +132,7 @@ erDiagram
 
 ---
 
-## 🛠️ Installation & Setup
+## Installation & Setup
 
 ### 1. Environment Configuration
 Create a `.env` file in the `src/` directory to configure the platform:
@@ -179,5 +179,3 @@ go run cmd/server/main.go
 *   **Responsive Media:** Built-in image upload handling with server-side compression and class-based reactive scaling.
 *   **User Feedback:** Dynamic error handling and standardized layout data passing for a smooth, single-page-style experience.
 
----
-*Built with precision for Tomorrow School.*
