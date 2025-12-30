@@ -120,16 +120,16 @@ func (r *sqlRepository) GetPost(ctx context.Context, postID, userID int) (*model
 //--------------------------------------------------------------------------------------|
 
 func (r *sqlRepository) GetPostComments(ctx context.Context, postID, userID int, role string) ([]models.Comment, error) {
-	query := `SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
+	query := fmt.Sprintf(`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
 					COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
 					COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
 					COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
 					c.approval_status, c.approved
 			 FROM comments c
 			 JOIN users u ON c.user_id = u.id
-			 LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
+			 LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = '%s'
 			 WHERE c.post_id = ?
-			 GROUP BY c.id`
+			 GROUP BY c.id`, models.TargetComment)
 
 	if role == models.RoleUser || userID == 0 {
 		query = fmt.Sprintf("SELECT * FROM (%s) WHERE approved = 1 OR user_id = ? ORDER BY created_at ASC", query)
@@ -270,9 +270,9 @@ func (r *sqlRepository) Vote(ctx context.Context, userID, targetID int, targetTy
 	var authorID int
 	var query string
 	switch targetType {
-	case "post":
+	case models.TargetPost:
 		query = `SELECT user_id FROM posts WHERE id = ?`
-	case "comment":
+	case models.TargetComment:
 		query = `SELECT user_id FROM comments WHERE id = ?`
 	default:
 		return errors.New("invalid target type")
@@ -302,7 +302,7 @@ func (r *sqlRepository) Vote(ctx context.Context, userID, targetID int, targetTy
 //--------------------------------------------------------------------------------------|
 
 func (r *sqlRepository) GetParentPostID(ctx context.Context, targetID int, targetType string) (int, error) {
-	if targetType == "post" {
+	if targetType == models.TargetPost {
 		return targetID, nil
 	}
 	var postID int

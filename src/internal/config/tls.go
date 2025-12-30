@@ -2,7 +2,9 @@ package config
 
 import (
 	"crypto/tls"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 )
 
@@ -41,7 +43,12 @@ func ConfigureTLS() *tls.Config {
 // RedirectToHTTPS redirects HTTP requests to HTTPS
 func RedirectToHTTPS(port int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		target := "https://" + r.Host + r.URL.Path
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host // Fallback if no port or error
+		}
+
+		target := fmt.Sprintf("https://%s:%d%s", host, port, r.URL.Path)
 		if r.URL.RawQuery != "" {
 			target += "?" + r.URL.RawQuery
 		}

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"src/internal/comments"
@@ -95,71 +96,41 @@ func (h *Handler) PromoteUser(w http.ResponseWriter, r *http.Request) {
 
 // ApprovePost handles the administrative approval of a post.
 func (h *Handler) ApprovePost(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	postID := utils.ParseInt(r.FormValue("post_id"))
-	if err := h.PostsRepo.ApprovePost(r.Context(), postID); err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
-	}
-
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	h.handleContentStatus(w, r, "post_id", h.PostsRepo.ApprovePost)
 }
 
 //--------------------------------------------------------------------------------------|
 
 // RejectPost handles the administrative rejection of a post.
 func (h *Handler) RejectPost(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	postID := utils.ParseInt(r.FormValue("post_id"))
-	if err := h.PostsRepo.RejectPost(r.Context(), postID); err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
-	}
-
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	h.handleContentStatus(w, r, "post_id", h.PostsRepo.RejectPost)
 }
 
 //--------------------------------------------------------------------------------------|
 
 // ApproveComment handles the administrative approval of a comment.
 func (h *Handler) ApproveComment(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	commentID := utils.ParseInt(r.FormValue("comment_id"))
-	if err := h.CommentsRepo.ApproveComment(r.Context(), commentID); err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
-	}
-
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.ApproveComment)
 }
 
 //--------------------------------------------------------------------------------------|
 
 // RejectComment handles the administrative rejection of a comment.
 func (h *Handler) RejectComment(w http.ResponseWriter, r *http.Request) {
+	h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.RejectComment)
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (h *Handler) handleContentStatus(w http.ResponseWriter, r *http.Request, idParam string, action func(context.Context, int) error) {
 	identity := middleware.GetIdentity(r.Context())
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	commentID := utils.ParseInt(r.FormValue("comment_id"))
-	if err := h.CommentsRepo.RejectComment(r.Context(), commentID); err != nil {
+	id := utils.ParseInt(r.FormValue(idParam))
+	if err := action(r.Context(), id); err != nil {
 		web.InternalServerError(w, r, h.Templates, err, identity)
 		return
 	}

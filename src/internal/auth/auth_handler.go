@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"src/internal/middleware"
+
 	"src/internal/models"
 	"src/internal/sessions"
 	"src/internal/utils"
@@ -33,16 +33,19 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.Method == http.MethodGet {
+	switch r.Method {
+	case http.MethodGet:
 		h.Templates.RenderTemplate(w, "register.html", web.LayoutData{
 			Data: map[string]any{},
 		})
 		return
-	}
-	if r.Method != http.MethodPost {
+	case http.MethodPost:
+		// continue to process registration
+	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Invalid form data", http.StatusBadRequest)
 		return
@@ -109,13 +112,15 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.Method == http.MethodGet {
+	switch r.Method {
+	case http.MethodGet:
 		h.Templates.RenderTemplate(w, "login.html", web.LayoutData{
 			Data: map[string]any{},
 		})
 		return
-	}
-	if r.Method != http.MethodPost {
+	case http.MethodPost:
+		// continue to process login
+	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -200,20 +205,7 @@ func clearAuthCookie(w http.ResponseWriter) {
 	})
 }
 
-//--------------------------------------------------------------------------------------|
 
-func RequireAuth(handler http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		identity := middleware.GetIdentity(r.Context())
-		if identity.ID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-		handler(w, r)
-	}
-}
-
-//--------------------------------------------------------------------------------------|
 
 func (h *Handler) handleSuccessfulLogin(w http.ResponseWriter, r *http.Request, userID int, role string) {
 	session, err := h.Sessions.CreateSession(r.Context(), userID)

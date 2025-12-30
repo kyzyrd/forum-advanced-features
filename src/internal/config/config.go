@@ -95,7 +95,7 @@ func Setup() (*Config, http.Handler, error) {
 	authCfg := auth.OAuthConfig{
 		GoogleClientID:     utils.Getenv("GOOGLE_CLIENT_ID", ""),
 		GoogleClientSecret: utils.Getenv("GOOGLE_CLIENT_SECRET", ""),
-		GoogleRedirectURI:  utils.Getenv("GOOGLE_REDIRECT_URI", "http://localhost:8080/auth/google/callback"),
+		GoogleRedirectURI:  utils.Getenv("GOOGLE_REDIRECT_URI", "https://localhost:8443/auth/google/callback"),
 		GithubClientID:     utils.Getenv("GITHUB_CLIENT_ID", ""),
 		GithubClientSecret: utils.Getenv("GITHUB_CLIENT_SECRET", ""),
 		ForceHTTPS:         forceHTTPS,

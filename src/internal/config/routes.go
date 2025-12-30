@@ -81,31 +81,31 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 	mux.HandleFunc("/auth/github/callback", authH.GithubCallback)
 
 	// Notification routes
-	mux.HandleFunc("/notifications", auth.RequireAuth(notificationH.List))
-	mux.HandleFunc("/notifications/mark-read", auth.RequireAuth(notificationH.MarkAsRead))
-	mux.HandleFunc("/notifications/mark-all-read", auth.RequireAuth(notificationH.MarkAllAsRead))
+	mux.HandleFunc("/notifications", middleware.RequireLogin(notificationH.List))
+	mux.HandleFunc("/notifications/mark-read", middleware.RequireLogin(notificationH.MarkAsRead))
+	mux.HandleFunc("/notifications/mark-all-read", middleware.RequireLogin(notificationH.MarkAllAsRead))
 
 
 	// Post routes
 	mux.HandleFunc("/posts", postH.GetPosts)
 	mux.HandleFunc("/posts/", postH.GetPost)
-	mux.HandleFunc("/posts/create", auth.RequireAuth(postH.CreatePost))
-	mux.HandleFunc("/posts/edit/", auth.RequireAuth(postH.EditPost))
-	mux.HandleFunc("/posts/delete", auth.RequireAuth(postH.DeletePost))
+	mux.HandleFunc("/posts/create", middleware.RequireLogin(postH.CreatePost))
+	mux.HandleFunc("/posts/edit/", middleware.RequireLogin(postH.EditPost))
+	mux.HandleFunc("/posts/delete", middleware.RequireLogin(postH.DeletePost))
 
 	// Comment routes
-	mux.HandleFunc("/comments/create", auth.RequireAuth(commentH.Create))
-	mux.HandleFunc("/comments/delete", auth.RequireAuth(commentH.Delete))
+	mux.HandleFunc("/comments/create", middleware.RequireLogin(commentH.Create))
+	mux.HandleFunc("/comments/delete", middleware.RequireLogin(commentH.Delete))
 
 	// Category routes
 	mux.HandleFunc("/categories", categoryH.List)
 	mux.HandleFunc("/categories/create", middleware.RequireAdmin()(categoryH.Create))
 
 	// Like routes
-	mux.HandleFunc("/likes", auth.RequireAuth(postH.Like))
+	mux.HandleFunc("/likes", middleware.RequireLogin(postH.Like))
 
 	// Moderator routes
-	mux.HandleFunc("/moderator/request", auth.RequireAuth(moderatorH.RequestModerator))
+	mux.HandleFunc("/moderator/request", middleware.RequireLogin(moderatorH.RequestModerator))
 	mux.HandleFunc("/moderator/report", middleware.RequireModerator()(moderatorH.ReportContent))
 
 	// Admin routes
