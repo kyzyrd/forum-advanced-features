@@ -246,12 +246,5 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request, repo *DBRepo, cfg 
 		}
 	}
 
-	session, err := sm.CreateSession(ctx, user.ID)
-	if err != nil {
-		web.InternalServerError(w, r, ts, err, user.ID, user.Role)
-		return
-	}
-
-	SetAuthCookie(w, session.ID, session.ExpiresAt, cfg.ForceHTTPS)
-	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	handleSuccessfulLogin(w, r, ts, sm, user.ID, user.Role, cfg.ForceHTTPS)
 }

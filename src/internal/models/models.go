@@ -26,6 +26,9 @@ const (
 	ReportStatusPending   = "pending"
 	ReportStatusResolved  = "resolved"
 	ReportStatusDismissed = "dismissed"
+
+	TargetPost    = "post"
+	TargetComment = "comment"
 )
 
 //--------------------------------------------------------------------------------------|

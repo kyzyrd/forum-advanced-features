@@ -6,7 +6,6 @@ import (
 
 	"src/internal/auth"
 	"src/internal/errmsg"
-	"src/internal/models"
 	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
@@ -17,13 +16,7 @@ import (
 // GetCategoriesHandler handles retrieving the list of all categories.
 func GetCategoriesHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 
 		categoriesList, err := repo.GetCategories(r.Context())
 		if err != nil {
@@ -44,13 +37,7 @@ func GetCategoriesHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateS
 // CreateCategoryHandler handles the creation of a new category.
 func CreateCategoryHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "category_create.html", map[string]any{

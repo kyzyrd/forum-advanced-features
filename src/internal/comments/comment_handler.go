@@ -22,7 +22,7 @@ import (
 // CreateCommentHandler handles the creation of a new comment.
 func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -41,11 +41,6 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 		body := r.FormValue("body")
 
 		renderForm := func(w http.ResponseWriter, errorMsg, body string, postID, userID int) {
-			user, _ := authRepo.GetByID(r.Context(), userID)
-			role := models.RoleUser
-			if user != nil {
-				role = user.Role
-			}
 
 			post, err := postsRepo.GetPost(r.Context(), postID, userID)
 			if err != nil {
@@ -98,11 +93,6 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 				http.Error(w, "Post not found", http.StatusNotFound)
 				return
 			}
-			user, _ := authRepo.GetByID(r.Context(), userID)
-			role := models.RoleUser
-			if user != nil {
-				role = user.Role
-			}
 			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
@@ -115,12 +105,7 @@ func CreateCommentHandler(repo *DBRepo, postsRepo *posts.DBRepo, authRepo *auth.
 // DeleteCommentHandler handles the deletion of a comment.
 func DeleteCommentHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return

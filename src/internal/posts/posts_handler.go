@@ -35,27 +35,21 @@ const (
 // GetPostsHandler handles retrieving a list of posts with filtering and pagination.
 func GetPostsHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		limit, offset := web.GetLimitOffset(r)
-		categoryID, _ := strconv.Atoi(r.URL.Query().Get("category"))
+		categoryID := utils.ParseInt(r.URL.Query().Get("category"))
 		filter := r.URL.Query().Get("filter")
 
 		posts, err := repo.GetPosts(r.Context(), userID, categoryID, filter, limit, offset)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID, models.RoleUser) // Fallback to user role on error before fetching role
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 
 		categoriesList, err := categoriesRepo.GetCategories(r.Context())
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID, models.RoleUser)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
-		}
-
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
 		}
 
 		ts.RenderTemplate(w, "posts.html", web.LayoutData{
@@ -83,18 +77,13 @@ func GetPostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, 
 			return
 		}
 
-		postID, err := strconv.Atoi(parts[2])
-		if err != nil {
+		postID := utils.ParseInt(parts[2])
+		if postID == 0 {
 			http.Error(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
 
-		userID := utils.GetUserID(r.Context(), r, sm)
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 
 		post, err := repo.GetPost(r.Context(), postID, userID)
 
@@ -128,12 +117,7 @@ func GetPostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, 
 // CreatePostHandler handles the creation of a new post.
 func CreatePostHandler(repo *DBRepo, categoriesRepo *categories.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 
 		categoriesList, err := categoriesRepo.GetCategories(r.Context())
 		if err != nil {
@@ -269,12 +253,7 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 // DeletePostHandler handles the deletion of a post.
 func DeletePostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -321,12 +300,7 @@ func DeletePostHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStor
 // LikeHandler handles voting (like/dislike) on posts and comments.
 func LikeHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

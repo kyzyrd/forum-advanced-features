@@ -6,7 +6,7 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
-	"strconv"
+	"src/internal/utils"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -129,20 +129,18 @@ func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore, userID 
 //--------------------------------------------------------------------------------------|
 
 func GetLimitOffset(r *http.Request) (int, int) {
-	limitStr := r.URL.Query().Get("limit")
-	limit, err := strconv.Atoi(limitStr)
+	limit := utils.ParseInt(r.URL.Query().Get("limit"))
 
-	if err != nil || limit <= 0 {
+	if limit <= 0 {
 		limit = DefaultLimit
 	}
 	if limit > MaxLimit {
 		limit = MaxLimit
 	}
 
-	offsetStr := r.URL.Query().Get("offset")
-	offset, err := strconv.Atoi(offsetStr)
+	offset := utils.ParseInt(r.URL.Query().Get("offset"))
 
-	if err != nil || offset < 0 {
+	if offset < 0 {
 		offset = 0
 	}
 

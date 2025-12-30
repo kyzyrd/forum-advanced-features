@@ -24,9 +24,10 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const (
-	defaultPort      = 8080
-	defaultDBPath    = "./assets/database/forum.db"
-	DefaultStaticDir = "./assets/static/"
+	defaultPort       = 8080
+	defaultDBPath     = "./assets/database/forum.db"
+	defaultSchemaPath = "./assets/database/schema.sql"
+	DefaultStaticDir  = "./assets/static/"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -56,9 +57,9 @@ func Setup() (*Config, error) {
 
 	port := utils.GetIntEnv("PORT", defaultPort)
 	dbPath := utils.Getenv("DB_PATH", defaultDBPath)
-	schemaPath := utils.Getenv("SCHEMA_PATH", "./assets/database/schema.sql")
+	schemaPath := utils.Getenv("SCHEMA_PATH", defaultSchemaPath)
 	templateDir := utils.Getenv("TEMPLATE_DIR", "")
-	staticDir := utils.Getenv("STATIC_DIR", "")
+	staticDir := utils.Getenv("STATIC_DIR", DefaultStaticDir)
 
 	oauthCfg := OAuthConfig{
 		GoogleClientID:     utils.Getenv("GOOGLE_CLIENT_ID", ""),
@@ -136,13 +137,13 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/moderator/report", middleware.RequireModerator(authRepo, sessionManager, templateStore)(moderator.ReportContentHandler(moderatorRepo, authRepo, templateStore, sessionManager)))
 
 	http.HandleFunc("/admin", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.AdminDashboardHandler(adminRepo, postsRepo, commentsRepo, templateStore, sessionManager)))
-	http.HandleFunc("/admin/users/promote", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.PromoteUserHandler(adminRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/users/promote", middleware.RequireAdmin(authRepo, sessionManager, templateStore)(admin.PromoteUserHandler(adminRepo, authRepo, templateStore, sessionManager)))
 
-	http.HandleFunc("/admin/posts/approve", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.ApprovePostHandler(postsRepo, templateStore, sessionManager)))
-	http.HandleFunc("/admin/posts/reject", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.RejectPostHandler(postsRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/posts/approve", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.ApprovePostHandler(postsRepo, authRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/posts/reject", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.RejectPostHandler(postsRepo, authRepo, templateStore, sessionManager)))
 
-	http.HandleFunc("/admin/comments/approve", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.ApproveCommentHandler(commentsRepo, templateStore, sessionManager)))
-	http.HandleFunc("/admin/comments/reject", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.RejectCommentHandler(commentsRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/comments/approve", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.ApproveCommentHandler(commentsRepo, authRepo, templateStore, sessionManager)))
+	http.HandleFunc("/admin/comments/reject", middleware.RequireModerator(authRepo, sessionManager, templateStore)(admin.RejectCommentHandler(commentsRepo, authRepo, templateStore, sessionManager)))
 
 	cfg := &Config{
 		DB:       db,

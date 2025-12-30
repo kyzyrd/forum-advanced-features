@@ -26,8 +26,8 @@ func (r *DBRepo) GetPendingModRequests(ctx context.Context) ([]models.ModeratorR
 		SELECT mr.id, mr.user_id, u.username, mr.status, mr.requested_at
 		FROM moderator_requests mr
 		JOIN users u ON u.id = mr.user_id
-		WHERE mr.status = 'pending'
-		ORDER BY mr.requested_at ASC`)
+		WHERE mr.status = ?
+		ORDER BY mr.requested_at ASC`, models.StatusPending)
 	if err != nil {
 		return nil, err
 	}
@@ -52,8 +52,8 @@ func (r *DBRepo) GetPendingReports(ctx context.Context) ([]models.Report, error)
 		SELECT re.id, re.reporter_id, u.username, re.target_type, re.target_id, re.reason, re.description, re.status, re.created_at
 		FROM reports re
 		JOIN users u ON u.id = re.reporter_id
-		WHERE re.status = 'pending'
-		ORDER BY re.created_at ASC`)
+		WHERE re.status = ?
+		ORDER BY re.created_at ASC`, models.ReportStatusPending)
 	if err != nil {
 		return nil, err
 	}
@@ -75,5 +75,27 @@ func (r *DBRepo) GetPendingReports(ctx context.Context) ([]models.Report, error)
 // UpdateUserRole updates the role of a user in the database.
 func (r *DBRepo) UpdateUserRole(ctx context.Context, userID int, role string) error {
 	_, err := r.db.ExecContext(ctx, "UPDATE users SET role = ? WHERE id = ?", role, userID)
+	return err
+}
+
+//--------------------------------------------------------------------------------------|
+
+// ResolveModRequest updates a moderator request with the reviewer's decision.
+func (r *DBRepo) ResolveModRequest(ctx context.Context, userID int, status string) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE moderator_requests 
+		SET status = ?
+		WHERE user_id = ?`, status, userID)
+	return err
+}
+
+//--------------------------------------------------------------------------------------|
+
+// ResolveReport marks a content report as resolved.
+func (r *DBRepo) ResolveReport(ctx context.Context, reportID int, status string) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE reports 
+		SET status = ?
+		WHERE id = ?`, status, reportID)
 	return err
 }

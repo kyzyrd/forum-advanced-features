@@ -25,6 +25,14 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
+const postSelectFields = `p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
+		COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+		COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+		COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
+		p.approval_status, p.approved`
+
+//--------------------------------------------------------------------------------------|
+
 // GetPosts retrieves a slice of posts based on the provided filters.
 func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
 	var whereClause string
@@ -39,7 +47,7 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 		whereClause += ` WHERE p.user_id = ?`
 		whereArgs = append(whereArgs, userID)
 	} else if filter == "liked" && userID > 0 {
-		whereClause += ` JOIN likes l2 ON l2.target_id = p.id AND l2.target_type = 'post' AND l2.user_id = ? AND l2.value = 1`
+		whereClause += fmt.Sprintf(` JOIN likes l2 ON l2.target_id = p.id AND l2.target_type = '%s' AND l2.user_id = ? AND l2.value = 1`, models.TargetPost)
 		whereArgs = append(whereArgs, userID)
 	}
 
@@ -89,17 +97,15 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 // GetPost retrieves a single post by its ID.
 func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
 	var p models.Post
-	err := r.db.QueryRowContext(ctx,
-		`SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
-                COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-                COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-                COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
-                p.approval_status, p.approved
-         FROM posts p
-         JOIN users u ON p.user_id = u.id
-         LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
-         WHERE p.id = ?
-         GROUP BY p.id`, userID, postID).Scan(
+	query := fmt.Sprintf(`
+		SELECT %s
+		FROM posts p
+		JOIN users u ON p.user_id = u.id
+		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = '%s'
+		WHERE p.id = ?
+		GROUP BY p.id`, postSelectFields, models.TargetPost)
+
+	err := r.db.QueryRowContext(ctx, query, userID, postID).Scan(
 		&p.ID, &p.UserID, &p.Username, &p.Title, &p.Body, &p.ImageURL, &p.CreatedAt, &p.Likes, &p.Dislikes, &p.UserLike, &p.ApprovalStatus, &p.Approved)
 	if err != nil {
 		return nil, err
@@ -389,16 +395,12 @@ func (r *DBRepo) fetchCategoriesForPosts(ctx context.Context, posts []models.Pos
 //--------------------------------------------------------------------------------------|
 
 func (r *DBRepo) buildPostsQuery(userID int, whereClause, role string) string {
-	baseSelect := `
-		SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
-			COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-			COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-			COALESCE(SUM(CASE WHEN l.target_id = p.id AND l.target_type = 'post' AND l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like,
-			p.approval_status, p.approved
+	baseSelect := fmt.Sprintf(`
+		SELECT %s
 		FROM posts p
 		JOIN users u ON p.user_id = u.id
-		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = 'post'
-	`
+		LEFT JOIN likes l ON l.target_id = p.id AND l.target_type = '%s'
+	`, postSelectFields, models.TargetPost)
 
 	if role == models.RoleUser || userID == 0 {
 		return fmt.Sprintf(`

@@ -9,7 +9,6 @@ import (
 	"src/internal/sessions"
 	"src/internal/utils"
 	"src/internal/web"
-	"strconv"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -17,13 +16,8 @@ import (
 // AdminDashboardHandler renders the control panel for moderators and administrators.
 func AdminDashboardHandler(repo *DBRepo, postsRepo *posts.DBRepo, commentsRepo *comments.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
 		authRepo := auth.NewDBRepo(repo.db)
-		user, _ := authRepo.GetByID(r.Context(), userID)
-		role := models.RoleUser
-		if user != nil {
-			role = user.Role
-		}
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 
 		requests, err := repo.GetPendingModRequests(r.Context())
 		if err != nil {
@@ -65,26 +59,28 @@ func AdminDashboardHandler(repo *DBRepo, postsRepo *posts.DBRepo, commentsRepo *
 //--------------------------------------------------------------------------------------|
 
 // PromoteUserHandler handles HTTP requests to promote a user to moderator.
-func PromoteUserHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func PromoteUserHandler(repo *DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		userIDStr := r.FormValue("user_id")
-		targetUserID, err := strconv.Atoi(userIDStr)
-		if err != nil {
+		targetUserID := utils.ParseInt(r.FormValue("user_id"))
+		if targetUserID == 0 {
 			http.Error(w, "Invalid user ID", http.StatusBadRequest)
 			return
 		}
 
-		err = repo.UpdateUserRole(r.Context(), targetUserID, models.RoleModerator)
+		err := repo.UpdateUserRole(r.Context(), targetUserID, models.RoleModerator)
 		if err != nil {
-			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
+
+		// Mark mod request as approved
+		_ = repo.ResolveModRequest(r.Context(), targetUserID, models.StatusApproved)
 
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 	}
@@ -93,17 +89,17 @@ func PromoteUserHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.Sessio
 //--------------------------------------------------------------------------------------|
 
 // ApprovePostHandler handles the administrative approval of a post.
-func ApprovePostHandler(postsRepo *posts.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func ApprovePostHandler(postsRepo *posts.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		postID, _ := strconv.Atoi(r.FormValue("post_id"))
+		postID := utils.ParseInt(r.FormValue("post_id"))
 		if err := postsRepo.ApprovePost(r.Context(), postID); err != nil {
-			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 
@@ -114,17 +110,17 @@ func ApprovePostHandler(postsRepo *posts.DBRepo, ts *web.TemplateStore, sm *sess
 //--------------------------------------------------------------------------------------|
 
 // RejectPostHandler handles the administrative rejection of a post.
-func RejectPostHandler(postsRepo *posts.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func RejectPostHandler(postsRepo *posts.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		postID, _ := strconv.Atoi(r.FormValue("post_id"))
+		postID := utils.ParseInt(r.FormValue("post_id"))
 		if err := postsRepo.RejectPost(r.Context(), postID); err != nil {
-			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 
@@ -135,17 +131,17 @@ func RejectPostHandler(postsRepo *posts.DBRepo, ts *web.TemplateStore, sm *sessi
 //--------------------------------------------------------------------------------------|
 
 // ApproveCommentHandler handles the administrative approval of a comment.
-func ApproveCommentHandler(commentsRepo *comments.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func ApproveCommentHandler(commentsRepo *comments.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		commentID, _ := strconv.Atoi(r.FormValue("comment_id"))
+		commentID := utils.ParseInt(r.FormValue("comment_id"))
 		if err := commentsRepo.ApproveComment(r.Context(), commentID); err != nil {
-			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 
@@ -156,17 +152,17 @@ func ApproveCommentHandler(commentsRepo *comments.DBRepo, ts *web.TemplateStore,
 //--------------------------------------------------------------------------------------|
 
 // RejectCommentHandler handles the administrative rejection of a comment.
-func RejectCommentHandler(commentsRepo *comments.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
+func RejectCommentHandler(commentsRepo *comments.DBRepo, authRepo *auth.DBRepo, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID := utils.GetUserID(r.Context(), r, sm)
+		userID, role := utils.GetUserIDAndRole(r.Context(), r, sm, authRepo)
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		commentID, _ := strconv.Atoi(r.FormValue("comment_id"))
+		commentID := utils.ParseInt(r.FormValue("comment_id"))
 		if err := commentsRepo.RejectComment(r.Context(), commentID); err != nil {
-			web.InternalServerError(w, r, ts, err, userID, models.RoleAdmin)
+			web.InternalServerError(w, r, ts, err, userID, role)
 			return
 		}
 

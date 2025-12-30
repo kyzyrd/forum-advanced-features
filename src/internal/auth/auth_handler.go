@@ -81,14 +81,7 @@ func RegisterHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionMa
 			return
 		}
 
-		session, err := sm.CreateSession(r.Context(), user.ID)
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, user.ID, user.Role)
-			return
-		}
-
-		SetAuthCookie(w, session.ID, session.ExpiresAt, forceHTTPS)
-		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+		handleSuccessfulLogin(w, r, ts, sm, user.ID, user.Role, forceHTTPS)
 	}
 }
 
@@ -140,14 +133,7 @@ func LoginHandler(repo *DBRepo, ts *web.TemplateStore, sm *sessions.SessionManag
 			return
 		}
 
-		session, err := sm.CreateSession(r.Context(), user.ID)
-		if err != nil {
-			web.InternalServerError(w, r, ts, err, user.ID, user.Role)
-			return
-		}
-
-		SetAuthCookie(w, session.ID, session.ExpiresAt, forceHTTPS)
-		http.Redirect(w, r, "/posts", http.StatusSeeOther)
+		handleSuccessfulLogin(w, r, ts, sm, user.ID, user.Role, forceHTTPS)
 	}
 }
 
@@ -187,7 +173,6 @@ func SetAuthCookie(w http.ResponseWriter, sessionID string, expiresAt time.Time,
 }
 
 func clearAuthCookie(w http.ResponseWriter) {
-	// Not strictly needing forceHTTPS for clearing as it sets expiration in past
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_id",
 		Value:    "",
@@ -209,4 +194,17 @@ func RequireAuth(sm *sessions.SessionManager, handler http.HandlerFunc) http.Han
 		}
 		handler(w, r)
 	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func handleSuccessfulLogin(w http.ResponseWriter, r *http.Request, ts *web.TemplateStore, sm *sessions.SessionManager, userID int, role string, forceHTTPS bool) {
+	session, err := sm.CreateSession(r.Context(), userID)
+	if err != nil {
+		web.InternalServerError(w, r, ts, err, userID, role)
+		return
+	}
+
+	SetAuthCookie(w, session.ID, session.ExpiresAt, forceHTTPS)
+	http.Redirect(w, r, "/posts", http.StatusSeeOther)
 }
