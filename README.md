@@ -4,51 +4,52 @@ A powerful, **Hacker News inspired** web forum built with Go. This platform faci
 
 ---
 
-## 🚀 Technologies Used
+## Technologies Used
 
-* **Core Engine:** Go (Golang) 1.22+
-* **Framework:** Standard Library (`net/http`) — zero external web frameworks for maximum performance.
-* **Storage:** SQLite3 with sophisticated schema constraints.
-* **Architecture:** Clean Repository Pattern for decoupled database and handler logic.
-* **Security:** 
-    * Industry-standard `bcrypt` for cryptographic password hashing.
-    * Database-backed session management with UTC-accurate expiration.
-    * Role-Based Access Control (RBAC) for Admins, Moderators, and Users.
-    * **OAuth2 Integration:** Seamless login via Google and GitHub.
+*   **Core Engine:** Go (Golang) 1.22+
+*   **Framework:** Standard Library (`net/http`) — zero external web frameworks for maximum performance.
+*   **Storage:** SQLite3 with sophisticated schema constraints and CGO-enabled drivers.
+*   **Architecture:** **Clean Architecture** with a strict Repository Pattern to decouple database operations from HTTP handlers.
+*   **UI/UX:** Vanilla CSS with a modular design system (Reset, Typography, Components, Forms).
+*   **Security:** 
+    *   Industry-standard `bcrypt` for cryptographic password hashing.
+    *   Database-backed session management with UTC-accurate expiration.
+    *   **Tiered RBAC (Role-Based Access Control):** Granular permissions for Admins, Moderators, and Users.
+    *   **OAuth2 Integration:** Seamless login via Google and GitHub.
 
 ---
 
-## 📂 Project Architecture
+## Project Architecture
 
-The codebase follows a modular, package-based architecture designed for scalability and maintainability.
+The codebase follows a modular, package-based architecture designed for high maintainability and definitive separation of concerns.
 
 ```text
 forum/
 └── src/
     ├── cmd/server/             # Application entrypoint
-    ├── internal/               # Core business logic
-    │   ├── admin/              # Dashboard for promotion and report management
+    ├── internal/               # Core business logic (Internal-only)
+    │   ├── admin/              # Management dashboard and promotion logic
     │   ├── auth/               # RBAC, Session handling, and OAuth logic
     │   ├── categories/         # Taxonomic content organization
     │   ├── comments/           # Hierarchical discussion engine
-    │   ├── middleware/         # Security and role-verification layers
-    │   ├── moderator/          # Content reporting and moderation workflows
-    │   ├── posts/              # Main content lifecycle and voting systems
+    │   ├── middleware/         # Security, recovery, and role-verification layers
+    │   ├── models/             # Unified data structures and status constants
+    │   ├── posts/              # Main content lifecycle and complex filtering
     │   ├── sessions/           # Robust session lifecycle manager
-    │   ├── utils/              # Environment and context helpers
-    │   └── web/                # High-performance template rendering engine
+    │   ├── utils/              # Centralized permission and environment helpers
+    │   └── web/                # High-performance, role-aware template engine
     ├── assets/
-    │   ├── static/             # Optimized CSS & static assets
+    │   ├── static/             # Scoped CSS modules (admin.css, components.css, etc.)
     │   ├── database/           # SQLite DB and automated schema migrations
-    │   └── templates/          # Role-aware HTML components
+    │   └── templates/          # Hierarchical, role-adaptive HTML components
     └── go.mod                  # Dependency management
 ```
 
 ---
 
-## 📊 Database Topology
+## Database Topology
 
-Our database schema is engineered for integrity, featuring cascading deletes and complex unique constraints to ensure data consistency.
+Our database schema is engineered for integrity, featuring cascading deletes, complex unique constraints, and status-driven content visibility.
 
 ```mermaid
 erDiagram
@@ -85,7 +86,7 @@ erDiagram
         int parent_id FK
         string body
         int depth
-        string approval_status
+        string approval_status "pending | approved | rejected"
         boolean approved
         datetime created_at
     }
@@ -107,14 +108,15 @@ erDiagram
     MODERATOR_REQUESTS {
         int id PK
         int user_id FK
+        datetime requested_at
     }
     REPORTS {
         int id PK
         int reporter_id FK
-        string target_type
+        string target_type "post | comment"
         int target_id
         string reason
-        string status
+        string status "pending | resolved"
     }
 
     USERS ||--o{ SESSIONS : "manages"
@@ -133,7 +135,7 @@ erDiagram
 ## 🛠️ Installation & Setup
 
 ### 1. Environment Configuration
-Create a `.env` file in the `src/` directory:
+Create a `.env` file in the `src/` directory to configure the platform:
 
 ```env
 PORT=8080
@@ -149,43 +151,33 @@ GITHUB_CLIENT_ID=your_id
 GITHUB_CLIENT_SECRET=your_secret
 ```
 
-### 2. Standard Execution
+### 2. Execution
 ```bash
-cd src
-go mod tidy
+# Clone and enter directory
+cd forum/src
+
+# Install dependencies and start the engine
 go run cmd/server/main.go
 ```
 
-### 3. Docker Deployment (Recommended)
-```bash
-cd src
-chmod +x runserver.sh
-./runserver.sh 127.0.0.1:8080
-```
-
 ---
 
-## ✨ Features
+## Features
 
-### 🔐 Multi-Role Access Control
-*   **Users:** Create posts, participate in nested discussions, and vote on content.
-*   **Moderators:** Review reported content and manage community quality.
-*   **Administrators:** Promote users, manage categories, and oversee the entire dashboard.
+### Secure Permission Engine
+*   **Role-Adaptive Dashboards:** A centralized management interface that dynamically adjusts features based on the user's role (Moderator vs. Admin).
+*   **Global Deletion Synergy:** Staff (Moderators/Admins) have the authority to remove any content, while regular users retain control over their own contributions.
+*   **Centralized Authorization:** A dedicated `CanManageContent` engine ensures consistent permission enforcement across lahat handlers.
 
-### 🗨️ Discussion & Networking
-*   **Nested Comments:** Deep-threading support with visual indentation.
-*   **Categorization:** Multi-tag support for organizing posts.
-*   **Dynamic Voting:** Real-time point tracking for posts and comments.
+### Sophisticated Content Lifecycle
+*   **Approval Workflow:** Highly regulated content submission process where new posts/comments enter a `pending` state for staff review.
+*   **Nested Discussions:** Deeply recursive comment engine with visual threading and depth limitations.
+*   **Intelligent Filtering:** Sort posts by popularity, freshness, category, or participation status.
 
-### 🛡️ Security First
-*   **CSRF Protection:** Secure cookie handling with `SameSite=Lax` for seamless OAuth flow.
-*   **Data Integrity:** Automated migrations via `schema.sql` ensure structural consistency.
-*   **Strict Validation:** Server-side verification for all user inputs and image uploads.
-
----
-
-## ⚖️ License
-Distributed under the MIT License. See `LICENSE` for more information.
+### Modern Minimalist Aesthetic
+*   **Scoped Styling:** Separation of concerns between component-level CSS and template structure.
+*   **Responsive Media:** Built-in image upload handling with server-side compression and class-based reactive scaling.
+*   **User Feedback:** Dynamic error handling and standardized layout data passing for a smooth, single-page-style experience.
 
 ---
 *Built with precision for Tomorrow School.*
