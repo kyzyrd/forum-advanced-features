@@ -2,12 +2,12 @@ package sessions
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"src/internal/models"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -58,11 +58,7 @@ func (sm *SessionManager) DeleteSession(ctx context.Context, id string) error {
 //--------------------------------------------------------------------------------------|
 
 func (s *DBSessionStorage) CreateSession(ctx context.Context, userID int, ttl time.Duration) (*models.Session, error) {
-	idBytes := make([]byte, 32)
-	if _, err := rand.Read(idBytes); err != nil {
-		return nil, errors.New("failed to generate session ID")
-	}
-	id := base64.URLEncoding.EncodeToString(idBytes)
+	id := uuid.New().String()
 
 	now := time.Now().UTC().Truncate(time.Second)
 	expiresAt := now.Add(ttl).Truncate(time.Second)

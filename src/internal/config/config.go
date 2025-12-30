@@ -30,8 +30,10 @@ const (
 //--------------------------------------------------------------------------------------|
 
 type Config struct {
-	DB   *sql.DB
-	Port int
+	DB       *sql.DB
+	Port     int
+	CertFile string
+	KeyFile  string
 }
 
 //--------------------------------------------------------------------------------------|
@@ -113,9 +115,14 @@ func Setup() (*Config, http.Handler, error) {
 	mux := http.NewServeMux()
 	handler := RegisterRoutes(mux, container)
 
+	certFile := utils.Getenv("CERT_FILE", "./cert.pem")
+	keyFile := utils.Getenv("KEY_FILE", "./key.pem")
+
 	cfg := &Config{
-		DB:   db,
-		Port: port,
+		DB:       db,
+		Port:     port,
+		CertFile: certFile,
+		KeyFile:  keyFile,
 	}
 
 	return cfg, handler, nil

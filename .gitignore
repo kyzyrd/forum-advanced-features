@@ -25,3 +25,13 @@
 
 # The development database file
 /assets/database/*.db
+# ----------------------------------------
+# Security and Configuration
+# ----------------------------------------
+# Environment variables (may contain secrets)
+.env
+
+# TLS/SSL certificates
+*.pem
+*.key
+*.crt

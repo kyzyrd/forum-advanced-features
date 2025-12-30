@@ -23,24 +23,59 @@ func main() {
 	}
 	defer cfg.Close()
 
-	addr := fmt.Sprintf(":%d", cfg.Port)
-	srv := &http.Server{
-		Addr:    addr,
-		Handler: handler,
+	// Configure HTTPS server
+	httpsAddr := fmt.Sprintf(":%d", cfg.Port)
+	httpAddr := fmt.Sprintf(":%d", 8080) // HTTP redirect server
+
+	tlsConfig := config.ConfigureTLS()
+
+	httpsServer := &http.Server{
+		Addr:         httpsAddr,
+		Handler:      handler,
+		TLSConfig:    tlsConfig,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  60 * time.Second,
 	}
+
+	// HTTP redirect server
+	httpServer := &http.Server{
+		Addr:         httpAddr,
+		Handler:      config.RedirectToHTTPS(cfg.Port),
+		ReadTimeout:  5 * time.Second,
+		WriteTimeout: 5 * time.Second,
+	}
+
+	// Graceful shutdown handler
 	go func() {
 		<-ctx.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(ctx); err != nil {
-			log.Printf("[error] server shutdown: %v", err)
-		} else {
-			log.Printf("[server] server shutdown gracefully")
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutdownCancel()
+
+		log.Println("[server] shutting down...")
+
+		if err := httpsServer.Shutdown(shutdownCtx); err != nil {
+			log.Printf("[error] HTTPS server shutdown: %v", err)
+		}
+
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			log.Printf("[error] HTTP server shutdown: %v", err)
+		}
+
+		log.Println("[server] server shutdown gracefully")
+	}()
+
+	// Start HTTP redirect server
+	go func() {
+		log.Printf("[server] HTTP redirect server running at http://localhost%s", httpAddr)
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Printf("[error] HTTP server failed: %v", err)
 		}
 	}()
 
-	log.Printf("[server] running at http://localhost:%d", cfg.Port)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("[fatal] server failed: %v", err)
+	// Start HTTPS server
+	log.Printf("[server] HTTPS server running at https://localhost%s", httpsAddr)
+	if err := httpsServer.ListenAndServeTLS(cfg.CertFile, cfg.KeyFile); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("[fatal] HTTPS server failed: %v", err)
 	}
 }

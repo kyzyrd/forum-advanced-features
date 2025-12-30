@@ -15,7 +15,14 @@ import (
 //--------------------------------------------------------------------------------------|
 
 func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
-	handler := middleware.Identity(c.Sessions, c.AuthRepo)(mux)
+	// Apply middleware in order: Recovery -> Security Headers -> Rate Limiting -> Identity
+	handler := middleware.RecoverPanic(
+		middleware.SecurityHeaders(
+			middleware.NewRateLimiter(100).Limit( // 100 requests per minute
+				middleware.Identity(c.Sessions, c.AuthRepo)(mux),
+			),
+		),
+	)
 
 	mux.Handle("/static/", http.StripPrefix("/static/", web.FileServer(c.StaticDir)))
 
