@@ -68,13 +68,13 @@ func Setup() (*Config, error) {
 	http.HandleFunc("/auth/github/callback", auth.GithubCallbackHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/posts", posts.GetPostsHandler(db, templateStore, sessionManager))
 	http.HandleFunc("/posts/", posts.GetPostHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/posts/create", posts.CreatePostHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/posts/delete", posts.DeletePostHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/comments/create", comments.CreateCommentHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/comments/delete", comments.DeleteCommentHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/posts/create", auth.RequireAuth(sessionManager, posts.CreatePostHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/posts/delete", auth.RequireAuth(sessionManager, posts.DeletePostHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/comments/create", auth.RequireAuth(sessionManager, comments.CreateCommentHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/comments/delete", auth.RequireAuth(sessionManager, comments.DeleteCommentHandler(db, templateStore, sessionManager)))
 	http.HandleFunc("/categories", categories.GetCategoriesHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/categories/create", categories.CreateCategoryHandler(db, templateStore, sessionManager))
-	http.HandleFunc("/likes", posts.LikeHandler(db, templateStore, sessionManager))
+	http.HandleFunc("/categories/create", auth.RequireAuth(sessionManager, categories.CreateCategoryHandler(db, templateStore, sessionManager)))
+	http.HandleFunc("/likes", auth.RequireAuth(sessionManager, posts.LikeHandler(db, templateStore, sessionManager)))
 
 	cfg := &Config{
 		DB:       db,

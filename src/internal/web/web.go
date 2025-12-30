@@ -32,7 +32,7 @@ func NewTemplateStore() (*TemplateStore, error) {
 	dir := utils.Getenv("TEMPLATE_DIR", defaultTemplateDir)
 	layout := filepath.Join(dir, "layout.html")
 
-	tmpls := map[string][]string{
+	templates := map[string][]string{
 		"post.html":            {layout, filepath.Join(dir, "post.html"), filepath.Join(dir, "like_dislike.html"), filepath.Join(dir, "comments.html")},
 		"posts.html":           {layout, filepath.Join(dir, "posts.html"), filepath.Join(dir, "like_dislike.html")},
 		"login.html":           {layout, filepath.Join(dir, "login.html")},
@@ -44,7 +44,7 @@ func NewTemplateStore() (*TemplateStore, error) {
 	}
 
 	parsed := make(map[string]*template.Template)
-	for name, files := range tmpls {
+	for name, files := range templates {
 		t, err := template.ParseFiles(files...)
 		if err != nil {
 			return nil, err

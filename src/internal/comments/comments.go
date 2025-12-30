@@ -30,15 +30,10 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
+// CreateCommentHandler handles the creation of a new comment.
 func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
-		if userID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -57,44 +52,20 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 		body := r.FormValue("body")
 
 		renderForm := func(w http.ResponseWriter, errorMsg, body string, postID, userID int) {
-			repo := posts.NewDBRepo(db)
-			post, err := repo.GetPost(r.Context(), postID, userID)
+			postsRepo := posts.NewDBRepo(db)
+			post, err := postsRepo.GetPost(r.Context(), postID, userID)
 			if err != nil {
 				web.InternalServerError(w, r, ts, err, userID)
 				return
 			}
 
-			rows, err := db.QueryContext(r.Context(),
-				`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
-		        COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-		        COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-		        COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
-		 FROM comments c
-		 JOIN users u ON c.user_id = u.id
-		 LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
-		 WHERE c.post_id = ?
-		 GROUP BY c.id
-		 ORDER BY c.created_at ASC`, userID, postID)
+			comments, err := postsRepo.GetPostComments(r.Context(), postID, userID)
 			if err != nil {
 				web.InternalServerError(w, r, ts, err, userID)
 				return
 			}
-			defer rows.Close()
 
-			var comments []models.Comment
-			for rows.Next() {
-				var c models.Comment
-				var parentID sql.NullInt64
-				if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body,
-					&c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
-					web.InternalServerError(w, r, ts, err, userID)
-					return
-				}
-				c.ParentID = parentID
-				comments = append(comments, c)
-			}
-
-			organized := posts.OrganizeComments(comments, posts.MaxCommentDepth)
+			organized := posts.OrganizeComments(comments, models.MaxCommentDepth)
 			ts.RenderTemplate(w, "post.html", map[string]any{
 				"Post":     post,
 				"Comments": organized,
@@ -143,15 +114,10 @@ func CreateCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 //--------------------------------------------------------------------------------------|
 
+// DeleteCommentHandler handles the deletion of a comment.
 func DeleteCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
-		if userID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -186,6 +152,7 @@ func DeleteCommentHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 //--------------------------------------------------------------------------------------|
 
+// CreateComment adds a internal/models.Comment to the database.
 func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body string, parentID sql.NullInt64) error {
 	var depth int
 	if parentID.Valid {
@@ -198,7 +165,7 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 			log.Printf("Error checking parent comment depth: %v", err)
 			return fmt.Errorf("database query error: %w", err)
 		}
-		if depth >= 9 {
+		if depth >= models.MaxCommentDepth {
 			return errmsg.ErrCommentDepthExceeded
 		}
 		depth++
@@ -208,7 +175,7 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 		VALUES (?, ?, ?, ?, ?)`, userID, postID, parentID, body, depth)
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
-			return errmsg.ErrPostNotFound
+			return errmsg.ErrForeignKeyConstraint
 		}
 		log.Printf("CreateComment error: %v", err)
 	}
@@ -217,6 +184,7 @@ func (r *DBRepo) CreateComment(ctx context.Context, userID, postID int, body str
 
 //--------------------------------------------------------------------------------------|
 
+// DeleteComment removes a comment from the database.
 func (r *DBRepo) DeleteComment(ctx context.Context, commentID, userID int) (int, error) {
 	var postID int
 	var commentUserID int

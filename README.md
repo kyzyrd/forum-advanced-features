@@ -1,6 +1,6 @@
 # FORUM
 
-Go-based and **Hacker News inspired** web **Forum** for user communication, post categorization, and interaction with likes/dislikes, using **SQLite** for data storage and secure authentication.
+Go-based and **Hacker News inspired** web **Forum** for user communication, post categorization, and interaction with likes/dislikes, including **image upload support**, using **SQLite** for data storage and secure authentication.
 
 ---
 
@@ -50,6 +50,7 @@ forum/
     │       └── web.go          
     └── assets/
         ├── static/             # All CSS files
+        │   └── uploads/        # Directory for uploaded images
         ├── database/
         |   ├── forum.db        # SQLlite database stores all entries
         │   └── schema.sql      # Database schema (run at startup for migrations)
@@ -84,6 +85,7 @@ erDiagram
         int user_id FK
         string title
         string body
+        string image_url
         datetime created_at
     }
     COMMENTS {
@@ -185,7 +187,7 @@ chmod +x runserver.sh
 ## Usage
 
 * **Register/Login**: Create an account using traditional forms or with **Google/GitHub OAuth2**.
-* **Posts**: View all posts at `/posts`, create at `/posts/create`, view a single post at `/posts/<id>`.
+* **Posts**: View all posts at `/posts`, create at `/posts/create` (with optional **JPEG, PNG, or GIF image upload**, max 20MB), view a single post at `/posts/<id>`.
 * **Filtering**: Filter posts by category via `/posts?category=<id>` or by user-specific types (created, liked) via the dropdown on the posts page.
 * **Comments**: Add/delete comments on post detail pages (`/posts/<id>`). The system supports **nested comments** up to a depth of 9.
 * **Categories**: View all categories at `/categories`, and create a new category at `/categories/create`.
@@ -198,7 +200,7 @@ chmod +x runserver.sh
 
 * **Password Encryption**: Uses the industry-standard `golang.org/x/crypto/bcrypt` for secure, slow password hashing.
 * **Cookies**: Secure session cookies are used with `HttpOnly`, and configured to be `Secure` (HTTPS only) and `SameSite=Strict`.
-* **Input Validation**: All user-submitted data is validated (email format, username length, password complexity, content lengths) via `errmsg.go`.
+* **Input Validation**: All user-submitted data is validated (email format, username length, password complexity, content lengths, and **image size/format**) via `errormessage.go` and specific handlers.
 * **Database Constraints**: Security and integrity are enforced at the database level with foreign keys, cascading deletes, unique indexes on email/username, and check constraints on content length in `schema.sql`.
 
 ---

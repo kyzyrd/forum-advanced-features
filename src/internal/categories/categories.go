@@ -26,6 +26,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
+// GetCategoriesHandler handles retrieving the list of all categories.
 func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
@@ -44,15 +45,10 @@ func GetCategoriesHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessio
 
 //--------------------------------------------------------------------------------------|
 
+// CreateCategoryHandler handles the creation of a new category.
 func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
-		if userID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
 		if r.Method == http.MethodGet {
 			ts.RenderTemplate(w, "category_create.html", map[string]any{
 				"UserID": userID,
@@ -98,6 +94,7 @@ func CreateCategoryHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.Sessi
 
 //--------------------------------------------------------------------------------------|
 
+// GetCategories retrieves all categories from the database.
 func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM categories ORDER BY name ASC`)
 	if err != nil {
@@ -118,6 +115,7 @@ func (r *DBRepo) GetCategories(ctx context.Context) ([]models.Category, error) {
 
 //--------------------------------------------------------------------------------------|
 
+// CreateCategory adds a new category to the database.
 func (r *DBRepo) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
 	result, err := r.db.ExecContext(ctx, `INSERT INTO categories (name) VALUES (?)`, name)
 	if err != nil {

@@ -367,3 +367,16 @@ func clearAuthCookie(w http.ResponseWriter) {
 		SameSite: http.SameSiteStrictMode,
 	})
 }
+
+//--------------------------------------------------------------------------------------|
+
+func RequireAuth(sm *sessions.SessionManager, handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userID := utils.GetUserID(r.Context(), r, sm)
+		if userID == 0 {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		handler(w, r)
+	}
+}

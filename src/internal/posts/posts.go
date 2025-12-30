@@ -24,7 +24,6 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const (
-	MaxCommentDepth = 9
 	MaxImageSize    = 20 << 20 // 20 MB
 	UploadDir       = "./assets/static/uploads"
 	UploadURLPrefix = "/static/uploads/"
@@ -42,6 +41,7 @@ func NewDBRepo(db *sql.DB) *DBRepo {
 
 //--------------------------------------------------------------------------------------|
 
+// GetPostsHandler handles retrieving a list of posts with filtering and pagination.
 func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
@@ -76,6 +76,7 @@ func GetPostsHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMana
 
 //--------------------------------------------------------------------------------------|
 
+// GetPostHandler handles retrieving a single post and its comments.
 func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
@@ -104,38 +105,13 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 			return
 		}
 
-		rows, err := db.QueryContext(r.Context(),
-			`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
-                    COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
-                    COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
-                    COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
-             FROM comments c
-             JOIN users u ON c.user_id = u.id
-             LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
-             WHERE c.post_id = ?
-             GROUP BY c.id
-             ORDER BY c.created_at ASC`, userID, postID)
+		comments, err := repo.GetPostComments(r.Context(), postID, userID)
 		if err != nil {
 			web.InternalServerError(w, r, ts, err, userID)
 			return
 		}
-		defer rows.Close()
 
-		var comments []models.Comment
-		for rows.Next() {
-			var c models.Comment
-			var parentID sql.NullInt64
-			if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
-				web.InternalServerError(w, r, ts, err, userID)
-				return
-			}
-
-			c.ViewerID = userID
-			c.ParentID = parentID
-			comments = append(comments, c)
-		}
-
-		organizedComments := OrganizeComments(comments, MaxCommentDepth)
+		organizedComments := OrganizeComments(comments, models.MaxCommentDepth)
 		ts.RenderTemplate(w, "post.html", map[string]any{
 			"Post":     post,
 			"Comments": organizedComments,
@@ -146,15 +122,10 @@ func GetPostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManag
 
 //--------------------------------------------------------------------------------------|
 
+// CreatePostHandler handles the creation of a new post.
 func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
-		if userID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
 		repo := NewDBRepo(db)
 
 		categoriesRepo := categories.NewDBRepo(db)
@@ -190,7 +161,6 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 			return
 		}
 
-		// Max upload size 20MB
 		r.Body = http.MaxBytesReader(w, r.Body, MaxImageSize)
 		if err := r.ParseMultipartForm(MaxImageSize); err != nil {
 			renderForm(w, "image is too big", "", "", nil)
@@ -214,7 +184,7 @@ func CreatePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 		if err != nil {
 			if errors.Is(err, http.ErrMissingFile) {
 				// No file uploaded, that's fine
-			} else if strings.Contains(err.Error(), "too big") || strings.Contains(err.Error(), "format") {
+			} else if errors.Is(err, errmsg.ErrImageTooBig) || errors.Is(err, errmsg.ErrInvalidImageFormat) {
 				renderForm(w, err.Error(), title, body, categoryIDs)
 				return
 			} else {
@@ -243,7 +213,7 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 	defer file.Close()
 
 	if handler.Size > MaxImageSize {
-		return "", errors.New("image is too big")
+		return "", errmsg.ErrImageTooBig
 	}
 
 	// Validate file type
@@ -265,7 +235,7 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 	case "image/gif":
 		ext = ".gif"
 	default:
-		return "", errors.New("Invalid image format. Only JPEG, PNG and GIF are allowed.")
+		return "", errmsg.ErrInvalidImageFormat
 	}
 
 	// Save file with unique name
@@ -290,15 +260,10 @@ func handleImageUpload(r *http.Request, userID int) (string, error) {
 
 //--------------------------------------------------------------------------------------|
 
+// DeletePostHandler handles the deletion of a post.
 func DeletePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
-		if userID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -330,15 +295,10 @@ func DeletePostHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionMa
 
 // --------------------------------------------------------------------------------------|
 
+// LikeHandler handles voting (like/dislike) on posts and comments.
 func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// TODO: need to get rid of it since it's violating DRY
 		userID := utils.GetUserID(r.Context(), r, sm)
-		if userID == 0 {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
-		}
-
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -423,6 +383,7 @@ func LikeHandler(db *sql.DB, ts *web.TemplateStore, sm *sessions.SessionManager)
 
 //--------------------------------------------------------------------------------------|
 
+// GetPosts retrieves a slice of posts based on the provided filters.
 func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
 	query := `
         SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at,
@@ -473,6 +434,7 @@ func (r *DBRepo) GetPosts(ctx context.Context, userID, categoryID int, filter st
 
 //--------------------------------------------------------------------------------------|
 
+// GetPost retrieves a single post by its ID.
 func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
 	var p models.Post
 	err := r.db.QueryRowContext(ctx,
@@ -495,6 +457,42 @@ func (r *DBRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post,
 
 //--------------------------------------------------------------------------------------|
 
+// GetPostComments retrieves all comments for a specific post.
+func (r *DBRepo) GetPostComments(ctx context.Context, postID, userID int) ([]models.Comment, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth,
+					COALESCE(SUM(CASE WHEN l.value = 1 THEN 1 ELSE 0 END), 0) AS likes,
+					COALESCE(SUM(CASE WHEN l.value = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+					COALESCE(SUM(CASE WHEN l.user_id = ? THEN l.value ELSE 0 END), 0) AS user_like
+			 FROM comments c
+			 JOIN users u ON c.user_id = u.id
+			 LEFT JOIN likes l ON l.target_id = c.id AND l.target_type = 'comment'
+			 WHERE c.post_id = ?
+			 GROUP BY c.id
+			 ORDER BY c.created_at ASC`, userID, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var comments []models.Comment
+	for rows.Next() {
+		var c models.Comment
+		var parentID sql.NullInt64
+		if err := rows.Scan(&c.ID, &c.UserID, &c.PostID, &c.Username, &c.Body, &c.CreatedAt, &parentID, &c.Depth, &c.Likes, &c.Dislikes, &c.UserLike); err != nil {
+			return nil, err
+		}
+
+		c.ViewerID = userID
+		c.ParentID = parentID
+		comments = append(comments, c)
+	}
+	return comments, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+// CreatePost creates a new post in the database.
 func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string, categoryIDs []int, imageURL string) (*models.Post, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -533,6 +531,7 @@ func (r *DBRepo) CreatePost(ctx context.Context, userID int, title, body string,
 
 //--------------------------------------------------------------------------------------|
 
+// DeletePost removes a post and its associated data from the database.
 func (r *DBRepo) DeletePost(ctx context.Context, id, userID int) error {
 	var postUserID int
 	err := r.db.QueryRowContext(ctx, `SELECT user_id FROM posts WHERE id = ?`, id).Scan(&postUserID)
@@ -628,6 +627,7 @@ func parseCategoryIDs(ids []string) []int {
 
 //--------------------------------------------------------------------------------------|
 
+// OrganizeComments transforms a flat slice of comments into a nested hierarchy.
 func OrganizeComments(comments []models.Comment, maxDepth int) []models.Comment {
 	commentMap := make(map[int]*models.Comment)
 	for i := range comments {

@@ -15,6 +15,7 @@ var (
 	ErrParentCommentNotFound = errors.New("parent comment not found")
 	ErrCommentDepthExceeded  = errors.New("comment depth limit exceeded")
 	ErrUniqueConstraint      = errors.New("unique constraint violation")
+	ErrForeignKeyConstraint  = errors.New("foreign key constraint violation")
 )
 
 var (
@@ -29,6 +30,8 @@ var (
 	ErrInvalidPostTitle    = errors.New("post title must be 1-200 characters")
 	ErrInvalidPostBody     = errors.New("post body must be 1-3000 characters")
 	ErrInvalidCommentBody  = errors.New("comment body must be 1-1250 characters")
+	ErrImageTooBig         = errors.New("image is too big")
+	ErrInvalidImageFormat  = errors.New("invalid image format")
 )
 
 //--------------------------------------------------------------------------------------|
