@@ -1,8 +1,9 @@
 # ----------------------------------------
 # Compiled application and packages
 # ----------------------------------------
-# Go build artifacts (the main executable)
+# Go build artifacts
 /forum
+/bin/
 
 # Dependency cache
 /vendor/
@@ -20,11 +21,11 @@
 .DS_Store
 
 # IDE and editor temporary files
-# Example for VS Code
 .vscode/
 
 # The development database file
 /assets/database/*.db
+
 # ----------------------------------------
 # Security and Configuration
 # ----------------------------------------
@@ -32,6 +33,4 @@
 .env
 
 # TLS/SSL certificates
-*.pem
-*.key
-*.crt
+/certs/

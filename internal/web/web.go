@@ -1,0 +1,169 @@
+package web
+
+import (
+	"errors"
+	"html/template"
+	"log"
+	"net/http"
+	"path/filepath"
+	"forum/internal/models"
+	"forum/internal/utils"
+	"strings"
+)
+
+//--------------------------------------------------------------------------------------|
+
+const (
+	defaultTemplateDir = "./assets/templates/"
+	defaultStaticDir   = "./assets/static/"
+
+	DefaultLimit = 10
+	MaxLimit     = 100
+)
+
+//--------------------------------------------------------------------------------------|
+
+type TemplateStore struct {
+	templates map[string]*template.Template
+}
+
+//--------------------------------------------------------------------------------------|
+
+type LayoutData struct {
+	UserID   int
+	UserRole string
+	Data     any
+}
+
+//--------------------------------------------------------------------------------------|
+
+func NewTemplateStore(dir string) (*TemplateStore, error) {
+	if dir == "" {
+		dir = defaultTemplateDir
+	}
+	layout := filepath.Join(dir, "layout.html")
+
+	templates := map[string][]string{
+		"post.html":              {layout, filepath.Join(dir, "post.html"), filepath.Join(dir, "like_dislike.html"), filepath.Join(dir, "comments.html")},
+		"posts.html":             {layout, filepath.Join(dir, "posts.html"), filepath.Join(dir, "like_dislike.html")},
+		"login.html":             {layout, filepath.Join(dir, "login.html")},
+		"register.html":          {layout, filepath.Join(dir, "register.html")},
+		"categories.html":        {layout, filepath.Join(dir, "categories.html")},
+		"create_post.html":       {layout, filepath.Join(dir, "create_post.html")},
+		"edit_post.html":         {layout, filepath.Join(dir, "edit_post.html")},
+		"category_create.html":   {layout, filepath.Join(dir, "category_create.html")},
+		"admin_dashboard.html":   {layout, filepath.Join(dir, "admin_dashboard.html")},
+		"moderator_request.html": {layout, filepath.Join(dir, "moderator_request.html")},
+		"notifications.html":     {layout, filepath.Join(dir, "notifications.html")},
+		"error.html":             {layout, filepath.Join(dir, "error.html")},
+	}
+
+	parsed := make(map[string]*template.Template)
+	for name, files := range templates {
+		t, err := template.ParseFiles(files...)
+		if err != nil {
+			return nil, err
+		}
+		parsed[name] = t
+	}
+
+	return &TemplateStore{templates: parsed}, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
+	t, ok := ts.templates[name]
+	if !ok {
+		log.Printf("[error] Template '%s' not found in store", name)
+		http.Error(w, "Template not found", http.StatusInternalServerError)
+		return errors.New("template not found in store")
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	err := t.ExecuteTemplate(w, "layout", data)
+	if err != nil {
+		log.Printf("[template error] executing template '%s': %v", name, err)
+	}
+	return err
+}
+
+//--------------------------------------------------------------------------------------|
+
+func FileServer(dir string) http.Handler {
+	if dir == "" {
+		dir = defaultStaticDir
+	}
+	return http.FileServer(http.Dir(dir))
+}
+
+//--------------------------------------------------------------------------------------|
+
+func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error, identity *models.UserIdentity) {
+	log.Printf("[server error] %s %s: %v", r.Method, r.URL.Path, err)
+	w.WriteHeader(http.StatusInternalServerError)
+
+	ts.RenderTemplate(w, "error.html", LayoutData{
+		UserID:   identity.ID,
+		UserRole: identity.Role,
+		Data: map[string]string{
+			"Error":       "500 - Internal Server Error",
+			"Description": "We're sorry, but our server encountered an internal error.\n We've logged the issue and our team is looking into it.",
+		},
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore, identity *models.UserIdentity) {
+	log.Printf("[client error] %s %s: 404 Not Found", r.Method, r.URL.Path)
+	w.WriteHeader(http.StatusNotFound)
+
+	ts.RenderTemplate(w, "error.html", LayoutData{
+		UserID:   identity.ID,
+		UserRole: identity.Role,
+		Data: map[string]string{
+			"Error":       "404 - Not Found",
+			"Description": "The page you are looking for does not exist.",
+		},
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func GetLimitOffset(r *http.Request) (int, int) {
+	limit := utils.ParseInt(r.URL.Query().Get("limit"))
+
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	if limit > MaxLimit {
+		limit = MaxLimit
+	}
+
+	offset := utils.ParseInt(r.URL.Query().Get("offset"))
+
+	if offset < 0 {
+		offset = 0
+	}
+
+	return limit, offset
+}
+
+//--------------------------------------------------------------------------------------|
+
+// ExtractIDFromPath parses an integer ID from a specific segment of a URL path.
+func ExtractIDFromPath(path string, segmentIndex int) (int, error) {
+	parts := strings.Split(path, "/")
+	if len(parts) <= segmentIndex {
+		return 0, errors.New("invalid URL structure")
+	}
+
+	id := utils.ParseInt(parts[segmentIndex])
+	if id == 0 {
+		return 0, errors.New("invalid ID")
+	}
+
+	return id, nil
+}

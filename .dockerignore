@@ -9,14 +9,17 @@
 # ----------------------------------------
 # Local/Development Files to Exclude
 # ----------------------------------------
-# The runserver script is only for local dev/testing
-runserver.sh
-
-# The main executable generated during local development
+# Scripts and Binaries
+/runserver.sh
+/bin/
 /forum
 
 # The development database file
-/assets/database/forum.db
+/assets/database/*.db
 
-# The entire Go module cache, which can be huge
+# The entire Go module cache
 /vendor
+
+# Security and Configuration
+.env
+/certs/

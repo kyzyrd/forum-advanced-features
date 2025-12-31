@@ -16,6 +16,9 @@ A powerful, **Hacker News inspired** web forum built with Go. This platform faci
     *   Database-backed session management with UTC-accurate expiration.
     *   **Tiered RBAC (Role-Based Access Control):** Granular permissions for Admins, Moderators, and Users.
     *   **OAuth2 Integration:** Seamless login via Google and GitHub.
+    *   **Hardened HTTPS:** Mandatory TLS/SSL with HSTS (Strict-Transport-Security).
+    *   **Rate Limiting:** Sliding-window rate limiter to prevent brute-force and DoS attacks.
+    *   **Secure Headers:** CSP, XSS-Protection, and X-Frame-Options enforced.
 
 ---
 
@@ -25,25 +28,16 @@ The codebase follows a modular, package-based architecture designed for high mai
 
 ```text
 forum/
-└── src/
-    ├── cmd/server/             # Application entrypoint
-    ├── internal/               # Core business logic (Internal-only)
-    │   ├── admin/              # Management dashboard and promotion logic
-    │   ├── auth/               # RBAC, Session handling, and OAuth logic
-    │   ├── categories/         # Taxonomic content organization
-    │   ├── comments/           # Hierarchical discussion engine
-    │   ├── middleware/         # Security, recovery, and role-verification layers
-    │   ├── models/             # Unified data structures and status constants
-    │   ├── notifications/      # Real-time user notification engine
-    │   ├── posts/              # Main content lifecycle and complex filtering
-    │   ├── sessions/           # Robust session lifecycle manager
-    │   ├── utils/              # Centralized permission and environment helpers
-    │   └── web/                # High-performance, role-aware template engine
-    ├── assets/
-    │   ├── static/             # Scoped CSS modules (admin.css, components.css, etc.)
-    │   ├── database/           # SQLite DB and automated schema migrations
-    │   └── templates/          # Hierarchical, role-adaptive HTML components
-    └── go.mod                  # Dependency management
+├── assets/          # Templates, Static files, Database
+├── bin/             # External tools (mkcert, etc.)
+├── certs/           # SSL Certificates
+├── cmd/             # Application entrypoints (main.go)
+├── internal/        # Private application code (business logic)
+├── .env             # Environment configuration
+├── go.mod           # Go module definition
+├── Dockerfile       # Containerization setup
+├── runserver.sh     # Development automation script
+└── README.md        # Documentation
 ```
 
 ---
@@ -146,39 +140,54 @@ erDiagram
 ## Installation & Setup
 
 ### 1. Environment Configuration
-Create a `.env` file in the `src/` directory to configure the platform:
+Create a `.env` file in the project root:
 
 ```env
-PORT=8080
+PORT=8443
 DB_PATH=./assets/database/forum.db
-FORCE_HTTPS=false
+FORCE_HTTPS=true
+
+# TLS/SSL Certificates
+CERT_FILE=./certs/cert.pem
+KEY_FILE=./certs/key.pem
 
 # OAuth Credentials
-GOOGLE_CLIENT_ID=your_id
-GOOGLE_CLIENT_SECRET=your_secret
-GOOGLE_REDIRECT_URI=http://localhost:8080/auth/google/callback
+GOOGLE_CLIENT_ID=your_google_id
+GOOGLE_CLIENT_SECRET=your_google_secret
+GOOGLE_REDIRECT_URI=https://localhost:8443/auth/google/callback
 
-GITHUB_CLIENT_ID=your_id
-GITHUB_CLIENT_SECRET=your_secret
+GITHUB_CLIENT_ID=your_github_id
+GITHUB_CLIENT_SECRET=your_github_secret
+GITHUB_REDIRECT_URI=https://localhost:8443/auth/github/callback
 ```
 
-### 2. Execution
+### 2. SSL Certificate Generation
+For local development, you need self-signed certificates in the `certs/` folder:
 ```bash
-# Clone and enter directory
-cd forum/src
+mkdir -p certs
+openssl req -x509 -newkey rsa:4096 -keyout certs/key.pem -out certs/cert.pem -sha256 -days 365 -nodes
+```
 
-# Install dependencies and start the engine
+### 3. Execution
+```bash
+# Clone and enter root directory
+cd forum
+
+# Start the engine from root
 go run cmd/server/main.go
 ```
+
+> **Note:** Since the application enforces HSTS and uses self-signed certificates, your browser will show a security warning. Click **"Advanced"** -> **"Proceed to localhost"**. Always access the site via **`https://localhost:8443`**.
 
 ---
 
 ## Features
 
 ### Secure Permission Engine
-*   **Role-Adaptive Dashboards:** A centralized management interface that dynamically adjusts features based on the user's role (Moderator vs. Admin).
-*   **Global Deletion Synergy:** Staff (Moderators/Admins) have the authority to remove any content, while regular users retain control over their own contributions.
-*   **Centralized Authorization:** A dedicated `CanManageContent` engine ensures consistent permission enforcement across lahat handlers.
+*   **Tiered RBAC (Role-Based Access Control):** Granular permissions for Admins, Moderators, and Users.
+*   **Centralized Authorization:** A dedicated `CanManageContent` engine ensures consistent permission enforcement.
+*   **Rate Limiting:** Intelligent IP-based rate limiting with automatic cleanup of stale visitor data.
+*   **HTTP Method Enforcement:** Strict validation of HTTP methods (GET/POST) at the middleware layer.
 
 ### Sophisticated Content Lifecycle
 *   **Approval Workflow:** Highly regulated content submission process where new posts/comments enter a `pending` state for staff review.
