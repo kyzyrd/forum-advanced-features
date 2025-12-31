@@ -53,7 +53,7 @@ erDiagram
         string username UNIQUE
         string email UNIQUE
         string password_hash
-        string role "user | moderator | admin"
+        string role
         string google_id
         string github_id
         datetime created_at
@@ -70,7 +70,7 @@ erDiagram
         string title
         string body
         string image_url
-        string approval_status "pending | approved | rejected"
+        string approval_status
         boolean approved
         datetime created_at
     }
@@ -81,7 +81,7 @@ erDiagram
         int parent_id FK
         string body
         int depth
-        string approval_status "pending | approved | rejected"
+        string approval_status
         boolean approved
         datetime created_at
     }
@@ -97,8 +97,8 @@ erDiagram
         int id PK
         int user_id FK
         int target_id
-        string target_type "post | comment"
-        int value "1 | -1"
+        string target_type
+        int value
     }
     MODERATOR_REQUESTS {
         int id PK
@@ -108,18 +108,18 @@ erDiagram
     REPORTS {
         int id PK
         int reporter_id FK
-        string target_type "post | comment"
+        string target_type
         int target_id
         string reason
-        string status "pending | resolved"
+        string status
     }
     NOTIFICATIONS {
         int id PK
         int user_id FK
         int actor_id FK
-        string target_type "post | comment"
+        string target_type
         int target_id
-        string notification_type "like | dislike | comment"
+        string notification_type
         boolean is_read
         datetime created_at
     }
