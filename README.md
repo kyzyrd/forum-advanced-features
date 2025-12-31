@@ -133,6 +133,19 @@ erDiagram
     CATEGORIES ||--o{ POST_CATEGORIES : "defines"
     COMMENTS ||--o{ COMMENTS : "replies"
     REPORTS ||--|| USERS : "reported_by"
+    NOTIFICATIONS ||--|| USERS : "received_by"
+    NOTIFICATIONS ||--|| USERS : "sent_by"
+    MODERATOR_REQUESTS ||--|| USERS : "requested_by"
+    LIKES ||--|| USERS : "voted_by" ||--|| POSTS : "targets"
+    LIKES ||--|| USERS : "voted_by" ||--|| COMMENTS : "targets"
+    POSTS ||--|| CATEGORIES : "belongs_to"
+    COMMENTS ||--|| POSTS : "belongs_to"
+    COMMENTS ||--|| COMMENTS : "replies_to"
+    REPORTS ||--|| POSTS : "targets"
+    REPORTS ||--|| COMMENTS : "targets"
+    NOTIFICATIONS ||--|| POSTS : "targets"
+    NOTIFICATIONS ||--|| COMMENTS : "targets"
+    MODERATOR_REQUESTS ||--|| USERS : "requested_by"
 ```
 
 ---
