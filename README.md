@@ -111,7 +111,9 @@ erDiagram
         string target_type
         int target_id
         string reason
+        string description
         string status
+        datetime created_at
     }
     NOTIFICATIONS {
         int id PK
@@ -128,24 +130,15 @@ erDiagram
     USERS ||--o{ POSTS : "authors"
     USERS ||--o{ COMMENTS : "participates"
     USERS ||--o{ LIKES : "votes"
+    USERS ||--o{ REPORTS : "files"
     POSTS ||--o{ COMMENTS : "contains"
     POSTS ||--o{ POST_CATEGORIES : "tagged"
     CATEGORIES ||--o{ POST_CATEGORIES : "defines"
     COMMENTS ||--o{ COMMENTS : "replies"
-    REPORTS ||--|| USERS : "reported_by"
     NOTIFICATIONS ||--|| USERS : "received_by"
-    NOTIFICATIONS ||--|| USERS : "sent_by"
     MODERATOR_REQUESTS ||--|| USERS : "requested_by"
-    LIKES ||--|| USERS : "voted_by" ||--|| POSTS : "targets"
-    LIKES ||--|| USERS : "voted_by" ||--|| COMMENTS : "targets"
-    POSTS ||--|| CATEGORIES : "belongs_to"
-    COMMENTS ||--|| POSTS : "belongs_to"
-    COMMENTS ||--|| COMMENTS : "replies_to"
-    REPORTS ||--|| POSTS : "targets"
-    REPORTS ||--|| COMMENTS : "targets"
-    NOTIFICATIONS ||--|| POSTS : "targets"
-    NOTIFICATIONS ||--|| COMMENTS : "targets"
-    MODERATOR_REQUESTS ||--|| USERS : "requested_by"
+    POSTS ||--o{ REPORTS : "has"
+    COMMENTS ||--o{ REPORTS : "has"
 ```
 
 ---
@@ -187,7 +180,7 @@ openssl req -x509 -newkey rsa:4096 -keyout certs/key.pem -out certs/cert.pem -sh
 cd forum
 
 # Start the engine from root
-go run cmd/server/main.go
+go build -o server ./cmd/server/main.go && ./server
 ```
 
 > **Note:** Since the application enforces HSTS and uses self-signed certificates, your browser will show a security warning. Click **"Advanced"** -> **"Proceed to localhost"**. Always access the site via **`https://localhost:8443`**.
@@ -199,22 +192,23 @@ go run cmd/server/main.go
 ### Secure Permission Engine
 *   **Tiered RBAC (Role-Based Access Control):** Granular permissions for Admins, Moderators, and Users.
 *   **Centralized Authorization:** A dedicated `CanManageContent` engine ensures consistent permission enforcement.
-*   **Rate Limiting:** Intelligent IP-based rate limiting with automatic cleanup of stale visitor data.
+*   **Hardened Rate Limiting:** Fixed-window IP-based rate limiting (300 req/min) with intelligent static-asset exemption.
 *   **HTTP Method Enforcement:** Strict validation of HTTP methods (GET/POST) at the middleware layer.
 
 ### Sophisticated Content Lifecycle
-*   **Approval Workflow:** Highly regulated content submission process where new posts/comments enter a `pending` state for staff review.
+*   **Approval Workflow:** Regulated content submission where new posts/comments enter a `pending` state for staff review.
+*   **Community Reporting:** Integrated reporting system allowing users to flag inappropriate content for moderation.
+*   **Staff Dashboard:** Centralized hub for admins and moderators to approve content, promote users, and resolve reports.
 *   **Nested Discussions:** Deeply recursive comment engine with visual threading and depth limitations.
-*   **Intelligent Filtering:** Sort posts by popularity, freshness, category, or participation status.
 
 ### Modern Minimalist Aesthetic
 *   **Scoped Styling:** Separation of concerns between component-level CSS and template structure.
-*   **Responsive Media:** Built-in image upload handling with server-side compression and class-based reactive scaling.
-*   **User Feedback:** Dynamic error handling and standardized layout data passing for a smooth, single-page-style experience.
+*   **Responsive Media:** Built-in image upload handling with server-side validation and reactive scaling.
+*   **User Feedback:** Dynamic error handling and standardized layout data passing.
 
 ### Advanced User Engagement
-*   **Real-time Notifications:** Users are instantly notified when their posts receive likes, dislikes, or comments.
-*   **Activity Tracking:** Dedicated views for users to track their own posts and liked content.
-*   **Self-Correction:** Users can edit or delete their own posts and comments to correct mistakes or retracted statements.
-*   **Notification Center:** A central hub to manage unread notifications with quick navigation to the relevant discussion.
+*   **Engagement Notifications:** Users receive alerts for likes, dislikes, or comments on their content.
+*   **Activity Tracking:** Dedicated views for users to track their own interaction history.
+*   **Self-Correction:** Integrated editing and deletion tools for user-owned content.
+*   **Notification Center:** A central hub for managing unread notifications and quick navigation.
 

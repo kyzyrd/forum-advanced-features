@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -16,8 +17,8 @@ type RateLimiter struct {
 }
 
 type visitor struct {
-	lastSeen time.Time
-	count    int
+	windowStart time.Time
+	count       int
 }
 
 //--------------------------------------------------------------------------------------|
@@ -40,6 +41,12 @@ func NewRateLimiter(requestsPerMinute int) *RateLimiter {
 // Limit is a middleware that enforces rate limiting
 func (rl *RateLimiter) Limit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Skip rate limiting for static files
+		if len(r.URL.Path) >= 8 && r.URL.Path[:8] == "/static/" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		ip := getIP(r)
 
 		rl.mu.Lock()
@@ -48,8 +55,8 @@ func (rl *RateLimiter) Limit(next http.Handler) http.Handler {
 
 		if !exists {
 			rl.visitors[ip] = &visitor{
-				lastSeen: now,
-				count:    1,
+				windowStart: now,
+				count:       1,
 			}
 			rl.mu.Unlock()
 			next.ServeHTTP(w, r)
@@ -57,9 +64,9 @@ func (rl *RateLimiter) Limit(next http.Handler) http.Handler {
 		}
 
 		// Reset count if window has passed
-		if now.Sub(v.lastSeen) > rl.window {
+		if now.Sub(v.windowStart) > rl.window {
 			v.count = 1
-			v.lastSeen = now
+			v.windowStart = now
 			rl.mu.Unlock()
 			next.ServeHTTP(w, r)
 			return
@@ -73,7 +80,7 @@ func (rl *RateLimiter) Limit(next http.Handler) http.Handler {
 		}
 
 		v.count++
-		v.lastSeen = now
+		// We don't update windowStart here to maintain a fixed window
 		rl.mu.Unlock()
 
 		next.ServeHTTP(w, r)
@@ -90,7 +97,7 @@ func (rl *RateLimiter) cleanupVisitors() {
 	for range ticker.C {
 		rl.mu.Lock()
 		for ip, v := range rl.visitors {
-			if time.Since(v.lastSeen) > 10*time.Minute {
+			if time.Since(v.windowStart) > 10*time.Minute {
 				delete(rl.visitors, ip)
 			}
 		}
@@ -114,6 +121,10 @@ func getIP(r *http.Request) string {
 		return realIP
 	}
 
-	// Fall back to RemoteAddr
-	return r.RemoteAddr
+	// Fall back to RemoteAddr, stripping port
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

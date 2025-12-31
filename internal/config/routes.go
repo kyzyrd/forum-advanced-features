@@ -19,7 +19,7 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 	// Apply middleware in order: Recovery -> Security Headers -> Rate Limiting -> Identity
 	handler := middleware.RecoverPanic(
 		middleware.SecurityHeaders(
-			middleware.NewRateLimiter(100).Limit( // 100 requests per minute
+			middleware.NewRateLimiter(300).Limit( // 300 requests per minute
 				middleware.Identity(c.Sessions, c.AuthRepo)(mux),
 			),
 		),
@@ -106,7 +106,7 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 
 	// Moderator routes
 	mux.HandleFunc("/moderator/request", middleware.RequireLogin(moderatorH.RequestModerator))
-	mux.HandleFunc("/moderator/report", middleware.RequireModerator()(moderatorH.ReportContent))
+	mux.HandleFunc("/report", middleware.RequireLogin(moderatorH.ReportContent))
 
 	// Admin routes
 	mux.HandleFunc("/admin", middleware.RequireModerator()(adminH.Dashboard))
@@ -115,6 +115,7 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 	mux.HandleFunc("/admin/posts/approve", middleware.RequireModerator()(adminH.ApprovePost))
 	mux.HandleFunc("/admin/posts/reject", middleware.RequireModerator()(adminH.RejectPost))
 
+	mux.HandleFunc("/admin/reports/resolve", middleware.RequireModerator()(adminH.ResolveReport))
 	mux.HandleFunc("/admin/comments/approve", middleware.RequireModerator()(adminH.ApproveComment))
 	mux.HandleFunc("/admin/comments/reject", middleware.RequireModerator()(adminH.RejectComment))
 

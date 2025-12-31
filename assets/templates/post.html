@@ -3,7 +3,8 @@
     <h2 class="post-detail-title">{{ .Data.Post.Title }}</h2>
 
     <div class="post-meta-row post-detail-meta">
-        <span class="score">{{ .Data.Post.Likes }} points</span> by <span class="author">{{ .Data.Post.Username }}</span>
+        <span class="score">{{ .Data.Post.Likes }} points</span> by <span class="author">{{ .Data.Post.Username
+            }}</span>
         <span class="age">{{ .Data.Post.CreatedAt.Format "2006-01-02 15:04" }}</span>
 
         <span class="separator">|</span>
@@ -19,7 +20,26 @@
 
         {{ if $.UserID }}
         <span class="separator">|</span>
-        {{ template "like_dislike_post" .Data.Post }} {{ if eq $.UserID .Data.Post.UserID }}
+        {{ template "like_dislike_post" .Data.Post }}
+
+        <span class="separator">|</span>
+        <details class="report-details">
+            <summary class="action-link">report</summary>
+            <form method="POST" action="/report" class="inline-report-form">
+                <input type="hidden" name="target_type" value="post">
+                <input type="hidden" name="target_id" value="{{ .Data.Post.ID }}">
+                <select name="reason" required>
+                    <option value="irrelevant">Irrelevant</option>
+                    <option value="obscene">Obscene</option>
+                    <option value="illegal">Illegal</option>
+                    <option value="insulting">Insulting</option>
+                </select>
+                <input type="text" name="description" placeholder="Optional details..." maxlength="200">
+                <button type="submit" class="action-link">submit</button>
+            </form>
+        </details>
+
+        {{ if eq $.UserID .Data.Post.UserID }}
         <span class="separator">|</span>
         <a href="/posts/edit/{{ .Data.Post.ID }}" class="action-link">edit</a>
         <span class="separator">|</span>

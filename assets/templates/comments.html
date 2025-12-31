@@ -8,6 +8,23 @@
         <span class="separator">|</span>
         {{ template "like_dislike_comment" . }}
 
+        <span class="separator">|</span>
+        <details class="report-details" style="display:inline-block;">
+            <summary class="action-link">report</summary>
+            <form method="POST" action="/report" class="inline-report-form">
+                <input type="hidden" name="target_type" value="comment">
+                <input type="hidden" name="target_id" value="{{ .ID }}">
+                <select name="reason" required>
+                    <option value="irrelevant">Irrelevant</option>
+                    <option value="obscene">Obscene</option>
+                    <option value="illegal">Illegal</option>
+                    <option value="insulting">Insulting</option>
+                </select>
+                <input type="text" name="description" placeholder="Short description..." maxlength="100">
+                <button type="submit" class="action-link">submit</button>
+            </form>
+        </details>
+
         {{ if eq $.ViewerID .UserID }}
         <span class="separator">|</span>
         <form method="POST" action="/comments/delete" class="action-form">

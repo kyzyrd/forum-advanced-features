@@ -185,3 +185,64 @@ body {
         grid-column: 1 / 2;
     }
 }
+
+/* --- REPORT STYLES --- */
+.report-details {
+    display: inline-block;
+}
+
+.report-details summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.report-details summary::-webkit-details-marker {
+    display: none;
+}
+
+.inline-report-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #f6f6ef;
+    padding: 5px;
+    border: 1px solid #d0d0c0;
+    font-size: 8pt;
+    margin-top: 5px;
+}
+
+.inline-report-form select, 
+.inline-report-form input {
+    font-size: 8pt;
+    padding: 2px;
+}
+
+/* --- ADMIN DASHBOARD BUTTONS --- */
+.action-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.btn-approve {
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    padding: 5px 10px;
+    cursor: pointer;
+    border-radius: 3px;
+    font-size: 8pt;
+}
+
+.btn-reject {
+    background-color: #f44336;
+    color: white;
+    border: none;
+    padding: 5px 10px;
+    cursor: pointer;
+    border-radius: 3px;
+    font-size: 8pt;
+}
+
+.btn-approve:hover, .btn-reject:hover {
+    opacity: 0.8;
+}

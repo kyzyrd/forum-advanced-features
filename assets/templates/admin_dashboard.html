@@ -52,8 +52,23 @@
                 <tr>
                     <td>{{ .ReporterName }}</td>
                     <td>{{ .TargetType }}</td>
-                    <td>{{ .Reason }}</td>
-                    <td>{{ .Status }}</td>
+                    <td>{{ .Reason }} <br><small>{{ .Description }}</small></td>
+                    <td>
+                        <div class="action-buttons">
+                            <form method="POST" action="/admin/reports/resolve">
+                                <input type="hidden" name="report_id" value="{{ .ID }}">
+                                <input type="hidden" name="target_type" value="{{ .TargetType }}">
+                                <input type="hidden" name="target_id" value="{{ .TargetID }}">
+                                <input type="hidden" name="action" value="accept">
+                                <button type="submit" class="btn-approve">Accept</button>
+                            </form>
+                            <form method="POST" action="/admin/reports/resolve">
+                                <input type="hidden" name="report_id" value="{{ .ID }}">
+                                <input type="hidden" name="action" value="dismiss">
+                                <button type="submit" class="btn-reject">Dismiss</button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
                 {{ end }}
             </tbody>
