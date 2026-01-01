@@ -1,6 +1,7 @@
 package comments
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -48,35 +49,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	body := r.FormValue("body")
 
-	renderForm := func(w http.ResponseWriter, errorMsg, body string, postID, userID int) {
-
-		post, err := h.PostsRepo.GetPost(r.Context(), postID, userID)
-		if err != nil {
-			web.InternalServerError(w, r, h.Templates, err, identity)
-			return
-		}
-
-		commentsList, err := h.PostsRepo.GetPostComments(r.Context(), postID, userID, identity.Role)
-		if err != nil {
-			web.InternalServerError(w, r, h.Templates, err, identity)
-			return
-		}
-
-		organized := models.OrganizeComments(commentsList, models.MaxCommentDepth)
-		h.Templates.RenderTemplate(w, "post.html", web.LayoutData{
-			UserID:   userID,
-			UserRole: identity.Role,
-			Data: map[string]any{
-				"Post":     post,
-				"Comments": organized,
-				"Error":    errorMsg,
-				"Body":     body,
-			},
-		})
-	}
-
 	if err := validator.ValidateCommentBody(body); err != nil {
-		renderForm(w, err.Error(), body, postID, identity.ID)
+		h.renderPostWithCommentError(w, identity, postID, body, err.Error())
 		return
 	}
 
@@ -159,4 +133,30 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
+}
+func (h *Handler) renderPostWithCommentError(w http.ResponseWriter, identity *models.UserIdentity, postID int, body, errorMsg string) {
+	ctx := context.Background()
+	post, err := h.PostsRepo.GetPost(ctx, postID, identity.ID)
+	if err != nil {
+		log.Printf("Template error: failed to get post: %v", err)
+		return
+	}
+
+	commentsList, err := h.PostsRepo.GetPostComments(ctx, postID, identity.ID, identity.Role)
+	if err != nil {
+		log.Printf("Template error: failed to get comments: %v", err)
+		return
+	}
+
+	organized := models.OrganizeComments(commentsList, models.MaxCommentDepth)
+	h.Templates.RenderTemplate(w, "post.html", web.LayoutData{
+		UserID:   identity.ID,
+		UserRole: identity.Role,
+		Data: map[string]any{
+			"Post":     post,
+			"Comments": organized,
+			"Error":    errorMsg,
+			"Body":     body,
+		},
+	})
 }

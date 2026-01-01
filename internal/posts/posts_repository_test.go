@@ -1,0 +1,195 @@
+package posts
+
+import (
+	"context"
+	"database/sql"
+	"forum/internal/models"
+	"testing"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+func setupTestDB(t *testing.T) *sql.DB {
+	db, err := sql.Open("sqlite3", ":memory:?_foreign_keys=on")
+	if err != nil {
+		t.Fatalf("Failed to open in-memory db: %v", err)
+	}
+
+	schema := `
+	CREATE TABLE users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		email TEXT NOT NULL UNIQUE,
+		username TEXT NOT NULL UNIQUE,
+		password_hash TEXT,
+		google_id TEXT UNIQUE,
+		github_id TEXT UNIQUE,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		role TEXT NOT NULL DEFAULT 'user'
+	);
+
+	CREATE TABLE posts (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		title TEXT NOT NULL,
+		body TEXT NOT NULL,
+		image_url TEXT,
+		approval_status TEXT NOT NULL DEFAULT 'pending',
+		approved BOOLEAN NOT NULL DEFAULT 0,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE categories (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE
+	);
+
+	CREATE TABLE post_categories (
+		post_id INTEGER NOT NULL,
+		category_id INTEGER NOT NULL,
+		PRIMARY KEY (post_id, category_id),
+		FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+		FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE likes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		target_id INTEGER NOT NULL,
+		target_type TEXT NOT NULL,
+		value INTEGER NOT NULL,
+		UNIQUE(user_id, target_id, target_type),
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE comments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		post_id INTEGER NOT NULL,
+		parent_id INTEGER,
+		body TEXT NOT NULL,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		depth INTEGER NOT NULL DEFAULT 0,
+		approval_status TEXT NOT NULL DEFAULT 'pending',
+		approved BOOLEAN NOT NULL DEFAULT 0,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+		FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
+	);
+	`
+	_, err = db.Exec(schema)
+	if err != nil {
+		t.Fatalf("Failed to create schema: %v", err)
+	}
+
+	// Insert test data
+	_, err = db.Exec("INSERT INTO users (id, email, username) VALUES (1, 'user@example.com', 'user1')")
+	if err != nil {
+		t.Fatalf("Failed to insert test user: %v", err)
+	}
+	_, err = db.Exec("INSERT INTO categories (id, name) VALUES (1, 'Go'), (2, 'Testing')")
+	if err != nil {
+		t.Fatalf("Failed to insert test categories: %v", err)
+	}
+
+	return db
+}
+
+func TestPostsRepository(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+
+	repo := NewRepository(db)
+	ctx := context.Background()
+	userID := 1
+
+	t.Run("Create and Get Post", func(t *testing.T) {
+		title := "My first post"
+		body := "Hello world"
+		categoryIDs := []int{1, 2}
+
+		// Test CreatePost
+		post, err := repo.CreatePost(ctx, userID, true, title, body, categoryIDs, "")
+		if err != nil {
+			t.Fatalf("CreatePost() error = %v", err)
+		}
+		if post.Title != title || post.Body != body {
+			t.Errorf("CreatePost() post = %+v, want title %s, body %s", post, title, body)
+		}
+
+		// Test GetPost
+		found, err := repo.GetPost(ctx, post.ID, userID)
+		if err != nil {
+			t.Fatalf("GetPost() error = %v", err)
+		}
+		if found.ID != post.ID {
+			t.Errorf("GetPost() ID = %d, want %d", found.ID, post.ID)
+		}
+		if len(found.Categories) != 2 {
+			t.Errorf("GetPost() categories count = %d, want 2", len(found.Categories))
+		}
+	})
+
+	t.Run("Vote and Filters", func(t *testing.T) {
+		// Create a post
+		post, _ := repo.CreatePost(ctx, userID, true, "Title", "Body", []int{1}, "")
+
+		// Test Voting
+		err := repo.Vote(ctx, userID, post.ID, models.TargetPost, 1) // Like
+		if err != nil {
+			t.Fatalf("Vote() error = %v", err)
+		}
+
+		// Verify Vote in GetPost
+		found, _ := repo.GetPost(ctx, post.ID, userID)
+		if found.Likes != 1 {
+			t.Errorf("GetPost() likes = %d, want 1", found.Likes)
+		}
+		if found.UserLike.Int64 != 1 {
+			t.Errorf("GetPost() UserLike = %d, want 1", found.UserLike.Int64)
+		}
+
+		// Test Filtering: GetPosts by "liked"
+		posts, err := repo.GetPosts(ctx, userID, models.RoleUser, 0, "liked", 10, 0)
+		if err != nil {
+			t.Fatalf("GetPosts(liked) error = %v", err)
+		}
+		if len(posts) != 1 {
+			t.Errorf("GetPosts(liked) count = %d, want 1", len(posts))
+		}
+	})
+
+	t.Run("Moderation Flow", func(t *testing.T) {
+		// Create a pending post
+		p, _ := repo.CreatePost(ctx, userID, false, "Pending", "Body", []int{1}, "")
+		
+		pending, _ := repo.GetPendingPosts(ctx)
+		if len(pending) != 1 {
+			t.Errorf("GetPendingPosts() count = %d, want 1", len(pending))
+		}
+
+		// Approve
+		err := repo.ApprovePost(ctx, p.ID)
+		if err != nil {
+			t.Fatalf("ApprovePost() error = %v", err)
+		}
+
+		found, _ := repo.GetPost(ctx, p.ID, userID)
+		if !found.Approved {
+			t.Error("Post should be approved")
+		}
+	})
+
+	t.Run("Delete Post and Cascading", func(t *testing.T) {
+		p, _ := repo.CreatePost(ctx, userID, true, "To Delete", "Body", []int{1}, "")
+		
+		err := repo.DeletePost(ctx, p.ID)
+		if err != nil {
+			t.Fatalf("DeletePost() error = %v", err)
+		}
+
+		_, err = repo.GetPost(ctx, p.ID, userID)
+		if err == nil {
+			t.Error("GetPost() should return error for deleted post")
+		}
+	})
+}

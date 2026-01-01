@@ -2,13 +2,19 @@ package web
 
 import (
 	"errors"
-	"html/template"
-	"log"
-	"net/http"
-	"path/filepath"
+	"fmt"
 	"forum/internal/models"
 	"forum/internal/utils"
+	"forum/internal/validator"
+	"html/template"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -17,8 +23,17 @@ const (
 	defaultTemplateDir = "./assets/templates/"
 	defaultStaticDir   = "./assets/static/"
 
+	UploadDir       = "./assets/static/uploads"
+	UploadURLPrefix = "/static/uploads/"
+
 	DefaultLimit = 10
 	MaxLimit     = 100
+
+	// URL Segment Indices
+	PostIDSegment       = 2 // /posts/{id}
+	PostEditIDSegment   = 3 // /posts/edit/{id}
+	CommentIDSegment    = 2 // /comments/{id} - if we had deep links
+	NotificationSegment = 2 // /notifications/{id} - if we had deep links
 )
 
 //--------------------------------------------------------------------------------------|
@@ -154,6 +169,7 @@ func GetLimitOffset(r *http.Request) (int, int) {
 //--------------------------------------------------------------------------------------|
 
 // ExtractIDFromPath parses an integer ID from a specific segment of a URL path.
+// Use the segment constants (e.g., PostIDSegment) for readability.
 func ExtractIDFromPath(path string, segmentIndex int) (int, error) {
 	parts := strings.Split(path, "/")
 	if len(parts) <= segmentIndex {
@@ -166,4 +182,48 @@ func ExtractIDFromPath(path string, segmentIndex int) (int, error) {
 	}
 
 	return id, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+// HandleImageUpload handles file upload, validation, and saving.
+func HandleImageUpload(r *http.Request, userID int) (string, error) {
+	// 20MB limit
+	const maxFileSize = 20 * 1024 * 1024
+
+	file, header, err := r.FormFile("image")
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+
+	if header.Size > maxFileSize {
+		return "", validator.ErrImageTooBig
+	}
+
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	if ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".gif" {
+		return "", validator.ErrInvalidImageFormat
+	}
+
+	if _, err := os.Stat(UploadDir); os.IsNotExist(err) {
+		if err := os.MkdirAll(UploadDir, 0755); err != nil {
+			return "", fmt.Errorf("failed to create upload directory: %w", err)
+		}
+	}
+
+	filename := fmt.Sprintf("%d_%s%s", userID, uuid.New().String(), ext)
+	filePath := filepath.Join(UploadDir, filename)
+
+	dst, err := os.Create(filePath)
+	if err != nil {
+		return "", fmt.Errorf("failed to create file: %w", err)
+	}
+	defer dst.Close()
+
+	if _, err := io.Copy(dst, file); err != nil {
+		return "", fmt.Errorf("failed to save file: %w", err)
+	}
+
+	return UploadURLPrefix + filename, nil
 }

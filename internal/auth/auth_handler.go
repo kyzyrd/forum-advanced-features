@@ -55,26 +55,16 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	username := r.FormValue("username")
 	password := r.FormValue("password")
 
-	renderForm := func(errorMsg string) {
-		h.Templates.RenderTemplate(w, "register.html", web.LayoutData{
-			Data: map[string]any{
-				"Error":    errorMsg,
-				"Email":    email,
-				"Username": username,
-			},
-		})
-	}
-
 	if err := validator.ValidateEmail(email); err != nil {
-		renderForm(err.Error())
+		h.renderRegisterForm(w, email, username, err.Error())
 		return
 	}
 	if err := validator.ValidateUsername(username); err != nil {
-		renderForm(err.Error())
+		h.renderRegisterForm(w, email, username, err.Error())
 		return
 	}
 	if err := validator.ValidatePassword(password); err != nil {
-		renderForm(err.Error())
+		h.renderRegisterForm(w, email, username, err.Error())
 		return
 	}
 
@@ -82,21 +72,20 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		errMsg := "Registration failed due to a server error"
-
 		if errors.Is(err, validator.ErrUserAlreadyExists) {
 			errMsg = "Email or username is already taken"
 		} else {
 			log.Printf("Registration error: %v", err)
 		}
 
-		renderForm(errMsg)
+		h.renderRegisterForm(w, email, username, errMsg)
 		return
 	}
 
 	user, err := h.Repo.Login(r.Context(), email, password)
 	if err != nil {
 		log.Printf("Auto-login failed after registration for %s: %v", email, err)
-		renderForm("Registration successful, but auto-login failed. Please try logging in manually.")
+		h.renderRegisterForm(w, email, username, "Registration successful, but auto-login failed. Please try logging in manually.")
 		return
 	}
 
@@ -133,17 +122,8 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	email := r.FormValue("email")
 	password := r.FormValue("password")
 
-	renderForm := func(errorMsg string) {
-		h.Templates.RenderTemplate(w, "login.html", web.LayoutData{
-			Data: map[string]any{
-				"Error": errorMsg,
-				"Email": email,
-			},
-		})
-	}
-
 	if err := validator.ValidateEmail(email); err != nil {
-		renderForm(err.Error())
+		h.renderLoginForm(w, email, err.Error())
 		return
 	}
 
@@ -153,7 +133,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		if !errors.Is(err, validator.ErrInvalidCredentials) {
 			log.Printf("Login lookup/db error for email '%s': %v", email, err)
 		}
-		renderForm("Invalid credentials")
+		h.renderLoginForm(w, email, "Invalid credentials")
 		return
 	}
 
@@ -216,4 +196,23 @@ func (h *Handler) handleSuccessfulLogin(w http.ResponseWriter, r *http.Request, 
 
 	SetAuthCookie(w, session.ID, session.ExpiresAt, h.ForceHTTPS)
 	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+}
+
+func (h *Handler) renderLoginForm(w http.ResponseWriter, email, errorMsg string) {
+	h.Templates.RenderTemplate(w, "login.html", web.LayoutData{
+		Data: map[string]any{
+			"Error": errorMsg,
+			"Email": email,
+		},
+	})
+}
+
+func (h *Handler) renderRegisterForm(w http.ResponseWriter, email, username, errorMsg string) {
+	h.Templates.RenderTemplate(w, "register.html", web.LayoutData{
+		Data: map[string]any{
+			"Error":    errorMsg,
+			"Email":    email,
+			"Username": username,
+		},
+	})
 }

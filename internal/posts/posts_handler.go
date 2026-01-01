@@ -1,15 +1,12 @@
 package posts
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
-	"time"
 
 	"forum/internal/auth"
 	"forum/internal/categories"
@@ -19,14 +16,6 @@ import (
 	"forum/internal/utils"
 	"forum/internal/validator"
 	"forum/internal/web"
-)
-
-//--------------------------------------------------------------------------------------|
-
-const (
-	MaxImageSize    = 20 << 20 // 20 MB
-	UploadDir       = "./assets/static/uploads"
-	UploadURLPrefix = "/static/uploads/"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -76,7 +65,7 @@ func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
 
 // GetPost renders a single post and its comments.
 func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
-	postID, err := web.ExtractIDFromPath(r.URL.Path, 2)
+	postID, err := web.ExtractIDFromPath(r.URL.Path, web.PostIDSegment)
 	if err != nil {
 		http.Error(w, "Invalid post ID", http.StatusBadRequest)
 		return
@@ -118,34 +107,8 @@ func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	identity := middleware.GetIdentity(r.Context())
 
-	categoriesList, err := h.CategoriesRepo.GetCategories(r.Context())
-	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
-	}
-
-	renderForm := func(w http.ResponseWriter, errorMsg, title, body string, categoryIDs []int) {
-
-		selectedCategories := make(map[int]bool)
-		for _, id := range categoryIDs {
-			selectedCategories[id] = true
-		}
-
-		h.Templates.RenderTemplate(w, "create_post.html", web.LayoutData{
-			UserID:   identity.ID,
-			UserRole: identity.Role,
-			Data: map[string]any{
-				"Error":              errorMsg,
-				"Categories":         categoriesList,
-				"Title":              title,
-				"Body":               body,
-				"SelectedCategories": selectedCategories,
-			},
-		})
-	}
-
 	if r.Method == http.MethodGet {
-		renderForm(w, "", "", "", nil)
+		h.renderPostForm(w, identity, "", "", "", nil)
 		return
 	}
 
@@ -164,20 +127,20 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	categoryIDs := parseCategoryIDs(r.Form["category_ids"])
 
 	if err := validator.ValidatePostTitle(title); err != nil {
-		renderForm(w, err.Error(), title, body, categoryIDs)
+		h.renderPostForm(w, identity, err.Error(), title, body, categoryIDs)
 		return
 	}
 	if err := validator.ValidatePostBody(body); err != nil {
-		renderForm(w, err.Error(), title, body, categoryIDs)
+		h.renderPostForm(w, identity, err.Error(), title, body, categoryIDs)
 		return
 	}
 
-	imageURL, err := handleImageUpload(r, identity.ID)
+	imageURL, err := web.HandleImageUpload(r, identity.ID)
 	if err != nil {
 		if errors.Is(err, http.ErrMissingFile) {
 			// No file uploaded, that's fine
 		} else if errors.Is(err, validator.ErrImageTooBig) || errors.Is(err, validator.ErrInvalidImageFormat) {
-			renderForm(w, err.Error(), title, body, categoryIDs)
+			h.renderPostForm(w, identity, err.Error(), title, body, categoryIDs)
 			return
 		} else {
 			web.InternalServerError(w, r, h.Templates, err, identity)
@@ -197,64 +160,13 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 
 //--------------------------------------------------------------------------------------|
 
-func handleImageUpload(r *http.Request, userID int) (string, error) {
-	file, handler, err := r.FormFile("image")
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-
-	if handler.Size > MaxImageSize {
-		return "", validator.ErrImageTooBig
-	}
-
-	buff := make([]byte, 512)
-	if _, err := file.Read(buff); err != nil {
-		return "", err
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return "", err
-	}
-
-	mimeType := http.DetectContentType(buff)
-	var ext string
-	switch mimeType {
-	case "image/jpeg":
-		ext = ".jpg"
-	case "image/png":
-		ext = ".png"
-	case "image/gif":
-		ext = ".gif"
-	default:
-		return "", validator.ErrInvalidImageFormat
-	}
-
-	newFileName := fmt.Sprintf("%d-%d%s", userID, time.Now().UnixNano(), ext)
-	if err := os.MkdirAll(UploadDir, 0755); err != nil {
-		return "", err
-	}
-
-	filePath := filepath.Join(UploadDir, newFileName)
-	dst, err := os.Create(filePath)
-	if err != nil {
-		return "", err
-	}
-	defer dst.Close()
-
-	if _, err := io.Copy(dst, file); err != nil {
-		return "", err
-	}
-
-	return UploadURLPrefix + newFileName, nil
-}
-
 //--------------------------------------------------------------------------------------|
 
 // EditPost handles rendering the edit form and processing the update.
 func (h *Handler) EditPost(w http.ResponseWriter, r *http.Request) {
 	identity := middleware.GetIdentity(r.Context())
 
-	postID, err := web.ExtractIDFromPath(r.URL.Path, 3)
+	postID, err := web.ExtractIDFromPath(r.URL.Path, web.PostEditIDSegment)
 	if err != nil {
 		http.Error(w, "Invalid post ID", http.StatusBadRequest)
 		return
@@ -320,39 +232,12 @@ func (h *Handler) handleEditPostPOST(w http.ResponseWriter, r *http.Request, pos
 	body := r.FormValue("body")
 	categoryIDs := parseCategoryIDs(r.Form["category_ids"])
 
-	renderForm := func(w http.ResponseWriter, errorMsg string) {
-		categoriesList, err := h.CategoriesRepo.GetCategories(r.Context())
-		if err != nil {
-			web.InternalServerError(w, r, h.Templates, err, identity)
-			return
-		}
-
-		selectedCategories := make(map[int]bool)
-		for _, id := range categoryIDs {
-			selectedCategories[id] = true
-		}
-
-		post.Title = title
-		post.Body = body
-
-		h.Templates.RenderTemplate(w, "edit_post.html", web.LayoutData{
-			UserID:   identity.ID,
-			UserRole: identity.Role,
-			Data: map[string]any{
-				"Post":               post,
-				"Categories":         categoriesList,
-				"SelectedCategories": selectedCategories,
-				"Error":              errorMsg,
-			},
-		})
-	}
-
 	if err := validator.ValidatePostTitle(title); err != nil {
-		renderForm(w, err.Error())
+		h.renderEditForm(w, identity, post, err.Error(), title, body, categoryIDs)
 		return
 	}
 	if err := validator.ValidatePostBody(body); err != nil {
-		renderForm(w, err.Error())
+		h.renderEditForm(w, identity, post, err.Error(), title, body, categoryIDs)
 		return
 	}
 
@@ -489,6 +374,56 @@ func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
 }
 
 //--------------------------------------------------------------------------------------|
+
+func (h *Handler) renderPostForm(w http.ResponseWriter, identity *models.UserIdentity, errorMsg, title, body string, categoryIDs []int) {
+	categoriesList, err := h.CategoriesRepo.GetCategories(context.Background())
+	if err != nil {
+		log.Printf("Template error: failed to get categories: %v", err)
+	}
+
+	selectedCategories := make(map[int]bool)
+	for _, id := range categoryIDs {
+		selectedCategories[id] = true
+	}
+
+	h.Templates.RenderTemplate(w, "create_post.html", web.LayoutData{
+		UserID:   identity.ID,
+		UserRole: identity.Role,
+		Data: map[string]any{
+			"Error":              errorMsg,
+			"Categories":         categoriesList,
+			"Title":              title,
+			"Body":               body,
+			"SelectedCategories": selectedCategories,
+		},
+	})
+}
+
+func (h *Handler) renderEditForm(w http.ResponseWriter, identity *models.UserIdentity, post *models.Post, errorMsg, title, body string, categoryIDs []int) {
+	categoriesList, err := h.CategoriesRepo.GetCategories(context.Background())
+	if err != nil {
+		log.Printf("Template error: failed to get categories: %v", err)
+	}
+
+	selectedCategories := make(map[int]bool)
+	for _, id := range categoryIDs {
+		selectedCategories[id] = true
+	}
+
+	post.Title = title
+	post.Body = body
+
+	h.Templates.RenderTemplate(w, "edit_post.html", web.LayoutData{
+		UserID:   identity.ID,
+		UserRole: identity.Role,
+		Data: map[string]any{
+			"Post":               post,
+			"Categories":         categoriesList,
+			"SelectedCategories": selectedCategories,
+			"Error":              errorMsg,
+		},
+	})
+}
 
 func parseCategoryIDs(ids []string) []int {
 	result := make([]int, 0, len(ids))

@@ -5,10 +5,11 @@ import (
 	"context"
 	"net/http"
 	"os"
-	"forum/internal/models"
-	"forum/internal/sessions"
 	"strconv"
 	"strings"
+
+	"forum/internal/models"
+	"forum/internal/sessions"
 )
 
 //--------------------------------------------------------------------------------------|

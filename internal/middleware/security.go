@@ -1,7 +1,8 @@
 package middleware
 
 import (
-	"log"
+	"fmt"
+	"forum/internal/web"
 	"net/http"
 )
 
@@ -35,12 +36,12 @@ func SecurityHeaders(next http.Handler) http.Handler {
 //--------------------------------------------------------------------------------------|
 
 // RecoverPanic recovers from panics and logs them
-func RecoverPanic(next http.Handler) http.Handler {
+func RecoverPanic(ts *web.TemplateStore, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if err := recover(); err != nil {
-				log.Printf("[panic] %s %s: %v", r.Method, r.URL.Path, err)
-				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+				identity := GetIdentity(r.Context())
+				web.InternalServerError(w, r, ts, fmt.Errorf("panic: %v", err), identity)
 			}
 		}()
 

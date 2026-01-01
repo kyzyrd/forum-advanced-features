@@ -1,0 +1,101 @@
+package moderator
+
+import (
+	"context"
+	"forum/internal/models"
+	"forum/internal/web"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type MockRepository struct {
+	Repository
+	CreateModRequestFunc func(ctx context.Context, userID int) error
+	CreateReportFunc     func(ctx context.Context, reporterID, targetID int, targetType, reason, description string) error
+}
+
+func (m *MockRepository) CreateModRequest(ctx context.Context, userID int) error {
+	return m.CreateModRequestFunc(ctx, userID)
+}
+func (m *MockRepository) CreateReport(ctx context.Context, reporterID, targetID int, targetType, reason, description string) error {
+	return m.CreateReportFunc(ctx, reporterID, targetID, targetType, reason, description)
+}
+
+func setupTestTemplates(t *testing.T) (string, *web.TemplateStore) {
+	tempDir, err := os.MkdirTemp("", "templates_moderator_test")
+	if err != nil {
+		t.Fatalf("Failed to create temp dir: %v", err)
+	}
+
+	files := []string{"layout.html", "post.html", "posts.html", "login.html", "register.html", "categories.html", "create_post.html", "edit_post.html", "category_create.html", "admin_dashboard.html", "moderator_request.html", "notifications.html", "error.html", "like_dislike.html", "comments.html"}
+	for _, f := range files {
+		content := `{{define "layout"}}{{.}}{{template "content" .}}{{end}}{{define "content"}}{{end}}{{define "like_dislike"}}{{end}}{{define "comments"}}{{end}}`
+		err = os.WriteFile(filepath.Join(tempDir, f), []byte(content), 0644)
+		if err != nil {
+			t.Fatalf("Failed to write %s: %v", f, err)
+		}
+	}
+
+	ts, err := web.NewTemplateStore(tempDir)
+	if err != nil {
+		t.Fatalf("Failed to create TemplateStore: %v", err)
+	}
+	return tempDir, ts
+}
+
+func TestHandler_RequestModerator(t *testing.T) {
+	mockRepo := &MockRepository{
+		CreateModRequestFunc: func(ctx context.Context, userID int) error {
+			return nil
+		},
+	}
+
+	h := &Handler{
+		Repo: mockRepo,
+	}
+
+	req := httptest.NewRequest("POST", "/moderator/request", nil)
+	ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+	req = req.WithContext(ctx)
+
+	w := httptest.NewRecorder()
+	h.RequestModerator(w, req)
+
+	if w.Code != http.StatusSeeOther {
+		t.Errorf("RequestModerator status = %v, want %v", w.Code, http.StatusSeeOther)
+	}
+}
+
+func TestHandler_Report(t *testing.T) {
+	mockRepo := &MockRepository{
+		CreateReportFunc: func(ctx context.Context, reporterID, targetID int, targetType, reason, description string) error {
+			return nil
+		},
+	}
+
+	h := &Handler{
+		Repo: mockRepo,
+	}
+
+	form := url.Values{}
+	form.Add("target_id", "10")
+	form.Add("target_type", "post")
+	form.Add("reason", "spam")
+
+	req := httptest.NewRequest("POST", "/report", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+	req = req.WithContext(ctx)
+
+	w := httptest.NewRecorder()
+	h.ReportContent(w, req)
+
+	if w.Code != http.StatusSeeOther {
+		t.Errorf("ReportContent status = %v, want %v", w.Code, http.StatusSeeOther)
+	}
+}
