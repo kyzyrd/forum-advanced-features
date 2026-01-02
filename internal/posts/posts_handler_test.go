@@ -1,10 +1,12 @@
 package posts
 
 import (
+	"bytes"
 	"context"
 	"forum/internal/models"
 	"forum/internal/testutil"
 	"forum/internal/web"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -204,4 +206,221 @@ func TestHandler_Like(t *testing.T) {
 	if w.Code != http.StatusSeeOther {
 		t.Errorf("Like status = %v, want %v", w.Code, http.StatusSeeOther)
 	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestHandler_CreatePost(t *testing.T) {
+	tempDir, ts := testutil.SetupTemplates(t)
+	defer os.RemoveAll(tempDir)
+
+	mockCats := &MockCategoriesRepo{
+		GetCategoriesFunc: func(ctx context.Context) ([]models.Category, error) {
+			return []models.Category{{ID: 1, Name: "General"}}, nil
+		},
+	}
+
+	h := &Handler{
+		Repo:           &MockPostsRepo{},
+		CategoriesRepo: mockCats,
+		Templates:      ts,
+	}
+
+	t.Run("GET Form", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/posts/create", nil)
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.CreatePost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("CreatePost(GET) status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("POST Success", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("title", "A Very Valid Title")
+		form.Add("body", "This is a very valid body content that should definitely pass validation.")
+		form.Add("category_ids", "1")
+
+		req := httptest.NewRequest("POST", "/posts/create", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.CreatePost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("CreatePost(POST) status = %v, want %v. Body: %s", w.Code, http.StatusSeeOther, w.Body.String())
+		}
+	})
+
+	t.Run("POST Validation Error", func(t *testing.T) {
+		var b bytes.Buffer
+		writer := multipart.NewWriter(&b)
+		_ = writer.WriteField("title", "Short")
+		_ = writer.WriteField("body", "Too short")
+		writer.Close()
+
+		req := httptest.NewRequest("POST", "/posts/create", &b)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.CreatePost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("CreatePost(POST) validation error status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestHandler_EditPost(t *testing.T) {
+	tempDir, ts := testutil.SetupTemplates(t)
+	defer os.RemoveAll(tempDir)
+
+	mockPosts := &MockPostsRepo{
+		GetPostFunc: func(ctx context.Context, postID, userID int) (*models.Post, error) {
+			return &models.Post{ID: 1, UserID: 1, Title: "Original Title", Body: "Original Body content that is long enough."}, nil
+		},
+	}
+	mockCats := &MockCategoriesRepo{
+		GetCategoriesFunc: func(ctx context.Context) ([]models.Category, error) {
+			return []models.Category{{ID: 1, Name: "General"}}, nil
+		},
+	}
+
+	h := &Handler{
+		Repo:           mockPosts,
+		CategoriesRepo: mockCats,
+		Templates:      ts,
+	}
+
+	t.Run("GET Edit Form", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/posts/edit/1", nil)
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.EditPost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("EditPost(GET) status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("POST Edit Success", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("title", "Updated Title")
+		form.Add("body", "Updated body content that is also long enough.")
+
+		req := httptest.NewRequest("POST", "/posts/edit/1", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.EditPost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("EditPost(POST) status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+	})
+
+	t.Run("Forbidden Edit", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/posts/edit/1", nil)
+		// User 2 trying to edit User 1's post
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 2, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.EditPost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusForbidden {
+			t.Errorf("EditPost(GET) forbidden status = %v, want %v", w.Code, http.StatusForbidden)
+		}
+	})
+
+	t.Run("POST Edit Validation Error", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("title", "") // Invalid title
+		form.Add("body", "Short body")
+
+		req := httptest.NewRequest("POST", "/posts/edit/1", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.EditPost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("EditPost(POST) validation error status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestHandler_DeletePost(t *testing.T) {
+	tempDir, ts := testutil.SetupTemplates(t)
+	defer os.RemoveAll(tempDir)
+
+	mockPosts := &MockPostsRepo{
+		GetPostFunc: func(ctx context.Context, postID, userID int) (*models.Post, error) {
+			return &models.Post{ID: 1, UserID: 1}, nil
+		},
+	}
+
+	h := &Handler{
+		Repo:      mockPosts,
+		Templates: ts,
+	}
+
+	t.Run("Delete Success", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("post_id", "1")
+
+		req := httptest.NewRequest("POST", "/posts/delete", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.DeletePost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("DeletePost status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+	})
+
+	t.Run("Delete Forbidden", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("post_id", "1")
+
+		req := httptest.NewRequest("POST", "/posts/delete", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		// User 2 trying to delete User 1's post
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 2, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.DeletePost)
+		wrapped(w, req)
+
+		if w.Code != http.StatusForbidden {
+			t.Errorf("DeletePost forbidden status = %v, want %v", w.Code, http.StatusForbidden)
+		}
+	})
 }

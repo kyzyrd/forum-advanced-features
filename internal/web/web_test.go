@@ -4,9 +4,14 @@ import (
 	"database/sql"
 	"errors"
 	"forum/internal/models"
+	"forum/internal/validator"
 	"html/template"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -143,4 +148,80 @@ func TestNewAppHandler(t *testing.T) {
 			}
 		})
 	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestHandleImageUpload(t *testing.T) {
+	tempDir, _ := os.MkdirTemp("", "uploads_test")
+	defer os.RemoveAll(tempDir)
+
+	oldUploadDir := UploadDir
+	UploadDir = tempDir
+	defer func() { UploadDir = oldUploadDir }()
+
+	t.Run("No Multipart", func(t *testing.T) {
+		req := httptest.NewRequest("POST", "/upload", nil)
+		_, err := HandleImageUpload(req, 1)
+		if !errors.Is(err, http.ErrMissingFile) {
+			t.Errorf("Expected http.ErrMissingFile, got %v", err)
+		}
+	})
+
+	t.Run("Valid Upload", func(t *testing.T) {
+		body := &strings.Builder{}
+		writer := multipart.NewWriter(body)
+		part, _ := writer.CreateFormFile("image", "test.jpg")
+		part.Write([]byte("fake image data"))
+		writer.Close()
+
+		req := httptest.NewRequest("POST", "/upload", strings.NewReader(body.String()))
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+
+		url, err := HandleImageUpload(req, 1)
+		if err != nil {
+			t.Fatalf("HandleImageUpload() error = %v", err)
+		}
+		if !strings.HasPrefix(url, UploadURLPrefix) {
+			t.Errorf("URL = %s, want prefix %s", url, UploadURLPrefix)
+		}
+
+		// Check if file exists
+		fileName := strings.TrimPrefix(url, UploadURLPrefix)
+		if _, err := os.Stat(filepath.Join(tempDir, fileName)); os.IsNotExist(err) {
+			t.Errorf("File %s was not created", fileName)
+		}
+	})
+
+	t.Run("Too Large", func(t *testing.T) {
+		body := &strings.Builder{}
+		writer := multipart.NewWriter(body)
+		part, _ := writer.CreateFormFile("image", "large.png")
+		part.Write(make([]byte, 21*1024*1024)) // max is 20MB
+		writer.Close()
+
+		req := httptest.NewRequest("POST", "/upload", strings.NewReader(body.String()))
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+
+		_, err := HandleImageUpload(req, 1)
+		if err == nil || !errors.Is(err, validator.ErrImageTooBig) {
+			t.Errorf("Expected ErrImageTooBig, got %v", err)
+		}
+	})
+
+	t.Run("Invalid Format", func(t *testing.T) {
+		body := &strings.Builder{}
+		writer := multipart.NewWriter(body)
+		part, _ := writer.CreateFormFile("image", "test.txt")
+		part.Write([]byte("not an image"))
+		writer.Close()
+
+		req := httptest.NewRequest("POST", "/upload", strings.NewReader(body.String()))
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+
+		_, err := HandleImageUpload(req, 1)
+		if err == nil || !errors.Is(err, validator.ErrInvalidImageFormat) {
+			t.Errorf("Expected ErrInvalidImageFormat, got %v", err)
+		}
+	})
 }

@@ -1,3 +1,6 @@
+// Package posts provides functionality for creating, editing, deleting,
+// and managing forum posts with support for categories, likes/dislikes,
+// and content moderation.
 package posts
 
 import (

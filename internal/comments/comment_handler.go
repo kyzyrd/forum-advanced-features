@@ -1,3 +1,6 @@
+// Package comments provides functionality for creating, managing,
+// and moderating user comments with support for nested replies
+// and depth limitations.
 package comments
 
 import (
@@ -62,11 +65,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 		if errors.Is(err, validator.ErrCommentDepthExceeded) {
 			return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Reply depth limit reached")}
 		}
-
 		if errors.Is(err, models.ErrParentCommentNotFound) {
 			return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Parent comment not found")}
 		}
-
+		if errors.Is(err, models.ErrForeignKeyConstraint) {
+			return web.StatusError{Code: http.StatusNotFound, Err: models.ErrPostNotFound}
+		}
 		return err
 	}
 

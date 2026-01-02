@@ -47,7 +47,7 @@ func setupTestTemplates(t *testing.T) (string, *web.TemplateStore) {
 		"admin_dashboard.html", "moderator_request.html", "notifications.html", "error.html",
 		"like_dislike.html", "comments.html",
 	}
-	
+
 	for _, f := range files {
 		content := `{{define "layout"}}{{.}}{{template "content" .}}{{end}}{{define "content"}}{{end}}{{define "like_dislike"}}{{end}}{{define "comments"}}{{end}}`
 		err = os.WriteFile(filepath.Join(tempDir, f), []byte(content), 0644)
@@ -91,6 +91,31 @@ func TestHandler_RequestModerator(t *testing.T) {
 	if w.Code != http.StatusSeeOther {
 		t.Errorf("RequestModerator status = %v, want %v", w.Code, http.StatusSeeOther)
 	}
+
+	t.Run("Unauthenticated", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/moderator/request", nil)
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(h.Templates, h.RequestModerator)
+		wrapped(w, req)
+
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("RequestModerator(unauth) status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+	})
+
+	t.Run("Method Not Allowed", func(t *testing.T) {
+		req := httptest.NewRequest("PUT", "/moderator/request", nil)
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleUser})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(h.Templates, h.RequestModerator)
+		wrapped(w, req)
+
+		if w.Code != http.StatusMethodNotAllowed {
+			t.Errorf("RequestModerator(PUT) status = %v, want %v", w.Code, http.StatusMethodNotAllowed)
+		}
+	})
 }
 
 //--------------------------------------------------------------------------------------|

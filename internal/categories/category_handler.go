@@ -1,3 +1,5 @@
+// Package categories provides functionality for managing post categories
+// including creation, listing, and assignment to posts.
 package categories
 
 import (

@@ -61,7 +61,9 @@ func TestAddColumn(t *testing.T) {
 	}
 	defer db.Close()
 
-	_, _ = db.Exec("CREATE TABLE test_table (id INTEGER PRIMARY KEY)")
+	if _, err := db.Exec("CREATE TABLE test_table (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatalf("Failed to create test table: %v", err)
+	}
 
 	t.Run("Add Simple Column", func(t *testing.T) {
 		err := addColumn(db, "test_table", "new_col")
@@ -83,7 +85,9 @@ func TestAddColumn(t *testing.T) {
 		}
 
 		// Verify column exists and has default
-		_, _ = db.Exec("INSERT INTO test_table (id) VALUES (1)")
+		if _, err := db.Exec("INSERT INTO test_table (id) VALUES (1)"); err != nil {
+			t.Fatalf("Failed to insert test row: %v", err)
+		}
 		var val string
 		err = db.QueryRow("SELECT default_col FROM test_table WHERE id = 1").Scan(&val)
 		if err != nil {

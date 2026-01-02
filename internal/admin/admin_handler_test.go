@@ -37,6 +37,9 @@ func (m *MockPostsRepo) GetPendingPosts(ctx context.Context) ([]models.Post, err
 	return m.GetPendingPostsFunc(ctx)
 }
 
+func (m *MockPostsRepo) ApprovePost(ctx context.Context, id int) error { return nil }
+func (m *MockPostsRepo) RejectPost(ctx context.Context, id int) error  { return nil }
+
 type MockCommentsRepo struct {
 	comments.Repository
 	GetPendingCommentsFunc func(ctx context.Context) ([]models.Comment, error)
@@ -45,6 +48,9 @@ type MockCommentsRepo struct {
 func (m *MockCommentsRepo) GetPendingComments(ctx context.Context) ([]models.Comment, error) {
 	return m.GetPendingCommentsFunc(ctx)
 }
+
+func (m *MockCommentsRepo) ApproveComment(ctx context.Context, id int) error { return nil }
+func (m *MockCommentsRepo) RejectComment(ctx context.Context, id int) error  { return nil }
 
 func (m *MockRepository) GetPendingModRequests(ctx context.Context) ([]models.ModeratorRequest, error) {
 	return m.GetPendingModRequestsFunc(ctx)
@@ -183,4 +189,100 @@ func TestHandler_PromoteUser(t *testing.T) {
 	if w.Code != http.StatusSeeOther {
 		t.Errorf("PromoteUser status = %v, want %v", w.Code, http.StatusSeeOther)
 	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestHandler_ApproveRejectContent(t *testing.T) {
+	h := &Handler{
+		PostsRepo:    &MockPostsRepo{},
+		CommentsRepo: &MockCommentsRepo{},
+	}
+
+	tests := []struct {
+		name    string
+		handler web.AppHandler
+		idParam string
+	}{
+		{"Approve Post", h.ApprovePost, "post_id"},
+		{"Reject Post", h.RejectPost, "post_id"},
+		{"Approve Comment", h.ApproveComment, "comment_id"},
+		{"Reject Comment", h.RejectComment, "comment_id"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := url.Values{}
+			form.Add(tt.idParam, "1")
+
+			req := httptest.NewRequest("POST", "/admin/action", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleAdmin})
+			req = req.WithContext(ctx)
+
+			w := httptest.NewRecorder()
+			wrapped := web.NewAppHandler(h.Templates, tt.handler)
+			wrapped(w, req)
+
+			if w.Code != http.StatusSeeOther {
+				t.Errorf("%s status = %v, want %v", tt.name, w.Code, http.StatusSeeOther)
+			}
+		})
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestHandler_ResolveReport(t *testing.T) {
+	mockRepo := &MockRepository{
+		ResolveReportFunc: func(ctx context.Context, reportID int, status string) error {
+			return nil
+		},
+	}
+
+	h := &Handler{
+		Repo:         mockRepo,
+		PostsRepo:    &MockPostsRepo{},
+		CommentsRepo: &MockCommentsRepo{},
+	}
+
+	t.Run("Dismiss Report", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("report_id", "1")
+		form.Add("action", "dismiss")
+
+		req := httptest.NewRequest("POST", "/admin/reports/resolve", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleAdmin})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(h.Templates, h.ResolveReport)
+		wrapped(w, req)
+
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("ResolveReport status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+	})
+
+	t.Run("Accept Report", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("report_id", "1")
+		form.Add("action", "accept")
+		form.Add("target_type", models.TargetPost)
+		form.Add("target_id", "10")
+
+		req := httptest.NewRequest("POST", "/admin/reports/resolve", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(req.Context(), models.UserKey, &models.UserIdentity{ID: 1, Role: models.RoleAdmin})
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(h.Templates, h.ResolveReport)
+		wrapped(w, req)
+
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("ResolveReport status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+	})
 }

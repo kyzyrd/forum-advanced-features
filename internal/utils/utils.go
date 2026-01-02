@@ -1,3 +1,5 @@
+// Package utils provides utility functions for environment variable loading,
+// user session handling, and common parsing operations.
 package utils
 
 import (

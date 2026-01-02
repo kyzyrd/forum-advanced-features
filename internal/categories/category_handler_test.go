@@ -84,27 +84,76 @@ func TestHandler_List(t *testing.T) {
 //--------------------------------------------------------------------------------------|
 
 func TestHandler_Create(t *testing.T) {
+	tempDir, ts := setupTestTemplates(t)
+	defer os.RemoveAll(tempDir)
+
 	mockRepo := &MockRepository{
 		CreateCategoryFunc: func(ctx context.Context, name string) (*models.Category, error) {
+			if name == "Duplicate" {
+				return nil, models.ErrUniqueConstraint
+			}
 			return &models.Category{ID: 1, Name: name}, nil
 		},
 	}
 
 	h := &Handler{
-		Repo: mockRepo,
+		Repo:      mockRepo,
+		Templates: ts,
 	}
 
-	form := url.Values{}
-	form.Add("name", "New Category")
+	t.Run("GET Form", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/categories/create", nil)
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.Create)
+		wrapped(w, req)
 
-	req := httptest.NewRequest("POST", "/categories/create", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
+		if w.Code != http.StatusOK {
+			t.Errorf("GET /categories/create status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
 
-	wrapped := web.NewAppHandler(h.Templates, h.Create)
-	wrapped(w, req)
+	t.Run("POST Success", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("name", "New Category")
 
-	if w.Code != http.StatusSeeOther {
-		t.Errorf("Create status = %v, want %v", w.Code, http.StatusSeeOther)
-	}
+		req := httptest.NewRequest("POST", "/categories/create", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.Create)
+		wrapped(w, req)
+
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("POST /categories/create status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+	})
+
+	t.Run("POST Validation Error", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("name", "") // Empty name
+
+		req := httptest.NewRequest("POST", "/categories/create", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.Create)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("POST /categories/create validation error status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("POST Duplicate", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("name", "Duplicate")
+
+		req := httptest.NewRequest("POST", "/categories/create", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(ts, h.Create)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("POST /categories/create duplicate status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
 }

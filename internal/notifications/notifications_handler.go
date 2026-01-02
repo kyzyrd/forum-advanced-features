@@ -1,3 +1,5 @@
+// Package notifications provides user notification functionality
+// for likes, dislikes, and comments on user content.
 package notifications
 
 import (

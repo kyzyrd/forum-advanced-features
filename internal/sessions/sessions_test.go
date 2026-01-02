@@ -98,3 +98,12 @@ func TestSessionManager(t *testing.T) {
 		t.Error("GetSession() after DeleteSession should return error")
 	}
 }
+
+//--------------------------------------------------------------------------------------|
+
+func TestNewSessionManager(t *testing.T) {
+	sm := NewSessionManager(nil, 0)
+	if sm.ttl != DefaultSessionTTL {
+		t.Errorf("ttl = %v, want %v", sm.ttl, DefaultSessionTTL)
+	}
+}

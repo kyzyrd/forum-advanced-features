@@ -1,3 +1,5 @@
+// Package web provides HTTP utilities including template rendering,
+// error handling, image upload processing, and request parsing.
 package web
 
 import (
@@ -23,10 +25,14 @@ import (
 const (
 	defaultTemplateDir = "./assets/templates/"
 	defaultStaticDir   = "./assets/static/"
+)
 
+var (
 	UploadDir       = "./assets/static/uploads"
 	UploadURLPrefix = "/static/uploads/"
+)
 
+const (
 	DefaultLimit = 10
 	MaxLimit     = 100
 
@@ -225,6 +231,9 @@ func HandleImageUpload(r *http.Request, userID int) (string, error) {
 
 	file, header, err := r.FormFile("image")
 	if err != nil {
+		if errors.Is(err, http.ErrNotMultipart) {
+			return "", http.ErrMissingFile
+		}
 		return "", err
 	}
 	defer file.Close()

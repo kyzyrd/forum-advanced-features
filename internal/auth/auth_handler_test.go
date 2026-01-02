@@ -136,6 +136,50 @@ func TestHandler_Login(t *testing.T) {
 			t.Errorf("POST /login location = %v, want /posts", loc)
 		}
 	})
+
+	t.Run("POST Login Failure", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("email", "wrong@example.com")
+		form.Add("password", "wrong")
+
+		req := httptest.NewRequest("POST", "/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+
+		wrapped := web.NewAppHandler(h.Templates, h.Login)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("POST /login failure status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("GET Login", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/login", nil)
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(h.Templates, h.Login)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("GET /login status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("POST Login Validation Error", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("email", "invalid-email")
+		form.Add("password", "short")
+
+		req := httptest.NewRequest("POST", "/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(h.Templates, h.Login)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("POST /login validation error status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
 }
 
 //--------------------------------------------------------------------------------------|
@@ -190,6 +234,35 @@ func TestHandler_Register(t *testing.T) {
 		// Should stay on page (200 OK) and show error
 		if w.Code != http.StatusOK {
 			t.Errorf("POST /register duplicate status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("POST Register Validation Error", func(t *testing.T) {
+		form := url.Values{}
+		form.Add("email", "invalid-email")
+		form.Add("username", "u") // too short
+		form.Add("password", "p") // too short
+
+		req := httptest.NewRequest("POST", "/register", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+
+		wrapped := web.NewAppHandler(h.Templates, h.Register)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("POST /register validation error status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("GET Register", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/register", nil)
+		w := httptest.NewRecorder()
+		wrapped := web.NewAppHandler(h.Templates, h.Register)
+		wrapped(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("GET /register status = %v, want %v", w.Code, http.StatusOK)
 		}
 	})
 }

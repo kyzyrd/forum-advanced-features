@@ -1,3 +1,5 @@
+// Package moderator provides functionality for handling moderator requests
+// and managing moderator-specific features.
 package moderator
 
 import (

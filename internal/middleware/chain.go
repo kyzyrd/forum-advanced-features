@@ -1,3 +1,5 @@
+// Package middleware provides HTTP middleware functions for authentication,
+// authorization, rate limiting, security headers, and request validation.
 package middleware
 
 import "net/http"

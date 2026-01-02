@@ -196,4 +196,89 @@ func TestPostsRepository(t *testing.T) {
 			t.Error("GetPost() should return error for deleted post")
 		}
 	})
+
+	t.Run("Update Post", func(t *testing.T) {
+		p, _ := repo.CreatePost(ctx, userID, true, "Old Title", "Old Body", []int{1}, "")
+		err := repo.UpdatePost(ctx, p.ID, "New Title", "New Body content that is updated.", []int{2})
+		if err != nil {
+			t.Fatalf("UpdatePost() error = %v", err)
+		}
+
+		updated, _ := repo.GetPost(ctx, p.ID, userID)
+		if updated.Title != "New Title" || updated.Body != "New Body content that is updated." {
+			t.Errorf("UpdatePost() failed to update content")
+		}
+		if len(updated.Categories) != 1 || updated.Categories[0].ID != 2 {
+			t.Errorf("UpdatePost() failed to update categories")
+		}
+	})
+
+	t.Run("Reject Post", func(t *testing.T) {
+		p, _ := repo.CreatePost(ctx, userID, false, "To Reject", "Body", []int{1}, "")
+		err := repo.RejectPost(ctx, p.ID)
+		if err != nil {
+			t.Fatalf("RejectPost() error = %v", err)
+		}
+
+		found, _ := repo.GetPendingPosts(ctx)
+		for _, post := range found {
+			if post.ID == p.ID {
+				t.Error("Rejected post should not be in pending list")
+			}
+		}
+	})
+
+	t.Run("Post Comments", func(t *testing.T) {
+		p, _ := repo.CreatePost(ctx, userID, true, "Title", "Body", []int{1}, "")
+		// Insert a comment directly into DB for testing repository method
+		if _, err := db.Exec("INSERT INTO comments (user_id, post_id, body, approved) VALUES (?, ?, ?, ?)", userID, p.ID, "Test Comment", 1); err != nil {
+			t.Fatalf("Failed to insert test comment: %v", err)
+		}
+
+		comments, err := repo.GetPostComments(ctx, p.ID, userID, models.RoleUser)
+		if err != nil {
+			t.Fatalf("GetPostComments() error = %v", err)
+		}
+		if len(comments) != 1 {
+			t.Errorf("GetPostComments() count = %d, want 1", len(comments))
+		}
+	})
+
+	t.Run("Helpers", func(t *testing.T) {
+		p, _ := repo.CreatePost(ctx, userID, true, "Title", "Body", []int{1}, "")
+
+		authorID, err := repo.GetTargetAuthor(ctx, p.ID, models.TargetPost)
+		if err != nil || authorID != userID {
+			t.Errorf("GetTargetAuthor(post) = %d, err = %v; want %d", authorID, err, userID)
+		}
+
+		parentID, err := repo.GetParentPostID(ctx, p.ID, models.TargetPost)
+		if err != nil || parentID != p.ID {
+			t.Errorf("GetParentPostID(post) = %d, err = %v; want %d", parentID, err, p.ID)
+		}
+
+		// Comment helpers
+		res, _ := db.Exec("INSERT INTO comments (user_id, post_id, body, approved) VALUES (?, ?, ?, ?)", userID, p.ID, "C", 1)
+		cID, _ := res.LastInsertId()
+
+		authorID, err = repo.GetTargetAuthor(ctx, int(cID), models.TargetComment)
+		if err != nil || authorID != userID {
+			t.Errorf("GetTargetAuthor(comment) = %d, err = %v; want %d", authorID, err, userID)
+		}
+
+		parentID, err = repo.GetParentPostID(ctx, int(cID), models.TargetComment)
+		if err != nil || parentID != p.ID {
+			t.Errorf("GetParentPostID(comment) = %d, err = %v; want %d", parentID, err, p.ID)
+		}
+
+		// Invalid cases
+		_, err = repo.GetTargetAuthor(ctx, p.ID, "invalid")
+		if err == nil {
+			t.Error("GetTargetAuthor(invalid) should return error")
+		}
+		err = repo.Vote(ctx, userID, p.ID, "invalid", 1)
+		if err == nil {
+			t.Error("Vote(invalid) should return error")
+		}
+	})
 }

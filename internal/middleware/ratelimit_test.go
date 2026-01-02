@@ -84,3 +84,34 @@ func TestRateLimiter(t *testing.T) {
 		}
 	})
 }
+
+//--------------------------------------------------------------------------------------|
+
+func TestGetIP(t *testing.T) {
+	tests := []struct {
+		name     string
+		headers  map[string]string
+		remote   string
+		expected string
+	}{
+		{"X-Forwarded-For", map[string]string{"X-Forwarded-For": "10.0.0.1"}, "127.0.0.1:1234", "10.0.0.1"},
+		{"X-Real-IP", map[string]string{"X-Real-IP": "10.0.0.2"}, "127.0.0.1:1234", "10.0.0.2"},
+		{"RemoteAddr", nil, "10.0.0.3:5678", "10.0.0.3"},
+		{"Invalid RemoteAddr", nil, "invalid", "invalid"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/", nil)
+			for k, v := range tt.headers {
+				req.Header.Set(k, v)
+			}
+			req.RemoteAddr = tt.remote
+
+			got := getIP(req)
+			if got != tt.expected {
+				t.Errorf("getIP() = %v, want %v", got, tt.expected)
+			}
+		})
+	}
+}

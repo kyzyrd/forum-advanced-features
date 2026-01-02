@@ -68,7 +68,9 @@ func addColumn(db *sql.DB, table, column string, defaultValue ...string) error {
 	}
 
 	if table == "users" {
-		_, _ = db.Exec(fmt.Sprintf("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_%s ON users(%s)", column, column))
+		if _, err := db.Exec(fmt.Sprintf("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_%s ON users(%s)", column, column)); err != nil {
+			log.Printf("[warning] Failed to create index for %s.%s: %v", table, column, err)
+		}
 	}
 	return nil
 }

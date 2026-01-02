@@ -1,3 +1,5 @@
+// Package validator provides input validation functions for user data
+// including email, username, password, and content validation.
 package validator
 
 import (

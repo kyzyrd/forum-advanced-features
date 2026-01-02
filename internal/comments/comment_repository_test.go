@@ -3,6 +3,8 @@ package comments
 import (
 	"context"
 	"database/sql"
+	"forum/internal/models"
+	"strings"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -167,4 +169,80 @@ func TestCommentRepository(t *testing.T) {
 			t.Error("GetComment() should return error for deleted comment")
 		}
 	})
+
+	t.Run("Reject Comment", func(t *testing.T) {
+		repo.CreateComment(ctx, userID, postID, false, "To Reject", sql.NullInt64{})
+		pending, _ := repo.GetPendingComments(ctx)
+		commentID := 0
+		for _, c := range pending {
+			if c.Body == "To Reject" {
+				commentID = c.ID
+			}
+		}
+
+		err := repo.RejectComment(ctx, commentID)
+		if err != nil {
+			t.Fatalf("RejectComment() error = %v", err)
+		}
+
+		c, _ := repo.GetComment(ctx, commentID)
+		if c.Approved {
+			t.Error("Comment should not be approved")
+		}
+		if c.ApprovalStatus != models.StatusRejected {
+			t.Errorf("Status = %s, want %s", c.ApprovalStatus, models.StatusRejected)
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestCommentRepository_Errors(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	repo := NewRepository(db)
+	ctx := context.Background()
+
+	t.Run("Parent Not Found", func(t *testing.T) {
+		err := repo.CreateComment(ctx, 1, 1, false, "Test", sql.NullInt64{Int64: 999, Valid: true})
+		if err != models.ErrParentCommentNotFound {
+			t.Errorf("Expected ErrParentCommentNotFound, got %v", err)
+		}
+	})
+
+	t.Run("Foreign Key Post Not Found", func(t *testing.T) {
+		err := repo.CreateComment(ctx, 1, 999, false, "Test", sql.NullInt64{})
+		if err == nil || !IsForeignKeyError(err) {
+			t.Errorf("Expected foreign key error, got %v", err)
+		}
+	})
+
+	t.Run("Comment Not Found", func(t *testing.T) {
+		_, err := repo.GetComment(ctx, 999)
+		if err != models.ErrCommentNotFound {
+			t.Errorf("Expected ErrCommentNotFound, got %v", err)
+		}
+	})
+
+	t.Run("Delete Comment Not Found", func(t *testing.T) {
+		_, err := repo.DeleteComment(ctx, 999)
+		if err != models.ErrCommentNotFound {
+			t.Errorf("Expected ErrCommentNotFound, got %v", err)
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func IsForeignKeyError(err error) bool {
+	if err == nil {
+		return false
+	}
+	return err == models.ErrForeignKeyConstraint || (err.Error() != "" && (contains(err.Error(), "FOREIGN KEY") || contains(err.Error(), "constraint failed")))
+}
+
+//--------------------------------------------------------------------------------------|
+
+func contains(s, substr string) bool {
+	return strings.Contains(s, substr)
 }

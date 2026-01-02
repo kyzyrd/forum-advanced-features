@@ -1,3 +1,5 @@
+// Package config provides application configuration management,
+// dependency injection, database initialization, and route setup.
 package config
 
 import (
