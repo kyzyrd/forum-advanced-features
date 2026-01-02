@@ -226,6 +226,10 @@ func ExtractIDFromPath(path string, segmentIndex int) (int, error) {
 
 //--------------------------------------------------------------------------------------|
 
+// HandleImageUpload processes image file uploads with validation and storage.
+// Validates file size (max 20MB) and format (jpg, jpeg, png, gif).
+// Saves the image to the uploads directory with a unique filename.
+// Returns the URL path to the uploaded image or an error.
 func HandleImageUpload(r *http.Request, userID int) (string, error) {
 	const maxFileSize = 20 * 1024 * 1024
 

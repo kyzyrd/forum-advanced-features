@@ -27,7 +27,10 @@ type Handler struct {
 
 //--------------------------------------------------------------------------------------|
 
-// Register handles user registration.
+// Register handles user registration via GET (form display) and POST (submission).
+// GET requests render the registration form.
+// POST requests validate input, create a new user account, and automatically log in the user.
+// Returns StatusError for validation failures or duplicate users.
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) error {
 	if utils.IsLoggedIn(r.Context(), r, h.Sessions) {
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
@@ -94,7 +97,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) error {
 
 //--------------------------------------------------------------------------------------|
 
-// Login handles user login.
+// Login handles user login via GET (form display) and POST (submission).
+// GET requests render the login form.
+// POST requests validate credentials and create a session on success.
+// Returns StatusError for invalid credentials or validation failures.
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) error {
 	if utils.IsLoggedIn(r.Context(), r, h.Sessions) {
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
@@ -141,7 +147,9 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) error {
 
 //--------------------------------------------------------------------------------------|
 
-// Logout handles user logout.
+// Logout handles user logout by destroying the session and clearing the auth cookie.
+// Only accepts POST requests for security.
+// Redirects to the home page after successful logout.
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) error {
 	if r.Method != http.MethodPost {
 		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}

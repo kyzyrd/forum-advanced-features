@@ -29,7 +29,8 @@ type OAuthUser struct {
 
 //--------------------------------------------------------------------------------------|
 
-const (
+// OAuth URLs - variables for testing
+var (
 	googleAuthURL  = "https://accounts.google.com/o/oauth2/v2/auth"
 	googleTokenURL = "https://oauth2.googleapis.com/token"
 	googleUserURL  = "https://www.googleapis.com/oauth2/v2/userinfo"
@@ -42,6 +43,27 @@ const (
 
 //--------------------------------------------------------------------------------------|
 
+// HTTPClient interface for testing OAuth exchange functions
+type HTTPClient interface {
+	Do(*http.Request) (*http.Response, error)
+	PostForm(url string, data map[string][]string) (*http.Response, error)
+}
+
+// defaultHTTPClient wraps http.DefaultClient
+type defaultHTTPClient struct{}
+
+func (c *defaultHTTPClient) Do(req *http.Request) (*http.Response, error) {
+	return http.DefaultClient.Do(req)
+}
+
+func (c *defaultHTTPClient) PostForm(url string, data map[string][]string) (*http.Response, error) {
+	return http.PostForm(url, data)
+}
+
+//--------------------------------------------------------------------------------------|
+
+// GoogleLogin initiates the Google OAuth flow by redirecting the user to Google's authorization page.
+// Returns an error if Google Client ID is not configured.
 func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) error {
 	if h.OAuthCfg.GoogleClientID == "" {
 		return web.StatusError{Code: http.StatusInternalServerError, Err: errors.New("Google Client ID not configured")}
@@ -54,6 +76,9 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) error {
 
 //--------------------------------------------------------------------------------------|
 
+// GoogleCallback handles the OAuth callback from Google after user authorization.
+// Exchanges the authorization code for user information and creates/logs in the user.
+// Returns StatusError if the authorization code is missing or exchange fails.
 func (h *Handler) GoogleCallback(w http.ResponseWriter, r *http.Request) error {
 	code := r.URL.Query().Get("code")
 	if code == "" {
@@ -71,8 +96,9 @@ func (h *Handler) GoogleCallback(w http.ResponseWriter, r *http.Request) error {
 
 //--------------------------------------------------------------------------------------|
 
-func exchangeGoogleCode(code, clientID, clientSecret, redirectURI string) (OAuthUser, error) {
-	resp, err := http.PostForm(googleTokenURL, map[string][]string{
+// exchangeGoogleCodeWithClient exchanges an authorization code for Google user information using a custom HTTP client
+func exchangeGoogleCodeWithClient(client HTTPClient, code, clientID, clientSecret, redirectURI string) (OAuthUser, error) {
+	resp, err := client.PostForm(googleTokenURL, map[string][]string{
 		"code":          {code},
 		"client_id":     {clientID},
 		"client_secret": {clientSecret},
@@ -91,7 +117,8 @@ func exchangeGoogleCode(code, clientID, clientSecret, redirectURI string) (OAuth
 		return OAuthUser{}, err
 	}
 
-	userResp, err := http.Get(googleUserURL + "?access_token=" + tokenData.AccessToken)
+	userReq, _ := http.NewRequest("GET", googleUserURL+"?access_token="+tokenData.AccessToken, nil)
+	userResp, err := client.Do(userReq)
 	if err != nil {
 		return OAuthUser{}, err
 	}
@@ -104,8 +131,15 @@ func exchangeGoogleCode(code, clientID, clientSecret, redirectURI string) (OAuth
 	return googleUser, nil
 }
 
+// exchangeGoogleCode exchanges an authorization code for Google user information
+func exchangeGoogleCode(code, clientID, clientSecret, redirectURI string) (OAuthUser, error) {
+	return exchangeGoogleCodeWithClient(&defaultHTTPClient{}, code, clientID, clientSecret, redirectURI)
+}
+
 //--------------------------------------------------------------------------------------|
 
+// GithubLogin initiates the GitHub OAuth flow by redirecting the user to GitHub's authorization page.
+// Returns an error if GitHub Client ID is not configured.
 func (h *Handler) GithubLogin(w http.ResponseWriter, r *http.Request) error {
 	if h.OAuthCfg.GithubClientID == "" {
 		return web.StatusError{Code: http.StatusInternalServerError, Err: errors.New("GitHub Client ID not configured")}
@@ -118,6 +152,9 @@ func (h *Handler) GithubLogin(w http.ResponseWriter, r *http.Request) error {
 
 //--------------------------------------------------------------------------------------|
 
+// GithubCallback handles the OAuth callback from GitHub after user authorization.
+// Exchanges the authorization code for user information and creates/logs in the user.
+// Returns StatusError if the authorization code is missing or exchange fails.
 func (h *Handler) GithubCallback(w http.ResponseWriter, r *http.Request) error {
 	code := r.URL.Query().Get("code")
 	if code == "" {

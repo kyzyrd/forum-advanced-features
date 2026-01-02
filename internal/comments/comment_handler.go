@@ -31,7 +31,10 @@ type Handler struct {
 
 //--------------------------------------------------------------------------------------|
 
-// Create handles the creation of a new comment.
+// Create handles the creation of a new comment on a post.
+// Validates the comment body, checks for parent comment depth limits,
+// and automatically approves comments from privileged users (moderators/admins).
+// Returns StatusError for validation failures or method not allowed.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 	if r.Method != http.MethodPost {

@@ -30,6 +30,9 @@ type Handler struct {
 
 //--------------------------------------------------------------------------------------|
 
+// GetPosts retrieves a paginated list of posts with optional filtering by category and status.
+// Supports filtering by 'liked', 'created', or 'all' posts for the current user.
+// Returns posts with associated categories and like/dislike counts.
 func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 	limit, offset := web.GetLimitOffset(r)
@@ -62,6 +65,9 @@ func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) error {
 
 //--------------------------------------------------------------------------------------|
 
+// GetPost retrieves a single post by ID along with its comments.
+// Comments are organized hierarchically with depth limitations.
+// Returns 404 if the post is not found.
 func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) error {
 	postID, err := web.ExtractIDFromPath(r.URL.Path, web.PostIDSegment)
 	if err != nil {
