@@ -16,6 +16,8 @@ type Repository interface {
 	CreateCategory(ctx context.Context, name string) (*models.Category, error)
 }
 
+//--------------------------------------------------------------------------------------|
+
 type sqlRepository struct {
 	db *sql.DB
 }
@@ -26,7 +28,6 @@ func NewRepository(db *sql.DB) Repository {
 
 //--------------------------------------------------------------------------------------|
 
-// GetCategories retrieves all categories from the database.
 func (r *sqlRepository) GetCategories(ctx context.Context) ([]models.Category, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM categories ORDER BY name ASC`)
 	if err != nil {
@@ -47,7 +48,6 @@ func (r *sqlRepository) GetCategories(ctx context.Context) ([]models.Category, e
 
 //--------------------------------------------------------------------------------------|
 
-// CreateCategory adds a new category to the database.
 func (r *sqlRepository) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
 	result, err := r.db.ExecContext(ctx, `INSERT INTO categories (name) VALUES (?)`, name)
 	if err != nil {

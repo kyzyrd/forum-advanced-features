@@ -9,6 +9,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func TestMigrate(t *testing.T) {
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
@@ -49,6 +51,8 @@ func TestMigrate(t *testing.T) {
 		}
 	})
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestAddColumn(t *testing.T) {
 	db, err := sql.Open("sqlite3", ":memory:")

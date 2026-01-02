@@ -8,6 +8,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func setupTestDB(t *testing.T) *sql.DB {
 	db, err := sql.Open("sqlite3", ":memory:?_foreign_keys=on")
 	if err != nil {
@@ -41,6 +43,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 
 	return db
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestModeratorRepository(t *testing.T) {
 	db := setupTestDB(t)

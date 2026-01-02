@@ -2,10 +2,10 @@ package middleware
 
 import (
 	"context"
-	"net/http"
 	"forum/internal/models"
 	"forum/internal/sessions"
 	"forum/internal/utils"
+	"net/http"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -39,14 +39,4 @@ func Identity(sm *sessions.SessionManager, userLoader UserLoader) func(http.Hand
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
-}
-
-//--------------------------------------------------------------------------------------|
-
-// GetIdentity retrieves the user identity from the context.
-func GetIdentity(ctx context.Context) *models.UserIdentity {
-	if identity, ok := ctx.Value(models.UserKey).(*models.UserIdentity); ok {
-		return identity
-	}
-	return &models.UserIdentity{ID: 0, Role: models.RoleUser}
 }

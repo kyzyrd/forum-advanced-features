@@ -6,8 +6,11 @@ import (
 	"testing"
 
 	"forum/internal/models"
+
 	_ "github.com/mattn/go-sqlite3"
 )
+
+//--------------------------------------------------------------------------------------|
 
 func setupTestDB(t *testing.T) *sql.DB {
 	db, err := sql.Open("sqlite3", ":memory:?_foreign_keys=on")
@@ -48,6 +51,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestAdminRepository(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -71,7 +76,7 @@ func TestAdminRepository(t *testing.T) {
 
 	t.Run("Moderator Requests", func(t *testing.T) {
 		db.Exec(`INSERT INTO moderator_requests (user_id) VALUES (1)`)
-		
+
 		reqs, err := repo.GetPendingModRequests(ctx)
 		if err != nil {
 			t.Fatalf("Failed to get mod requests: %v", err)

@@ -8,6 +8,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func setupTestDB(t *testing.T) *sql.DB {
 	db, err := sql.Open("sqlite3", ":memory:?_foreign_keys=on")
 	if err != nil {
@@ -71,6 +73,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestCommentRepository(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -82,7 +86,7 @@ func TestCommentRepository(t *testing.T) {
 
 	t.Run("Create and Get Comment", func(t *testing.T) {
 		body := "This is a comment"
-		
+
 		// Test CreateComment
 		err := repo.CreateComment(ctx, userID, postID, true, body, sql.NullInt64{})
 		if err != nil {
@@ -95,7 +99,7 @@ func TestCommentRepository(t *testing.T) {
 			t.Errorf("GetPendingComments() count = %d, want 0", len(pending))
 		}
 
-		// Since we don't have a GetComments method in the interface (it's in posts repo),
+		// Since we don't have a GetComments method in the interface (it's in posts repo),s
 		// we use GetComment by ID. We assume ID 1 for now.
 		c, err := repo.GetComment(ctx, 1)
 		if err != nil {
@@ -109,7 +113,7 @@ func TestCommentRepository(t *testing.T) {
 	t.Run("Nested Comments", func(t *testing.T) {
 		parentID := sql.NullInt64{Int64: 1, Valid: true}
 		body := "This is a nested comment"
-		
+
 		// Test CreateComment (nested)
 		err := repo.CreateComment(ctx, userID, postID, true, body, parentID)
 		if err != nil {
@@ -135,7 +139,7 @@ func TestCommentRepository(t *testing.T) {
 		}
 
 		commentID := pending[0].ID
-		
+
 		// Approve
 		err = repo.ApproveComment(ctx, commentID)
 		if err != nil {

@@ -2,7 +2,6 @@ package models
 
 //--------------------------------------------------------------------------------------|
 
-// OrganizeComments transforms a flat slice of comments into a nested hierarchy.
 func OrganizeComments(comments []Comment, maxDepth int) []Comment {
 	commentMap := make(map[int]*Comment)
 	for i := range comments {

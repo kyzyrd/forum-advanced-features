@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func TestValidateEmail(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -29,6 +31,8 @@ func TestValidateEmail(t *testing.T) {
 		})
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestValidateUsername(t *testing.T) {
 	tests := []struct {
@@ -55,6 +59,8 @@ func TestValidateUsername(t *testing.T) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestValidatePassword(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -78,6 +84,8 @@ func TestValidatePassword(t *testing.T) {
 		})
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestValidateOther(t *testing.T) {
 	t.Run("ValidateCategoryName", func(t *testing.T) {

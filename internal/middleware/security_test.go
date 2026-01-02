@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
 
 func TestSecurityHeaders(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +42,8 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestRecoverPanic(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		panic("test panic")
@@ -52,8 +55,7 @@ func TestRecoverPanic(t *testing.T) {
 	tempDir, ts := testutil.SetupTemplates(t)
 	defer os.RemoveAll(tempDir)
 
-	// We use the middleware which should catch the panic and return 500
-	RecoverPanic(ts, handler).ServeHTTP(w, r)
+	RecoverPanic(ts)(handler).ServeHTTP(w, r)
 
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("RecoverPanic() status = %d, want %d", w.Code, http.StatusInternalServerError)

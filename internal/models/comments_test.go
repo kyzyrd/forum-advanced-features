@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func TestOrganizeComments(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -74,7 +76,7 @@ func TestOrganizeComments(t *testing.T) {
 					t.Errorf("Root should have 1 child, got %v", len(got[0].Children))
 				}
 			}
-			
+
 			// Verify depth 2 for "Deep hierarchy"
 			if tt.name == "Deep hierarchy with limits" && len(got) > 0 {
 				if len(got[0].Children) != 1 || len(got[0].Children[0].Children) != 1 {

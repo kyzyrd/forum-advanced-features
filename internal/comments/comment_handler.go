@@ -9,7 +9,6 @@ import (
 	"net/http"
 
 	"forum/internal/auth"
-	"forum/internal/middleware"
 	"forum/internal/models"
 	"forum/internal/notifications"
 	"forum/internal/posts"
@@ -30,28 +29,25 @@ type Handler struct {
 //--------------------------------------------------------------------------------------|
 
 // Create handles the creation of a new comment.
-func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	postID := utils.ParseInt(r.FormValue("post_id"))
 	if postID == 0 {
-		http.Error(w, "Invalid post ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid post ID")}
 	}
 	body := r.FormValue("body")
 
 	if err := validator.ValidateCommentBody(body); err != nil {
 		h.renderPostWithCommentError(w, identity, postID, body, err.Error())
-		return
+		return nil
 	}
 
 	var parentID sql.NullInt64
@@ -64,21 +60,14 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	isPrivileged := identity.Role == models.RoleModerator || identity.Role == models.RoleAdmin
 	if err := h.Repo.CreateComment(r.Context(), identity.ID, postID, isPrivileged, body, parentID); err != nil {
 		if errors.Is(err, validator.ErrCommentDepthExceeded) {
-			http.Error(w, "Reply depth limit reached", http.StatusBadRequest)
-			return
+			return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Reply depth limit reached")}
 		}
 
 		if errors.Is(err, models.ErrParentCommentNotFound) {
-			http.Error(w, "Parent comment not found", http.StatusBadRequest)
-			return
+			return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Parent comment not found")}
 		}
 
-		if errors.Is(err, models.ErrPostNotFound) {
-			http.Error(w, "Post not found", http.StatusNotFound)
-			return
-		}
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	// Create notification for the post author
@@ -88,52 +77,47 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 // Delete handles the deletion of a comment.
-func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	commentID := utils.ParseInt(r.FormValue("comment_id"))
 	if commentID == 0 {
-		http.Error(w, "Invalid comment ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid comment ID")}
 	}
 
 	comment, err := h.Repo.GetComment(r.Context(), commentID)
 	if err != nil {
-		if errors.Is(err, models.ErrCommentNotFound) {
-			web.NotFound(w, r, h.Templates, identity)
-			return
-		}
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	if !auth.CanManageContent(identity, comment.UserID) {
 		log.Printf("[security] user %d (role %s) attempted to delete comment %d (author %d) without permission", identity.ID, identity.Role, commentID, comment.UserID)
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
+		return web.StatusError{Code: http.StatusForbidden, Err: errors.New("Forbidden")}
 	}
 
 	postID, err := h.Repo.DeleteComment(r.Context(), commentID)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	http.Redirect(w, r, fmt.Sprintf("/posts/%d", postID), http.StatusSeeOther)
+	return nil
 }
+
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) renderPostWithCommentError(w http.ResponseWriter, identity *models.UserIdentity, postID int, body, errorMsg string) {
 	ctx := context.Background()
 	post, err := h.PostsRepo.GetPost(ctx, postID, identity.ID)

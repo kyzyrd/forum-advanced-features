@@ -1,7 +1,6 @@
 package config
 
 import (
-	"net/http"
 	"forum/internal/admin"
 	"forum/internal/auth"
 	"forum/internal/categories"
@@ -11,19 +10,20 @@ import (
 	"forum/internal/notifications"
 	"forum/internal/posts"
 	"forum/internal/web"
+	"net/http"
 )
 
 //--------------------------------------------------------------------------------------|
 
 func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 	// Apply middleware in order: Recovery -> Security Headers -> Rate Limiting -> Identity
-	handler := middleware.RecoverPanic(c.Templates,
-		middleware.SecurityHeaders(
-			middleware.NewRateLimiter(300).Limit( // 300 requests per minute
-				middleware.Identity(c.Sessions, c.AuthRepo)(mux),
-			),
-		),
+	commonMiddleware := middleware.Chain(
+		middleware.RecoverPanic(c.Templates),
+		middleware.SecurityHeaders,
+		middleware.NewRateLimiter(300).Limit,
+		middleware.Identity(c.Sessions, c.AuthRepo),
 	)
+	handler := commonMiddleware(mux)
 
 	mux.Handle("/static/", http.StripPrefix("/static/", web.FileServer(c.StaticDir)))
 
@@ -70,54 +70,53 @@ func RegisterRoutes(mux *http.ServeMux, c *Container) http.Handler {
 	}
 
 	// Auth routes
-	mux.HandleFunc("/register", authH.Register)
-	mux.HandleFunc("/login", authH.Login)
-	mux.HandleFunc("/logout", authH.Logout)
+	mux.HandleFunc("/register", web.NewAppHandler(c.Templates, authH.Register))
+	mux.HandleFunc("/login", web.NewAppHandler(c.Templates, authH.Login))
+	mux.HandleFunc("/logout", web.NewAppHandler(c.Templates, authH.Logout))
 
 	// OAuth routes
-	mux.HandleFunc("/auth/google/login", authH.GoogleLogin)
-	mux.HandleFunc("/auth/google/callback", authH.GoogleCallback)
-	mux.HandleFunc("/auth/github/login", authH.GithubLogin)
-	mux.HandleFunc("/auth/github/callback", authH.GithubCallback)
+	mux.HandleFunc("/auth/google/login", web.NewAppHandler(c.Templates, authH.GoogleLogin))
+	mux.HandleFunc("/auth/google/callback", web.NewAppHandler(c.Templates, authH.GoogleCallback))
+	mux.HandleFunc("/auth/github/login", web.NewAppHandler(c.Templates, authH.GithubLogin))
+	mux.HandleFunc("/auth/github/callback", web.NewAppHandler(c.Templates, authH.GithubCallback))
 
 	// Notification routes
-	mux.HandleFunc("/notifications", middleware.RequireLogin(notificationH.List))
-	mux.HandleFunc("/notifications/mark-read", middleware.RequireLogin(notificationH.MarkAsRead))
-	mux.HandleFunc("/notifications/mark-all-read", middleware.RequireLogin(notificationH.MarkAllAsRead))
-
+	mux.HandleFunc("/notifications", middleware.RequireLogin(web.NewAppHandler(c.Templates, notificationH.List)))
+	mux.HandleFunc("/notifications/mark-read", middleware.RequireLogin(web.NewAppHandler(c.Templates, notificationH.MarkAsRead)))
+	mux.HandleFunc("/notifications/mark-all-read", middleware.RequireLogin(web.NewAppHandler(c.Templates, notificationH.MarkAllAsRead)))
 
 	// Post routes
-	mux.HandleFunc("/posts", postH.GetPosts)
-	mux.HandleFunc("/posts/", postH.GetPost)
-	mux.HandleFunc("/posts/create", middleware.RequireLogin(postH.CreatePost))
-	mux.HandleFunc("/posts/edit/", middleware.RequireLogin(postH.EditPost))
-	mux.HandleFunc("/posts/delete", middleware.RequireLogin(postH.DeletePost))
+	mux.HandleFunc("/posts", web.NewAppHandler(c.Templates, postH.GetPosts))
+	mux.HandleFunc("/posts/", web.NewAppHandler(c.Templates, postH.GetPost))
+	mux.HandleFunc("/posts/create", middleware.RequireLogin(web.NewAppHandler(c.Templates, postH.CreatePost)))
+	mux.HandleFunc("/posts/edit/", middleware.RequireLogin(web.NewAppHandler(c.Templates, postH.EditPost)))
+	mux.HandleFunc("/posts/delete", middleware.RequireLogin(web.NewAppHandler(c.Templates, postH.DeletePost)))
 
 	// Comment routes
-	mux.HandleFunc("/comments/create", middleware.RequireLogin(commentH.Create))
-	mux.HandleFunc("/comments/delete", middleware.RequireLogin(commentH.Delete))
+	mux.HandleFunc("/comments/create", middleware.RequireLogin(web.NewAppHandler(c.Templates, commentH.Create)))
+	mux.HandleFunc("/comments/delete", middleware.RequireLogin(web.NewAppHandler(c.Templates, commentH.Delete)))
 
 	// Category routes
-	mux.HandleFunc("/categories", categoryH.List)
-	mux.HandleFunc("/categories/create", middleware.RequireAdmin()(categoryH.Create))
+	mux.HandleFunc("/categories", web.NewAppHandler(c.Templates, categoryH.List))
+	mux.HandleFunc("/categories/create", middleware.RequireAdmin()(web.NewAppHandler(c.Templates, categoryH.Create)))
 
 	// Like routes
-	mux.HandleFunc("/likes", middleware.RequireLogin(postH.Like))
+	mux.HandleFunc("/likes", middleware.RequireLogin(web.NewAppHandler(c.Templates, postH.Like)))
 
 	// Moderator routes
-	mux.HandleFunc("/moderator/request", middleware.RequireLogin(moderatorH.RequestModerator))
-	mux.HandleFunc("/report", middleware.RequireLogin(moderatorH.ReportContent))
+	mux.HandleFunc("/moderator/request", middleware.RequireLogin(web.NewAppHandler(c.Templates, moderatorH.RequestModerator)))
+	mux.HandleFunc("/report", middleware.RequireLogin(web.NewAppHandler(c.Templates, moderatorH.ReportContent)))
 
 	// Admin routes
-	mux.HandleFunc("/admin", middleware.RequireModerator()(adminH.Dashboard))
-	mux.HandleFunc("/admin/users/promote", middleware.RequireAdmin()(adminH.PromoteUser))
+	mux.HandleFunc("/admin", middleware.RequireModerator()(web.NewAppHandler(c.Templates, adminH.Dashboard)))
+	mux.HandleFunc("/admin/users/promote", middleware.RequireAdmin()(web.NewAppHandler(c.Templates, adminH.PromoteUser)))
 
-	mux.HandleFunc("/admin/posts/approve", middleware.RequireModerator()(adminH.ApprovePost))
-	mux.HandleFunc("/admin/posts/reject", middleware.RequireModerator()(adminH.RejectPost))
+	mux.HandleFunc("/admin/posts/approve", middleware.RequireModerator()(web.NewAppHandler(c.Templates, adminH.ApprovePost)))
+	mux.HandleFunc("/admin/posts/reject", middleware.RequireModerator()(web.NewAppHandler(c.Templates, adminH.RejectPost)))
 
-	mux.HandleFunc("/admin/reports/resolve", middleware.RequireModerator()(adminH.ResolveReport))
-	mux.HandleFunc("/admin/comments/approve", middleware.RequireModerator()(adminH.ApproveComment))
-	mux.HandleFunc("/admin/comments/reject", middleware.RequireModerator()(adminH.RejectComment))
+	mux.HandleFunc("/admin/reports/resolve", middleware.RequireModerator()(web.NewAppHandler(c.Templates, adminH.ResolveReport)))
+	mux.HandleFunc("/admin/comments/approve", middleware.RequireModerator()(web.NewAppHandler(c.Templates, adminH.ApproveComment)))
+	mux.HandleFunc("/admin/comments/reject", middleware.RequireModerator()(web.NewAppHandler(c.Templates, adminH.RejectComment)))
 
 	return handler
 }

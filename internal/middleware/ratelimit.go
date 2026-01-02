@@ -12,8 +12,8 @@ import (
 type RateLimiter struct {
 	visitors map[string]*visitor
 	mu       sync.RWMutex
-	rate     int           
-	window   time.Duration 
+	rate     int
+	window   time.Duration
 }
 
 type visitor struct {
@@ -109,19 +109,16 @@ func (rl *RateLimiter) cleanupVisitors() {
 
 // getIP extracts the client IP address from the request
 func getIP(r *http.Request) string {
-	// Check X-Forwarded-For header first (for proxies)
 	forwarded := r.Header.Get("X-Forwarded-For")
 	if forwarded != "" {
 		return forwarded
 	}
 
-	// Check X-Real-IP header
 	realIP := r.Header.Get("X-Real-IP")
 	if realIP != "" {
 		return realIP
 	}
 
-	// Fall back to RemoteAddr, stripping port
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

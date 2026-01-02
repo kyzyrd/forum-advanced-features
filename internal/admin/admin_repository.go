@@ -16,6 +16,8 @@ type Repository interface {
 	ResolveReport(ctx context.Context, reportID int, status string) error
 }
 
+//--------------------------------------------------------------------------------------|
+
 type sqlRepository struct {
 	db *sql.DB
 }
@@ -26,7 +28,6 @@ func NewRepository(db *sql.DB) Repository {
 
 //--------------------------------------------------------------------------------------|
 
-// GetPendingModRequests retrieves all moderator requests with a 'pending' status.
 func (r *sqlRepository) GetPendingModRequests(ctx context.Context) ([]models.ModeratorRequest, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT mr.id, mr.user_id, u.username, mr.status, mr.requested_at
@@ -52,7 +53,6 @@ func (r *sqlRepository) GetPendingModRequests(ctx context.Context) ([]models.Mod
 
 //--------------------------------------------------------------------------------------|
 
-// GetPendingReports retrieves all content reports with a 'pending' status.
 func (r *sqlRepository) GetPendingReports(ctx context.Context) ([]models.Report, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT re.id, re.reporter_id, u.username, re.target_type, re.target_id, re.reason, re.description, re.status, re.created_at
@@ -78,7 +78,6 @@ func (r *sqlRepository) GetPendingReports(ctx context.Context) ([]models.Report,
 
 //--------------------------------------------------------------------------------------|
 
-// UpdateUserRole updates the role of a user in the database.
 func (r *sqlRepository) UpdateUserRole(ctx context.Context, userID int, role string) error {
 	_, err := r.db.ExecContext(ctx, "UPDATE users SET role = ? WHERE id = ?", role, userID)
 	return err
@@ -86,7 +85,6 @@ func (r *sqlRepository) UpdateUserRole(ctx context.Context, userID int, role str
 
 //--------------------------------------------------------------------------------------|
 
-// ResolveModRequest updates a moderator request with the reviewer's decision.
 func (r *sqlRepository) ResolveModRequest(ctx context.Context, userID int, status string) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE moderator_requests 
@@ -97,7 +95,6 @@ func (r *sqlRepository) ResolveModRequest(ctx context.Context, userID int, statu
 
 //--------------------------------------------------------------------------------------|
 
-// ResolveReport marks a content report as resolved.
 func (r *sqlRepository) ResolveReport(ctx context.Context, reportID int, status string) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE reports 

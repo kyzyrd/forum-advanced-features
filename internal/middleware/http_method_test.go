@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func TestRequireMethod(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -38,6 +40,8 @@ func TestRequireMethod(t *testing.T) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestRequirePOST(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -52,6 +56,8 @@ func TestRequirePOST(t *testing.T) {
 		t.Errorf("RequirePOST() with GET status = %d, want %d", w.Code, http.StatusMethodNotAllowed)
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestRequireGET(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

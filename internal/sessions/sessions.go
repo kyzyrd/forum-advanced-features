@@ -20,8 +20,6 @@ type DBSessionStorage struct {
 	db *sql.DB
 }
 
-//--------------------------------------------------------------------------------------|
-
 type SessionManager struct {
 	storage *DBSessionStorage
 	ttl     time.Duration

@@ -28,8 +28,6 @@ var (
 	ErrInvalidImageFormat  = errors.New("invalid image format")
 )
 
-//--------------------------------------------------------------------------------------|
-
 var (
 	reEmail    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,63}$`)
 	reUsername = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)

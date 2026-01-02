@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"context"
+	"forum/internal/models"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"forum/internal/models"
 )
+
+//--------------------------------------------------------------------------------------|
 
 func TestRequireRole(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -14,11 +16,11 @@ func TestRequireRole(t *testing.T) {
 	})
 
 	tests := []struct {
-		name          string
-		allowedRoles  []string
+		name         string
+		allowedRoles []string
 		userRole     string
 		userID       int
-		wantStatus    int
+		wantStatus   int
 	}{
 		{"Admin accessing Admin only", []string{models.RoleAdmin}, models.RoleAdmin, 1, http.StatusOK},
 		{"User accessing Admin only", []string{models.RoleAdmin}, models.RoleUser, 1, http.StatusForbidden},
@@ -44,6 +46,8 @@ func TestRequireRole(t *testing.T) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestRequireModerator(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -60,6 +64,8 @@ func TestRequireModerator(t *testing.T) {
 		t.Errorf("RequireModerator() status = %d, want %d", w.Code, http.StatusOK)
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestRequireAdmin(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

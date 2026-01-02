@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"context"
+	"forum/internal/models"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"forum/internal/models"
 )
+
+//--------------------------------------------------------------------------------------|
 
 func TestRequireLogin(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

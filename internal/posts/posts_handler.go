@@ -2,7 +2,6 @@ package posts
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -10,7 +9,6 @@ import (
 
 	"forum/internal/auth"
 	"forum/internal/categories"
-	"forum/internal/middleware"
 	"forum/internal/models"
 	"forum/internal/notifications"
 	"forum/internal/utils"
@@ -29,23 +27,20 @@ type Handler struct {
 
 //--------------------------------------------------------------------------------------|
 
-// GetPosts renders the list of posts with filtering and pagination.
-func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 	limit, offset := web.GetLimitOffset(r)
 	categoryID := utils.ParseInt(r.URL.Query().Get("category"))
 	filter := r.URL.Query().Get("filter")
 
 	posts, err := h.Repo.GetPosts(r.Context(), identity.ID, identity.Role, categoryID, filter, limit, offset)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	categoriesList, err := h.CategoriesRepo.GetCategories(r.Context())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	h.Templates.RenderTemplate(w, "posts.html", web.LayoutData{
@@ -59,35 +54,28 @@ func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
 			"UserID":         identity.ID,
 		},
 	})
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-// GetPost renders a single post and its comments.
-func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) error {
 	postID, err := web.ExtractIDFromPath(r.URL.Path, web.PostIDSegment)
 	if err != nil {
-		http.Error(w, "Invalid post ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid post ID")}
 	}
 
-	identity := middleware.GetIdentity(r.Context())
+	identity := models.GetIdentity(r.Context())
 
 	post, err := h.Repo.GetPost(r.Context(), postID, identity.ID)
 
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			web.NotFound(w, r, h.Templates, identity)
-			return
-		}
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	commentsList, err := h.Repo.GetPostComments(r.Context(), postID, identity.ID, identity.Role)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	organizedComments := models.OrganizeComments(commentsList, models.MaxCommentDepth)
@@ -99,27 +87,25 @@ func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
 			"Comments": organizedComments,
 		},
 	})
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-// CreatePost handles the creation of a new post.
-func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	if r.Method == http.MethodGet {
 		h.renderPostForm(w, identity, "", "", "", nil)
-		return
+		return nil
 	}
 
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	title := r.FormValue("title")
@@ -128,11 +114,11 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 
 	if err := validator.ValidatePostTitle(title); err != nil {
 		h.renderPostForm(w, identity, err.Error(), title, body, categoryIDs)
-		return
+		return nil
 	}
 	if err := validator.ValidatePostBody(body); err != nil {
 		h.renderPostForm(w, identity, err.Error(), title, body, categoryIDs)
-		return
+		return nil
 	}
 
 	imageURL, err := web.HandleImageUpload(r, identity.ID)
@@ -141,67 +127,54 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 			// No file uploaded, that's fine
 		} else if errors.Is(err, validator.ErrImageTooBig) || errors.Is(err, validator.ErrInvalidImageFormat) {
 			h.renderPostForm(w, identity, err.Error(), title, body, categoryIDs)
-			return
+			return nil
 		} else {
-			web.InternalServerError(w, r, h.Templates, err, identity)
-			return
+			return err
 		}
 	}
 
 	isPrivileged := identity.Role == models.RoleModerator || identity.Role == models.RoleAdmin
 	post, err := h.Repo.CreatePost(r.Context(), identity.ID, isPrivileged, title, body, categoryIDs, imageURL)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	http.Redirect(w, r, fmt.Sprintf("/posts/%d", post.ID), http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-//--------------------------------------------------------------------------------------|
-
-// EditPost handles rendering the edit form and processing the update.
-func (h *Handler) EditPost(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) EditPost(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	postID, err := web.ExtractIDFromPath(r.URL.Path, web.PostEditIDSegment)
 	if err != nil {
-		http.Error(w, "Invalid post ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid post ID")}
 	}
 
 	post, err := h.Repo.GetPost(r.Context(), postID, identity.ID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			web.NotFound(w, r, h.Templates, identity)
-			return
-		}
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	if post.UserID != identity.ID {
-		http.Error(w, "Forbidden: You do not own this post", http.StatusForbidden)
-		return
+		return web.StatusError{Code: http.StatusForbidden, Err: errors.New("Forbidden: You do not own this post")}
 	}
 
 	if r.Method == http.MethodGet {
-		h.handleEditPostGET(w, r, post, identity)
-		return
+		return h.handleEditPostGET(w, r, post, identity)
 	}
 
-	h.handleEditPostPOST(w, r, post, identity)
+	return h.handleEditPostPOST(w, r, post, identity)
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) handleEditPostGET(w http.ResponseWriter, r *http.Request, post *models.Post, identity *models.UserIdentity) {
+func (h *Handler) handleEditPostGET(w http.ResponseWriter, r *http.Request, post *models.Post, identity *models.UserIdentity) error {
 	categoriesList, err := h.CategoriesRepo.GetCategories(r.Context())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	selectedCategories := make(map[int]bool)
@@ -218,14 +191,14 @@ func (h *Handler) handleEditPostGET(w http.ResponseWriter, r *http.Request, post
 			"SelectedCategories": selectedCategories,
 		},
 	})
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) handleEditPostPOST(w http.ResponseWriter, r *http.Request, post *models.Post, identity *models.UserIdentity) {
+func (h *Handler) handleEditPostPOST(w http.ResponseWriter, r *http.Request, post *models.Post, identity *models.UserIdentity) error {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	title := r.FormValue("title")
@@ -234,132 +207,96 @@ func (h *Handler) handleEditPostPOST(w http.ResponseWriter, r *http.Request, pos
 
 	if err := validator.ValidatePostTitle(title); err != nil {
 		h.renderEditForm(w, identity, post, err.Error(), title, body, categoryIDs)
-		return
+		return nil
 	}
 	if err := validator.ValidatePostBody(body); err != nil {
 		h.renderEditForm(w, identity, post, err.Error(), title, body, categoryIDs)
-		return
+		return nil
 	}
 
 	if err := h.Repo.UpdatePost(r.Context(), post.ID, title, body, categoryIDs); err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	http.Redirect(w, r, fmt.Sprintf("/posts/%d", post.ID), http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 // DeletePost handles the deletion of a post.
-func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	postID := utils.ParseInt(r.FormValue("post_id"))
 	if postID == 0 {
-		http.Error(w, "Invalid post ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid post ID")}
 	}
 
 	post, err := h.Repo.GetPost(r.Context(), postID, 0)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			web.NotFound(w, r, h.Templates, identity)
-			return
-		}
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	if !auth.CanManageContent(identity, post.UserID) {
 		log.Printf("[security] user %d (role %s) attempted to delete post %d (author %d) without permission", identity.ID, identity.Role, postID, post.UserID)
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
+		return web.StatusError{Code: http.StatusForbidden, Err: errors.New("Forbidden")}
 	}
 
 	if err := h.Repo.DeletePost(r.Context(), postID); err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 // Like handles voting (like/dislike) on posts and comments.
-func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) Like(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	targetID := utils.ParseInt(r.FormValue("target_id"))
 	if targetID == 0 {
-		http.Error(w, "Invalid target ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid target ID")}
 	}
 	targetType := r.FormValue("target_type")
 	value := utils.ParseInt(r.FormValue("value"))
 
 	if value != 1 && value != -1 && value != 0 {
-		http.Error(w, "Invalid value", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid vote value")}
 	}
 
 	if targetType != "post" && targetType != "comment" {
-		http.Error(w, "Invalid target type", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid target type")}
 	}
 
-	err := h.Repo.Vote(r.Context(), identity.ID, targetID, targetType, value)
-	if err == sql.ErrNoRows {
-		web.NotFound(w, r, h.Templates, identity)
-		return
-	}
-	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+	if err := h.Repo.Vote(r.Context(), identity.ID, targetID, targetType, value); err != nil {
+		return err
 	}
 
-	// Create notification for the content author (only for likes/dislikes, not removals)
 	if value != 0 {
-		var authorID int
-		if targetType == "post" {
-			post, err := h.Repo.GetPost(r.Context(), targetID, 0)
-			if err == nil {
-				authorID = post.UserID
-			}
-		} else if targetType == "comment" {
-			// Get comment author from database
-			err := h.Repo.(*sqlRepository).db.QueryRowContext(r.Context(),
-				`SELECT user_id FROM comments WHERE id = ?`, targetID).Scan(&authorID)
-			if err != nil {
-				authorID = 0
-			}
-		}
-
-		if authorID > 0 {
+		authorID, err := h.Repo.GetTargetAuthor(r.Context(), targetID, targetType)
+		if err == nil && authorID > 0 {
 			notifType := models.NotificationTypeLike
 			if value == -1 {
 				notifType = models.NotificationTypeDislike
 			}
-			// Notification creation handles self-action check internally
 			h.NotificationsRepo.CreateNotification(r.Context(), authorID, identity.ID, targetType, targetID, notifType)
 		}
 	}
@@ -371,6 +308,7 @@ func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -399,6 +337,8 @@ func (h *Handler) renderPostForm(w http.ResponseWriter, identity *models.UserIde
 	})
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) renderEditForm(w http.ResponseWriter, identity *models.UserIdentity, post *models.Post, errorMsg, title, body string, categoryIDs []int) {
 	categoriesList, err := h.CategoriesRepo.GetCategories(context.Background())
 	if err != nil {
@@ -424,6 +364,8 @@ func (h *Handler) renderEditForm(w http.ResponseWriter, identity *models.UserIde
 		},
 	})
 }
+
+//--------------------------------------------------------------------------------------|
 
 func parseCategoryIDs(ids []string) []int {
 	result := make([]int, 0, len(ids))

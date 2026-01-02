@@ -8,7 +8,6 @@ import (
 
 //--------------------------------------------------------------------------------------|
 
-// SecurityHeaders adds security-related HTTP headers to responses
 func SecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Prevent clickjacking attacks
@@ -35,16 +34,16 @@ func SecurityHeaders(next http.Handler) http.Handler {
 
 //--------------------------------------------------------------------------------------|
 
-// RecoverPanic recovers from panics and logs them
-func RecoverPanic(ts *web.TemplateStore, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() {
-			if err := recover(); err != nil {
-				identity := GetIdentity(r.Context())
-				web.InternalServerError(w, r, ts, fmt.Errorf("panic: %v", err), identity)
-			}
-		}()
+func RecoverPanic(ts *web.TemplateStore) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if err := recover(); err != nil {
+					web.InternalServerError(w, r, ts, fmt.Errorf("panic: %v", err))
+				}
+			}()
 
-		next.ServeHTTP(w, r)
-	})
+			next.ServeHTTP(w, r)
+		})
+	}
 }

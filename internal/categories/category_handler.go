@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"forum/internal/middleware"
 	"forum/internal/models"
 	"forum/internal/validator"
 	"forum/internal/web"
@@ -19,14 +18,12 @@ type Handler struct {
 
 //--------------------------------------------------------------------------------------|
 
-// List renders the list of all categories.
-func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	categoriesList, err := h.Repo.GetCategories(r.Context())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	h.Templates.RenderTemplate(w, "categories.html", web.LayoutData{
@@ -36,13 +33,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			"Categories": categoriesList,
 		},
 	})
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-// Create handles the creation of a new category.
-func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	if r.Method == http.MethodGet {
 		h.Templates.RenderTemplate(w, "category_create.html", web.LayoutData{
@@ -50,17 +47,15 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			UserRole: identity.Role,
 			Data:     map[string]any{},
 		})
-		return
+		return nil
 	}
 
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	name := r.FormValue("name")
@@ -72,7 +67,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 				"Error": err.Error(),
 			},
 		})
-		return
+		return nil
 	}
 
 	_, err := h.Repo.CreateCategory(r.Context(), name)
@@ -85,11 +80,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 					"Error": "A category with this name already exists",
 				},
 			})
-		} else {
-			web.InternalServerError(w, r, h.Templates, err, identity)
+			return nil
 		}
-		return
+		return err
 	}
 
 	http.Redirect(w, r, "/categories", http.StatusSeeOther)
+	return nil
 }

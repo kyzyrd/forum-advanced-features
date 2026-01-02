@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"forum/internal/models"
 	"forum/internal/validator"
+	"log"
 	"strings"
 )
 
@@ -21,6 +21,8 @@ type Repository interface {
 	RejectComment(ctx context.Context, commentID int) error
 }
 
+//--------------------------------------------------------------------------------------|
+
 type sqlRepository struct {
 	db *sql.DB
 }
@@ -31,7 +33,6 @@ func NewRepository(db *sql.DB) Repository {
 
 //--------------------------------------------------------------------------------------|
 
-// CreateComment adds a internal/models.Comment to the database.
 func (r *sqlRepository) CreateComment(ctx context.Context, userID, postID int, isPrivileged bool, body string, parentID sql.NullInt64) error {
 	var depth int
 	if parentID.Valid {
@@ -71,7 +72,6 @@ func (r *sqlRepository) CreateComment(ctx context.Context, userID, postID int, i
 
 //--------------------------------------------------------------------------------------|
 
-// DeleteComment removes a comment from the database.
 func (r *sqlRepository) DeleteComment(ctx context.Context, commentID int) (int, error) {
 	var postID int
 	err := r.db.QueryRowContext(ctx, `SELECT post_id FROM comments WHERE id = ?`, commentID).Scan(&postID)
@@ -88,7 +88,6 @@ func (r *sqlRepository) DeleteComment(ctx context.Context, commentID int) (int, 
 
 //--------------------------------------------------------------------------------------|
 
-// GetComment retrieves a single comment by its ID.
 func (r *sqlRepository) GetComment(ctx context.Context, commentID int) (*models.Comment, error) {
 	var c models.Comment
 	var parentID sql.NullInt64
@@ -108,7 +107,6 @@ func (r *sqlRepository) GetComment(ctx context.Context, commentID int) (*models.
 
 //--------------------------------------------------------------------------------------|
 
-// GetPendingComments retrieves all comments that are currently pending approval.
 func (r *sqlRepository) GetPendingComments(ctx context.Context) ([]models.Comment, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT c.id, c.user_id, c.post_id, u.username, c.body, c.created_at, c.parent_id, c.depth, c.approval_status, c.approved
@@ -136,7 +134,6 @@ func (r *sqlRepository) GetPendingComments(ctx context.Context) ([]models.Commen
 
 //--------------------------------------------------------------------------------------|
 
-// ApproveComment sets the status of a comment to 'approved'.
 func (r *sqlRepository) ApproveComment(ctx context.Context, commentID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE comments SET approval_status = ?, approved = 1 WHERE id = ?`, models.StatusApproved, commentID)
 	return err
@@ -144,7 +141,6 @@ func (r *sqlRepository) ApproveComment(ctx context.Context, commentID int) error
 
 //--------------------------------------------------------------------------------------|
 
-// RejectComment sets the status of a comment to 'rejected'.
 func (r *sqlRepository) RejectComment(ctx context.Context, commentID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE comments SET approval_status = ?, approved = 0 WHERE id = ?`, models.StatusRejected, commentID)
 	return err

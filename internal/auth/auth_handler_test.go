@@ -15,43 +15,55 @@ import (
 	"forum/internal/models"
 	"forum/internal/sessions"
 	"forum/internal/testutil"
+	"forum/internal/web"
 
 	_ "github.com/mattn/go-sqlite3"
 )
 
+//--------------------------------------------------------------------------------------|
+
 // MockRepository implements Repository interface
 type MockRepository struct {
-	RegisterFunc         func(ctx context.Context, email, username, password string) (*models.User, error)
-	LoginFunc            func(ctx context.Context, email, password string) (*models.User, error)
-	GetByOAuthIDFunc     func(ctx context.Context, provider, oauthID string) (*models.User, error)
-	GetByEmailFunc       func(ctx context.Context, email string) (*models.User, error)
-	GetByIDFunc          func(ctx context.Context, id int) (*models.User, error)
-	LinkOAuthFunc        func(ctx context.Context, userID int, provider, oauthID string) error
-	CreateOAuthUserFunc  func(ctx context.Context, username, email, provider, oauthID string) (*models.User, error)
+	RegisterFunc        func(ctx context.Context, email, username, password string) (*models.User, error)
+	LoginFunc           func(ctx context.Context, email, password string) (*models.User, error)
+	GetByOAuthIDFunc    func(ctx context.Context, provider, oauthID string) (*models.User, error)
+	GetByEmailFunc      func(ctx context.Context, email string) (*models.User, error)
+	GetByIDFunc         func(ctx context.Context, id int) (*models.User, error)
+	LinkOAuthFunc       func(ctx context.Context, userID int, provider, oauthID string) error
+	CreateOAuthUserFunc func(ctx context.Context, username, email, provider, oauthID string) (*models.User, error)
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (m *MockRepository) Register(ctx context.Context, email, username, password string) (*models.User, error) {
 	return m.RegisterFunc(ctx, email, username, password)
 }
+
 func (m *MockRepository) Login(ctx context.Context, email, password string) (*models.User, error) {
 	return m.LoginFunc(ctx, email, password)
 }
+
 func (m *MockRepository) GetByOAuthID(ctx context.Context, provider, oauthID string) (*models.User, error) {
 	return m.GetByOAuthIDFunc(ctx, provider, oauthID)
 }
+
 func (m *MockRepository) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	return m.GetByEmailFunc(ctx, email)
 }
+
 func (m *MockRepository) GetByID(ctx context.Context, id int) (*models.User, error) {
 	return m.GetByIDFunc(ctx, id)
 }
+
 func (m *MockRepository) LinkOAuth(ctx context.Context, userID int, provider, oauthID string) error {
 	return m.LinkOAuthFunc(ctx, userID, provider, oauthID)
 }
+
 func (m *MockRepository) CreateOAuthUser(ctx context.Context, username, email, provider, oauthID string) (*models.User, error) {
 	return m.CreateOAuthUserFunc(ctx, username, email, provider, oauthID)
 }
 
+//--------------------------------------------------------------------------------------|
 
 func setupTestHandler(t *testing.T, repo Repository) (*Handler, *sessions.SessionManager, func()) {
 	db, err := sql.Open("sqlite3", ":memory:?_foreign_keys=on")
@@ -78,6 +90,8 @@ func setupTestHandler(t *testing.T, repo Repository) (*Handler, *sessions.Sessio
 	return h, sm, cleanup
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestHandler_Login(t *testing.T) {
 	mockRepo := &MockRepository{
 		LoginFunc: func(ctx context.Context, email, password string) (*models.User, error) {
@@ -94,7 +108,8 @@ func TestHandler_Login(t *testing.T) {
 	t.Run("GET Login Page", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/login", nil)
 		w := httptest.NewRecorder()
-		h.Login(w, req)
+		wrapped := web.NewAppHandler(h.Templates, h.Login)
+		wrapped(w, req)
 
 		if w.Code != http.StatusOK {
 			t.Errorf("GET /login status = %v, want %v", w.Code, http.StatusOK)
@@ -110,7 +125,8 @@ func TestHandler_Login(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 
-		h.Login(w, req)
+		wrapped := web.NewAppHandler(h.Templates, h.Login)
+		wrapped(w, req)
 
 		if w.Code != http.StatusSeeOther {
 			t.Errorf("POST /login status = %v, want %v", w.Code, http.StatusSeeOther)
@@ -121,6 +137,8 @@ func TestHandler_Login(t *testing.T) {
 		}
 	})
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestHandler_Register(t *testing.T) {
 	mockRepo := &MockRepository{
@@ -148,7 +166,8 @@ func TestHandler_Register(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 
-		h.Register(w, req)
+		wrapped := web.NewAppHandler(h.Templates, h.Register)
+		wrapped(w, req)
 
 		if w.Code != http.StatusSeeOther {
 			t.Errorf("POST /register status = %v, want %v", w.Code, http.StatusSeeOther)
@@ -165,7 +184,8 @@ func TestHandler_Register(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 
-		h.Register(w, req)
+		wrapped := web.NewAppHandler(h.Templates, h.Register)
+		wrapped(w, req)
 
 		// Should stay on page (200 OK) and show error
 		if w.Code != http.StatusOK {
@@ -174,18 +194,21 @@ func TestHandler_Register(t *testing.T) {
 	})
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestHandler_Logout(t *testing.T) {
 	h, sm, cleanup := setupTestHandler(t, nil)
 	defer cleanup()
 
 	t.Run("Logout Success", func(t *testing.T) {
 		session, _ := sm.CreateSession(context.Background(), 1)
-		
+
 		req := httptest.NewRequest("POST", "/logout", nil)
 		req.AddCookie(&http.Cookie{Name: "session_id", Value: session.ID})
 		w := httptest.NewRecorder()
 
-		h.Logout(w, req)
+		wrapped := web.NewAppHandler(h.Templates, h.Logout)
+		wrapped(w, req)
 
 		if w.Code != http.StatusSeeOther {
 			t.Errorf("POST /logout status = %v, want %v", w.Code, http.StatusSeeOther)

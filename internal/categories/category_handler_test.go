@@ -13,18 +13,24 @@ import (
 	"testing"
 )
 
-// Mock repository for handler tests
+//--------------------------------------------------------------------------------------|
+
 type MockRepository struct {
 	GetCategoriesFunc  func(ctx context.Context) ([]models.Category, error)
 	CreateCategoryFunc func(ctx context.Context, name string) (*models.Category, error)
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (m *MockRepository) GetCategories(ctx context.Context) ([]models.Category, error) {
 	return m.GetCategoriesFunc(ctx)
 }
+
 func (m *MockRepository) CreateCategory(ctx context.Context, name string) (*models.Category, error) {
 	return m.CreateCategoryFunc(ctx, name)
 }
+
+//--------------------------------------------------------------------------------------|
 
 func setupTestTemplates(t *testing.T) (string, *web.TemplateStore) {
 	tempDir, err := os.MkdirTemp("", "templates_categories_test")
@@ -48,6 +54,8 @@ func setupTestTemplates(t *testing.T) (string, *web.TemplateStore) {
 	return tempDir, ts
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestHandler_List(t *testing.T) {
 	tempDir, ts := setupTestTemplates(t)
 	defer os.RemoveAll(tempDir)
@@ -65,13 +73,15 @@ func TestHandler_List(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/categories", nil)
 	w := httptest.NewRecorder()
-
-	h.List(w, req)
+	wrapped := web.NewAppHandler(ts, h.List)
+	wrapped(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Errorf("List status = %v, want %v", w.Code, http.StatusOK)
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestHandler_Create(t *testing.T) {
 	mockRepo := &MockRepository{
@@ -91,7 +101,8 @@ func TestHandler_Create(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 
-	h.Create(w, req)
+	wrapped := web.NewAppHandler(h.Templates, h.Create)
+	wrapped(w, req)
 
 	if w.Code != http.StatusSeeOther {
 		t.Errorf("Create status = %v, want %v", w.Code, http.StatusSeeOther)

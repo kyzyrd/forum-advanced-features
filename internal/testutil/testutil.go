@@ -10,6 +10,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+//--------------------------------------------------------------------------------------|
+
 // SetupTemplates creates a temporary directory with mock templates for testing
 func SetupTemplates(t *testing.T) (string, *web.TemplateStore) {
 	tempDir, err := os.MkdirTemp("", "templates_test_*")
@@ -38,6 +40,8 @@ func SetupTemplates(t *testing.T) (string, *web.TemplateStore) {
 	}
 	return tempDir, ts
 }
+
+//--------------------------------------------------------------------------------------|
 
 // SetupTestDB initializes an in-memory SQLite database with a base schema
 func SetupTestDB(t *testing.T, schema string) *sql.DB {

@@ -15,19 +15,24 @@ import (
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
+
 type MockRepository struct {
 	Repository
 	GetPendingModRequestsFunc func(ctx context.Context) ([]models.ModeratorRequest, error)
 	GetPendingReportsFunc     func(ctx context.Context) ([]models.Report, error)
 	UpdateUserRoleFunc        func(ctx context.Context, userID int, role string) error
-	ResolveModRequestFunc      func(ctx context.Context, userID int, status string) error
-	ResolveReportFunc          func(ctx context.Context, reportID int, status string) error
+	ResolveModRequestFunc     func(ctx context.Context, userID int, status string) error
+	ResolveReportFunc         func(ctx context.Context, reportID int, status string) error
 }
+
+//--------------------------------------------------------------------------------------|
 
 type MockPostsRepo struct {
 	posts.Repository
 	GetPendingPostsFunc func(ctx context.Context) ([]models.Post, error)
 }
+
 func (m *MockPostsRepo) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
 	return m.GetPendingPostsFunc(ctx)
 }
@@ -36,6 +41,7 @@ type MockCommentsRepo struct {
 	comments.Repository
 	GetPendingCommentsFunc func(ctx context.Context) ([]models.Comment, error)
 }
+
 func (m *MockCommentsRepo) GetPendingComments(ctx context.Context) ([]models.Comment, error) {
 	return m.GetPendingCommentsFunc(ctx)
 }
@@ -43,18 +49,24 @@ func (m *MockCommentsRepo) GetPendingComments(ctx context.Context) ([]models.Com
 func (m *MockRepository) GetPendingModRequests(ctx context.Context) ([]models.ModeratorRequest, error) {
 	return m.GetPendingModRequestsFunc(ctx)
 }
+
 func (m *MockRepository) GetPendingReports(ctx context.Context) ([]models.Report, error) {
 	return m.GetPendingReportsFunc(ctx)
 }
+
 func (m *MockRepository) UpdateUserRole(ctx context.Context, userID int, role string) error {
 	return m.UpdateUserRoleFunc(ctx, userID, role)
 }
+
 func (m *MockRepository) ResolveModRequest(ctx context.Context, userID int, status string) error {
 	return m.ResolveModRequestFunc(ctx, userID, status)
 }
+
 func (m *MockRepository) ResolveReport(ctx context.Context, reportID int, status string) error {
 	return m.ResolveReportFunc(ctx, reportID, status)
 }
+
+//--------------------------------------------------------------------------------------|
 
 func setupTestTemplates(t *testing.T) (string, *web.TemplateStore) {
 	tempDir, err := os.MkdirTemp("", "templates_admin_test")
@@ -62,7 +74,23 @@ func setupTestTemplates(t *testing.T) (string, *web.TemplateStore) {
 		t.Fatalf("Failed to create temp dir: %v", err)
 	}
 
-	files := []string{"layout.html", "post.html", "posts.html", "login.html", "register.html", "categories.html", "create_post.html", "edit_post.html", "category_create.html", "admin_dashboard.html", "moderator_request.html", "notifications.html", "error.html", "like_dislike.html", "comments.html"}
+	files := []string{
+		"layout.html",
+		"post.html",
+		"posts.html",
+		"login.html",
+		"register.html",
+		"categories.html",
+		"create_post.html",
+		"edit_post.html",
+		"category_create.html",
+		"admin_dashboard.html",
+		"moderator_request.html",
+		"notifications.html",
+		"error.html",
+		"like_dislike.html",
+		"comments.html",
+	}
 	for _, f := range files {
 		content := `{{define "layout"}}{{.}}{{template "content" .}}{{end}}{{define "content"}}{{end}}{{define "like_dislike"}}{{end}}{{define "comments"}}{{end}}`
 		err = os.WriteFile(filepath.Join(tempDir, f), []byte(content), 0644)
@@ -77,6 +105,8 @@ func setupTestTemplates(t *testing.T) (string, *web.TemplateStore) {
 	}
 	return tempDir, ts
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestHandler_Dashboard(t *testing.T) {
 	tempDir, ts := setupTestTemplates(t)
@@ -114,12 +144,15 @@ func TestHandler_Dashboard(t *testing.T) {
 	req = req.WithContext(ctx)
 
 	w := httptest.NewRecorder()
-	h.Dashboard(w, req)
+	wrapped := web.NewAppHandler(ts, h.Dashboard)
+	wrapped(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Errorf("Dashboard status = %v, want %v", w.Code, http.StatusOK)
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestHandler_PromoteUser(t *testing.T) {
 	mockRepo := &MockRepository{
@@ -144,7 +177,8 @@ func TestHandler_PromoteUser(t *testing.T) {
 	req = req.WithContext(ctx)
 
 	w := httptest.NewRecorder()
-	h.PromoteUser(w, req)
+	wrapped := web.NewAppHandler(h.Templates, h.PromoteUser)
+	wrapped(w, req)
 
 	if w.Code != http.StatusSeeOther {
 		t.Errorf("PromoteUser status = %v, want %v", w.Code, http.StatusSeeOther)

@@ -6,8 +6,11 @@ import (
 	"testing"
 
 	"forum/internal/models"
+
 	_ "github.com/mattn/go-sqlite3"
 )
+
+//--------------------------------------------------------------------------------------|
 
 func setupTestDB(t *testing.T) *sql.DB {
 	db, err := sql.Open("sqlite3", ":memory:?_foreign_keys=on")
@@ -15,7 +18,6 @@ func setupTestDB(t *testing.T) *sql.DB {
 		t.Fatalf("Failed to open test db: %v", err)
 	}
 
-	// Create necessary tables
 	schema := `
 	CREATE TABLE users (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,13 +65,14 @@ func setupTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestNotificationsRepository(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
 	repo := NewRepository(db)
 	ctx := context.Background()
 
-	// Setup users and content
 	db.Exec(`INSERT INTO users (id, username) VALUES (1, 'owner'), (2, 'actor')`)
 	db.Exec(`INSERT INTO posts (id, user_id, title) VALUES (10, 1, 'Owner Post')`)
 
@@ -79,7 +82,6 @@ func TestNotificationsRepository(t *testing.T) {
 			t.Fatalf("Failed to create notification: %v", err)
 		}
 
-		// Actor acting on their own content should not trigger notification
 		err = repo.CreateNotification(ctx, 2, 2, models.TargetPost, 11, models.NotificationTypeComment)
 		if err != nil {
 			t.Fatalf("CreateNotification error: %v", err)
@@ -122,7 +124,7 @@ func TestNotificationsRepository(t *testing.T) {
 	t.Run("Mark All as Read", func(t *testing.T) {
 		repo.CreateNotification(ctx, 1, 2, models.TargetPost, 10, models.NotificationTypeLike)
 		repo.CreateNotification(ctx, 1, 2, models.TargetPost, 10, models.NotificationTypeLike)
-		
+
 		count, _ := repo.GetUnreadCount(ctx, 1)
 		if count != 2 {
 			t.Errorf("Expected 2 unread notifications, got %v", count)

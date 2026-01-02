@@ -2,11 +2,11 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"forum/internal/web"
 	"log"
 	"net/http"
-	"forum/internal/models"
-	"forum/internal/web"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -42,33 +42,31 @@ const (
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) error {
 	if h.OAuthCfg.GoogleClientID == "" {
-		http.Error(w, "Google Client ID not configured", http.StatusInternalServerError)
-		return
+		return web.StatusError{Code: http.StatusInternalServerError, Err: errors.New("Google Client ID not configured")}
 	}
 
 	authURL := fmt.Sprintf("%s?client_id=%s&redirect_uri=%s&response_type=code&scope=email%%20profile", googleAuthURL, h.OAuthCfg.GoogleClientID, h.OAuthCfg.GoogleRedirectURI)
 	http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GoogleCallback(w http.ResponseWriter, r *http.Request) error {
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Error(w, "No code in request", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("No code in request")}
 	}
 
 	googleUser, err := exchangeGoogleCode(code, h.OAuthCfg.GoogleClientID, h.OAuthCfg.GoogleClientSecret, h.OAuthCfg.GoogleRedirectURI)
 	if err != nil {
 		log.Printf("Google OAuth exchange failed: %v", err)
-		web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: 0, Role: models.RoleUser})
-		return
+		return err
 	}
 
-	h.handleOAuthLogin(w, r, "google", googleUser)
+	return h.handleOAuthLogin(w, r, "google", googleUser)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -108,33 +106,31 @@ func exchangeGoogleCode(code, clientID, clientSecret, redirectURI string) (OAuth
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) GithubLogin(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GithubLogin(w http.ResponseWriter, r *http.Request) error {
 	if h.OAuthCfg.GithubClientID == "" {
-		http.Error(w, "GitHub Client ID not configured", http.StatusInternalServerError)
-		return
+		return web.StatusError{Code: http.StatusInternalServerError, Err: errors.New("GitHub Client ID not configured")}
 	}
 
 	authURL := fmt.Sprintf("%s?client_id=%s&scope=user:email", githubAuthURL, h.OAuthCfg.GithubClientID)
 	http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) GithubCallback(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GithubCallback(w http.ResponseWriter, r *http.Request) error {
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Error(w, "No code in request", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("No code in request")}
 	}
 
 	githubUser, err := exchangeGithubCode(code, h.OAuthCfg.GithubClientID, h.OAuthCfg.GithubClientSecret)
 	if err != nil {
 		log.Printf("GitHub OAuth exchange failed: %v", err)
-		web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: 0, Role: models.RoleUser})
-		return
+		return err
 	}
 
-	h.handleOAuthLogin(w, r, "github", githubUser)
+	return h.handleOAuthLogin(w, r, "github", githubUser)
 }
 
 //--------------------------------------------------------------------------------------|
@@ -199,20 +195,18 @@ func exchangeGithubCode(code, clientID, clientSecret string) (OAuthUser, error) 
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request, provider string, oUser OAuthUser) {
+func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request, provider string, oUser OAuthUser) error {
 	ctx := r.Context()
 
 	user, err := h.Repo.GetByOAuthID(ctx, provider, oUser.ID.String())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: 0, Role: models.RoleUser})
-		return
+		return err
 	}
 
 	if user == nil {
 		user, err = h.Repo.GetByEmail(ctx, oUser.Email)
 		if err != nil {
-			web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: 0, Role: models.RoleUser})
-			return
+			return err
 		}
 
 		if user == nil {
@@ -226,16 +220,14 @@ func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request, provi
 
 			user, err = h.Repo.CreateOAuthUser(ctx, username, oUser.Email, provider, oUser.ID.String())
 			if err != nil {
-				web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: 0, Role: models.RoleUser})
-				return
+				return err
 			}
 		} else {
 			if err := h.Repo.LinkOAuth(ctx, user.ID, provider, oUser.ID.String()); err != nil {
-				web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: 0, Role: models.RoleUser})
-				return
+				return err
 			}
 		}
 	}
 
-	h.handleSuccessfulLogin(w, r, user.ID, user.Role)
+	return h.handleSuccessfulLogin(w, r, user.ID, user.Role)
 }

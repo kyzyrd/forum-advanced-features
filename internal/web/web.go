@@ -1,6 +1,7 @@
 package web
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"forum/internal/models"
@@ -29,12 +30,45 @@ const (
 	DefaultLimit = 10
 	MaxLimit     = 100
 
-	// URL Segment Indices
 	PostIDSegment       = 2 // /posts/{id}
 	PostEditIDSegment   = 3 // /posts/edit/{id}
 	CommentIDSegment    = 2 // /comments/{id} - if we had deep links
 	NotificationSegment = 2 // /notifications/{id} - if we had deep links
 )
+
+//--------------------------------------------------------------------------------------|
+
+type StatusError struct {
+	Code int
+	Err  error
+}
+
+func (se StatusError) Error() string {
+	return se.Err.Error()
+}
+
+//--------------------------------------------------------------------------------------|
+
+type AppHandler func(http.ResponseWriter, *http.Request) error
+
+func NewAppHandler(ts *TemplateStore, h AppHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := h(w, r); err != nil {
+			var se StatusError
+			if errors.As(err, &se) {
+				http.Error(w, se.Err.Error(), se.Code)
+				return
+			}
+			if errors.Is(err, sql.ErrNoRows) ||
+				errors.Is(err, models.ErrPostNotFound) ||
+				errors.Is(err, models.ErrCommentNotFound) {
+				NotFound(w, r, ts)
+				return
+			}
+			InternalServerError(w, r, ts, err)
+		}
+	}
+}
 
 //--------------------------------------------------------------------------------------|
 
@@ -115,11 +149,12 @@ func FileServer(dir string) http.Handler {
 
 //--------------------------------------------------------------------------------------|
 
-func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error, identity *models.UserIdentity) {
+func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateStore, err error) {
 	log.Printf("[server error] %s %s: %v", r.Method, r.URL.Path, err)
 	w.WriteHeader(http.StatusInternalServerError)
 
-	ts.RenderTemplate(w, "error.html", LayoutData{
+	identity := models.GetIdentity(r.Context())
+	_ = ts.RenderTemplate(w, "error.html", LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]string{
@@ -131,11 +166,12 @@ func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateSto
 
 //--------------------------------------------------------------------------------------|
 
-func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore, identity *models.UserIdentity) {
+func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore) {
 	log.Printf("[client error] %s %s: 404 Not Found", r.Method, r.URL.Path)
 	w.WriteHeader(http.StatusNotFound)
 
-	ts.RenderTemplate(w, "error.html", LayoutData{
+	identity := models.GetIdentity(r.Context())
+	_ = ts.RenderTemplate(w, "error.html", LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]string{
@@ -168,8 +204,6 @@ func GetLimitOffset(r *http.Request) (int, int) {
 
 //--------------------------------------------------------------------------------------|
 
-// ExtractIDFromPath parses an integer ID from a specific segment of a URL path.
-// Use the segment constants (e.g., PostIDSegment) for readability.
 func ExtractIDFromPath(path string, segmentIndex int) (int, error) {
 	parts := strings.Split(path, "/")
 	if len(parts) <= segmentIndex {
@@ -186,9 +220,7 @@ func ExtractIDFromPath(path string, segmentIndex int) (int, error) {
 
 //--------------------------------------------------------------------------------------|
 
-// HandleImageUpload handles file upload, validation, and saving.
 func HandleImageUpload(r *http.Request, userID int) (string, error) {
-	// 20MB limit
 	const maxFileSize = 20 * 1024 * 1024
 
 	file, header, err := r.FormFile("image")

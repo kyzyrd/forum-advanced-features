@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func TestGetenv(t *testing.T) {
 	key := "TEST_ENV_VAR"
 	expectedVal := "test_value"
@@ -22,6 +24,8 @@ func TestGetenv(t *testing.T) {
 		t.Errorf("Getenv() = %s, want %s", val, defaultVal)
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestGetIntEnv(t *testing.T) {
 	key := "TEST_INT_VAR"
@@ -47,6 +51,8 @@ func TestGetIntEnv(t *testing.T) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestParseInt(t *testing.T) {
 	tests := []struct {
 		input    string
@@ -66,10 +72,12 @@ func TestParseInt(t *testing.T) {
 	}
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestLoadEnv(t *testing.T) {
 	tmpFile := "test.env"
 	content := "KEY1=VALUE1\n# COMMENT\nKEY2=\"VALUE2\"\nKEY3='VALUE3'\nINVALID_LINE"
-	
+
 	err := os.WriteFile(tmpFile, []byte(content), 0644)
 	if err != nil {
 		t.Fatalf("Failed to create temp env file: %v", err)

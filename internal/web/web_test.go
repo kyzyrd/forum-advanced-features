@@ -1,19 +1,24 @@
 package web
 
 import (
+	"database/sql"
+	"errors"
+	"forum/internal/models"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func TestExtractIDFromPath(t *testing.T) {
 	tests := []struct {
-		name         string
-		path         string
-		index        int
-		want         int
-		wantErr      bool
+		name    string
+		path    string
+		index   int
+		want    int
+		wantErr bool
 	}{
 		{"Valid ID at index 2", "/posts/123", 2, 123, false},
 		{"Valid ID at index 3", "/posts/edit/456", 3, 456, false},
@@ -35,6 +40,8 @@ func TestExtractIDFromPath(t *testing.T) {
 		})
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestGetLimitOffset(t *testing.T) {
 	tests := []struct {
@@ -63,6 +70,8 @@ func TestGetLimitOffset(t *testing.T) {
 		})
 	}
 }
+
+//--------------------------------------------------------------------------------------|
 
 func TestRenderTemplate(t *testing.T) {
 	// Create a dummy template
@@ -97,5 +106,41 @@ func TestRenderTemplate(t *testing.T) {
 	err = ts.RenderTemplate(w2, "missing.html", nil)
 	if err == nil {
 		t.Error("RenderTemplate() expected error for missing template")
+	}
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestNewAppHandler(t *testing.T) {
+	ts := &TemplateStore{templates: make(map[string]*template.Template)}
+
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{"Success", nil, http.StatusOK},
+		{"StatusError", StatusError{Code: http.StatusForbidden, Err: errors.New("forbidden")}, http.StatusForbidden},
+		{"NotFound sql.ErrNoRows", sql.ErrNoRows, http.StatusNotFound},
+		{"NotFound models.ErrPostNotFound", models.ErrPostNotFound, http.StatusNotFound},
+		{"InternalServerError", errors.New("something went wrong"), http.StatusInternalServerError},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := func(w http.ResponseWriter, r *http.Request) error {
+				return tt.err
+			}
+
+			wrapped := NewAppHandler(ts, h)
+			req := httptest.NewRequest("GET", "/", nil)
+			w := httptest.NewRecorder()
+
+			wrapped(w, req)
+
+			if w.Code != tt.wantStatus {
+				t.Errorf("NewAppHandler() status = %v, want %v", w.Code, tt.wantStatus)
+			}
+		})
 	}
 }

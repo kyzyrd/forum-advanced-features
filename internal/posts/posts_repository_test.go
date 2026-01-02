@@ -9,6 +9,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func setupTestDB(t *testing.T) *sql.DB {
 	db, err := sql.Open("sqlite3", ":memory:?_foreign_keys=on")
 	if err != nil {
@@ -94,6 +96,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
+//--------------------------------------------------------------------------------------|
+
 func TestPostsRepository(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -161,7 +165,7 @@ func TestPostsRepository(t *testing.T) {
 	t.Run("Moderation Flow", func(t *testing.T) {
 		// Create a pending post
 		p, _ := repo.CreatePost(ctx, userID, false, "Pending", "Body", []int{1}, "")
-		
+
 		pending, _ := repo.GetPendingPosts(ctx)
 		if len(pending) != 1 {
 			t.Errorf("GetPendingPosts() count = %d, want 1", len(pending))
@@ -181,7 +185,7 @@ func TestPostsRepository(t *testing.T) {
 
 	t.Run("Delete Post and Cascading", func(t *testing.T) {
 		p, _ := repo.CreatePost(ctx, userID, true, "To Delete", "Body", []int{1}, "")
-		
+
 		err := repo.DeletePost(ctx, p.ID)
 		if err != nil {
 			t.Fatalf("DeletePost() error = %v", err)

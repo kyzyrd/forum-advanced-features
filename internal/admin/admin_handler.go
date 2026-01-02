@@ -2,14 +2,14 @@ package admin
 
 import (
 	"context"
-	"log"
-	"net/http"
+	"errors"
 	"forum/internal/comments"
-	"forum/internal/middleware"
 	"forum/internal/models"
 	"forum/internal/posts"
 	"forum/internal/utils"
 	"forum/internal/web"
+	"log"
+	"net/http"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -23,32 +23,27 @@ type Handler struct {
 
 //--------------------------------------------------------------------------------------|
 
-// Dashboard renders the control panel for moderators and administrators.
-func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	requests, err := h.Repo.GetPendingModRequests(r.Context())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	reports, err := h.Repo.GetPendingReports(r.Context())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	pendingPosts, err := h.PostsRepo.GetPendingPosts(r.Context())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	pendingComments, err := h.CommentsRepo.GetPendingComments(r.Context())
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	h.Templates.RenderTemplate(w, "admin_dashboard.html", web.LayoutData{
@@ -61,28 +56,24 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 			"PendingComments": pendingComments,
 		},
 	})
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-// PromoteUser handles HTTP requests to promote a user to moderator.
-func (h *Handler) PromoteUser(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) PromoteUser(w http.ResponseWriter, r *http.Request) error {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	targetUserID := utils.ParseInt(r.FormValue("user_id"))
 	if targetUserID == 0 {
-		http.Error(w, "Invalid user ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid user ID")}
 	}
 
 	err := h.Repo.UpdateUserRole(r.Context(), targetUserID, models.RoleModerator)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	if err := h.Repo.ResolveModRequest(r.Context(), targetUserID, models.StatusApproved); err != nil {
@@ -90,52 +81,39 @@ func (h *Handler) PromoteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-// ApprovePost handles the administrative approval of a post.
-func (h *Handler) ApprovePost(w http.ResponseWriter, r *http.Request) {
-	h.handleContentStatus(w, r, "post_id", h.PostsRepo.ApprovePost)
+func (h *Handler) ApprovePost(w http.ResponseWriter, r *http.Request) error {
+	return h.handleContentStatus(w, r, "post_id", h.PostsRepo.ApprovePost)
+}
+
+func (h *Handler) RejectPost(w http.ResponseWriter, r *http.Request) error {
+	return h.handleContentStatus(w, r, "post_id", h.PostsRepo.RejectPost)
+}
+
+func (h *Handler) ApproveComment(w http.ResponseWriter, r *http.Request) error {
+	return h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.ApproveComment)
+}
+
+func (h *Handler) RejectComment(w http.ResponseWriter, r *http.Request) error {
+	return h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.RejectComment)
 }
 
 //--------------------------------------------------------------------------------------|
 
-// RejectPost handles the administrative rejection of a post.
-func (h *Handler) RejectPost(w http.ResponseWriter, r *http.Request) {
-	h.handleContentStatus(w, r, "post_id", h.PostsRepo.RejectPost)
-}
-
-//--------------------------------------------------------------------------------------|
-
-// ApproveComment handles the administrative approval of a comment.
-func (h *Handler) ApproveComment(w http.ResponseWriter, r *http.Request) {
-	h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.ApproveComment)
-}
-
-//--------------------------------------------------------------------------------------|
-
-// RejectComment handles the administrative rejection of a comment.
-func (h *Handler) RejectComment(w http.ResponseWriter, r *http.Request) {
-	h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.RejectComment)
-}
-
-//--------------------------------------------------------------------------------------|
-
-// ResolveReport handles the resolution of a content report.
-func (h *Handler) ResolveReport(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) ResolveReport(w http.ResponseWriter, r *http.Request) error {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	reportID := utils.ParseInt(r.FormValue("report_id"))
 	action := r.FormValue("action") // "accept" or "dismiss"
 
 	if reportID == 0 {
-		http.Error(w, "Invalid report ID", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid report ID")}
 	}
 
 	status := models.ReportStatusDismissed
@@ -158,27 +136,25 @@ func (h *Handler) ResolveReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.Repo.ResolveReport(r.Context(), reportID, status); err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-func (h *Handler) handleContentStatus(w http.ResponseWriter, r *http.Request, idParam string, action func(context.Context, int) error) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) handleContentStatus(w http.ResponseWriter, r *http.Request, idParam string, action func(context.Context, int) error) error {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	id := utils.ParseInt(r.FormValue(idParam))
 	if err := action(r.Context(), id); err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	return nil
 }

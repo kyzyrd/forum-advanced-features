@@ -22,10 +22,13 @@ type Repository interface {
 	DeletePost(ctx context.Context, id int) error
 	Vote(ctx context.Context, userID, targetID int, targetType string, value int) error
 	GetParentPostID(ctx context.Context, targetID int, targetType string) (int, error)
+	GetTargetAuthor(ctx context.Context, targetID int, targetType string) (int, error)
 	GetPendingPosts(ctx context.Context) ([]models.Post, error)
 	ApprovePost(ctx context.Context, postID int) error
 	RejectPost(ctx context.Context, postID int) error
 }
+
+//--------------------------------------------------------------------------------------|
 
 type sqlRepository struct {
 	db *sql.DB
@@ -312,6 +315,24 @@ func (r *sqlRepository) GetParentPostID(ctx context.Context, targetID int, targe
 
 //--------------------------------------------------------------------------------------|
 
+func (r *sqlRepository) GetTargetAuthor(ctx context.Context, targetID int, targetType string) (int, error) {
+	var authorID int
+	var query string
+	switch targetType {
+	case models.TargetPost:
+		query = `SELECT user_id FROM posts WHERE id = ?`
+	case models.TargetComment:
+		query = `SELECT user_id FROM comments WHERE id = ?`
+	default:
+		return 0, errors.New("invalid target type")
+	}
+
+	err := r.db.QueryRowContext(ctx, query, targetID).Scan(&authorID)
+	return authorID, err
+}
+
+//--------------------------------------------------------------------------------------|
+
 func (r *sqlRepository) GetPendingPosts(ctx context.Context) ([]models.Post, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT p.id, p.user_id, u.username, p.title, p.body, p.image_url, p.created_at, p.approval_status, p.approved
@@ -341,8 +362,6 @@ func (r *sqlRepository) ApprovePost(ctx context.Context, postID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 1 WHERE id = ?`, models.StatusApproved, postID)
 	return err
 }
-
-//--------------------------------------------------------------------------------------|
 
 func (r *sqlRepository) RejectPost(ctx context.Context, postID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE posts SET approval_status = ?, approved = 0 WHERE id = ?`, models.StatusRejected, postID)

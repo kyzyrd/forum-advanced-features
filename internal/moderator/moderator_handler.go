@@ -1,10 +1,11 @@
 package moderator
 
 import (
-	"net/http"
-	"forum/internal/middleware"
+	"errors"
+	"forum/internal/models"
 	"forum/internal/utils"
 	"forum/internal/web"
+	"net/http"
 )
 
 //--------------------------------------------------------------------------------------|
@@ -16,12 +17,11 @@ type Handler struct {
 
 //--------------------------------------------------------------------------------------|
 
-// RequestModerator handles the user workflow for requesting a moderator role.
-func (h *Handler) RequestModerator(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) RequestModerator(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 	if identity.ID == 0 {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
-		return
+		return nil
 	}
 
 	if r.Method == http.MethodGet {
@@ -30,32 +30,29 @@ func (h *Handler) RequestModerator(w http.ResponseWriter, r *http.Request) {
 			UserRole: identity.Role,
 			Data:     map[string]any{},
 		})
-		return
+		return nil
 	}
 
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	err := h.Repo.CreateModRequest(r.Context(), identity.ID)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
-// ReportContent handles HTTP requests to report a post or comment.
-func (h *Handler) ReportContent(w http.ResponseWriter, r *http.Request) {
-	identity := middleware.GetIdentity(r.Context())
+func (h *Handler) ReportContent(w http.ResponseWriter, r *http.Request) error {
+	identity := models.GetIdentity(r.Context())
 
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	targetType := r.FormValue("target_type")
@@ -65,8 +62,7 @@ func (h *Handler) ReportContent(w http.ResponseWriter, r *http.Request) {
 
 	err := h.Repo.CreateReport(r.Context(), identity.ID, targetID, targetType, reason, description)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, identity)
-		return
+		return err
 	}
 
 	redirectURL := r.Header.Get("Referer")
@@ -74,4 +70,5 @@ func (h *Handler) ReportContent(w http.ResponseWriter, r *http.Request) {
 		redirectURL = "/posts"
 	}
 	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+	return nil
 }

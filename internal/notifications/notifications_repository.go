@@ -29,7 +29,6 @@ func NewRepository(db *sql.DB) Repository {
 //--------------------------------------------------------------------------------------|
 
 func (r *sqlRepository) CreateNotification(ctx context.Context, userID, actorID int, targetType string, targetID int, notificationType string) error {
-	// Don't create notification if user is acting on their own content
 	if userID == actorID {
 		return nil
 	}

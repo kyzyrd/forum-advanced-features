@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"time"
 
-
-	"forum/internal/models"
 	"forum/internal/sessions"
 	"forum/internal/utils"
 	"forum/internal/validator"
@@ -27,10 +25,10 @@ type Handler struct {
 //--------------------------------------------------------------------------------------|
 
 // Register handles user registration.
-func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Register(w http.ResponseWriter, r *http.Request) error {
 	if utils.IsLoggedIn(r.Context(), r, h.Sessions) {
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
-		return
+		return nil
 	}
 
 	switch r.Method {
@@ -38,17 +36,15 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		h.Templates.RenderTemplate(w, "register.html", web.LayoutData{
 			Data: map[string]any{},
 		})
-		return
+		return nil
 	case http.MethodPost:
 		// continue to process registration
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	email := r.FormValue("email")
@@ -57,15 +53,15 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	if err := validator.ValidateEmail(email); err != nil {
 		h.renderRegisterForm(w, email, username, err.Error())
-		return
+		return nil
 	}
 	if err := validator.ValidateUsername(username); err != nil {
 		h.renderRegisterForm(w, email, username, err.Error())
-		return
+		return nil
 	}
 	if err := validator.ValidatePassword(password); err != nil {
 		h.renderRegisterForm(w, email, username, err.Error())
-		return
+		return nil
 	}
 
 	_, err := h.Repo.Register(r.Context(), email, username, password)
@@ -76,29 +72,30 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 			errMsg = "Email or username is already taken"
 		} else {
 			log.Printf("Registration error: %v", err)
+			return err
 		}
 
 		h.renderRegisterForm(w, email, username, errMsg)
-		return
+		return nil
 	}
 
 	user, err := h.Repo.Login(r.Context(), email, password)
 	if err != nil {
 		log.Printf("Auto-login failed after registration for %s: %v", email, err)
 		h.renderRegisterForm(w, email, username, "Registration successful, but auto-login failed. Please try logging in manually.")
-		return
+		return nil
 	}
 
-	h.handleSuccessfulLogin(w, r, user.ID, user.Role)
+	return h.handleSuccessfulLogin(w, r, user.ID, user.Role)
 }
 
 //--------------------------------------------------------------------------------------|
 
 // Login handles user login.
-func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Login(w http.ResponseWriter, r *http.Request) error {
 	if utils.IsLoggedIn(r.Context(), r, h.Sessions) {
 		http.Redirect(w, r, "/posts", http.StatusSeeOther)
-		return
+		return nil
 	}
 
 	switch r.Method {
@@ -106,17 +103,15 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.Templates.RenderTemplate(w, "login.html", web.LayoutData{
 			Data: map[string]any{},
 		})
-		return
+		return nil
 	case http.MethodPost:
 		// continue to process login
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
+		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
 	email := r.FormValue("email")
@@ -124,7 +119,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	if err := validator.ValidateEmail(email); err != nil {
 		h.renderLoginForm(w, email, err.Error())
-		return
+		return nil
 	}
 
 	user, err := h.Repo.Login(r.Context(), email, password)
@@ -132,21 +127,21 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if !errors.Is(err, validator.ErrInvalidCredentials) {
 			log.Printf("Login lookup/db error for email '%s': %v", email, err)
+			return err
 		}
 		h.renderLoginForm(w, email, "Invalid credentials")
-		return
+		return nil
 	}
 
-	h.handleSuccessfulLogin(w, r, user.ID, user.Role)
+	return h.handleSuccessfulLogin(w, r, user.ID, user.Role)
 }
 
 //--------------------------------------------------------------------------------------|
 
 // Logout handles user logout.
-func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) error {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	cookie, err := r.Cookie("session_id")
@@ -158,6 +153,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 
 	clearAuthCookie(w)
 	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -174,6 +170,8 @@ func SetAuthCookie(w http.ResponseWriter, sessionID string, expiresAt time.Time,
 	})
 }
 
+//--------------------------------------------------------------------------------------|
+
 func clearAuthCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_id",
@@ -185,18 +183,20 @@ func clearAuthCookie(w http.ResponseWriter) {
 	})
 }
 
+//--------------------------------------------------------------------------------------|
 
-
-func (h *Handler) handleSuccessfulLogin(w http.ResponseWriter, r *http.Request, userID int, role string) {
+func (h *Handler) handleSuccessfulLogin(w http.ResponseWriter, r *http.Request, userID int, role string) error {
 	session, err := h.Sessions.CreateSession(r.Context(), userID)
 	if err != nil {
-		web.InternalServerError(w, r, h.Templates, err, &models.UserIdentity{ID: userID, Role: role})
-		return
+		return err
 	}
 
 	SetAuthCookie(w, session.ID, session.ExpiresAt, h.ForceHTTPS)
 	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	return nil
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (h *Handler) renderLoginForm(w http.ResponseWriter, email, errorMsg string) {
 	h.Templates.RenderTemplate(w, "login.html", web.LayoutData{
@@ -206,6 +206,8 @@ func (h *Handler) renderLoginForm(w http.ResponseWriter, email, errorMsg string)
 		},
 	})
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (h *Handler) renderRegisterForm(w http.ResponseWriter, email, username, errorMsg string) {
 	h.Templates.RenderTemplate(w, "register.html", web.LayoutData{

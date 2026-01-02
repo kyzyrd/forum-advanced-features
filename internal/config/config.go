@@ -3,8 +3,6 @@ package config
 import (
 	"database/sql"
 	"fmt"
-	"log"
-	"net/http"
 	"forum/internal/admin"
 	"forum/internal/auth"
 	"forum/internal/categories"
@@ -15,6 +13,9 @@ import (
 	"forum/internal/sessions"
 	"forum/internal/utils"
 	"forum/internal/web"
+	"log"
+	"net/http"
+	"os"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -22,7 +23,7 @@ import (
 //--------------------------------------------------------------------------------------|
 
 const (
-	defaultPort       = 8080
+	defaultPort       = 8443
 	defaultDBPath     = "./assets/database/forum.db"
 	defaultSchemaPath = "./assets/database/schema.sql"
 	DefaultStaticDir  = "./assets/static/"
@@ -57,40 +58,89 @@ type Container struct {
 
 //--------------------------------------------------------------------------------------|
 
+type appConfig struct {
+	Port        int
+	DBPath      string
+	SchemaPath  string
+	TemplateDir string
+	StaticDir   string
+	ForceHTTPS  bool
+	CertFile    string
+	KeyFile     string
+}
+
+//--------------------------------------------------------------------------------------|
+
 func Setup() (*Config, http.Handler, error) {
+	appCfg := loadAppConfig()
+
+	db, err := initDB(appCfg.DBPath, appCfg.SchemaPath)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	container, err := NewContainer(db, appCfg)
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+
+	mux := http.NewServeMux()
+	handler := RegisterRoutes(mux, container)
+
+	cfg := &Config{
+		DB:       db,
+		Port:     appCfg.Port,
+		CertFile: appCfg.CertFile,
+		KeyFile:  appCfg.KeyFile,
+	}
+
+	return cfg, handler, nil
+}
+
+//--------------------------------------------------------------------------------------|
+
+func loadAppConfig() appConfig {
 	_ = utils.LoadEnv(".env")
+	if cwd, err := os.Getwd(); err == nil {
+		log.Printf("[server] working directory: %s", cwd)
+	}
 
-	port := utils.GetIntEnv("PORT", defaultPort)
-	dbPath := utils.Getenv("DB_PATH", defaultDBPath)
-	schemaPath := utils.Getenv("SCHEMA_PATH", defaultSchemaPath)
-	templateDir := utils.Getenv("TEMPLATE_DIR", "")
-	staticDir := utils.Getenv("STATIC_DIR", DefaultStaticDir)
-	forceHTTPS := utils.Getenv("FORCE_HTTPS", "false") == "true"
+	return appConfig{
+		Port:        utils.GetIntEnv("PORT", defaultPort),
+		DBPath:      utils.Getenv("DB_PATH", defaultDBPath),
+		SchemaPath:  utils.Getenv("SCHEMA_PATH", defaultSchemaPath),
+		TemplateDir: utils.Getenv("TEMPLATE_DIR", ""),
+		StaticDir:   utils.Getenv("STATIC_DIR", DefaultStaticDir),
+		ForceHTTPS:  utils.Getenv("FORCE_HTTPS", "false") == "true",
+		CertFile:    utils.Getenv("CERT_FILE", "./certs/cert.pem"),
+		KeyFile:     utils.Getenv("KEY_FILE", "./certs/key.pem"),
+	}
+}
 
+//--------------------------------------------------------------------------------------|
+
+func initDB(dbPath, schemaPath string) (*sql.DB, error) {
+	log.Printf("[database] opening connection to: %s", dbPath)
 	db, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("open db: %v", err)
+		return nil, fmt.Errorf("open db: %v", err)
 	}
 
 	if err := Migrate(db, schemaPath); err != nil {
 		db.Close()
-		return nil, nil, fmt.Errorf("migrate db: %v", err)
+		return nil, fmt.Errorf("migrate db: %v", err)
 	}
+	return db, nil
+}
 
-	templateStore, err := web.NewTemplateStore(templateDir)
+//--------------------------------------------------------------------------------------|
+
+func NewContainer(db *sql.DB, appCfg appConfig) (*Container, error) {
+	templateStore, err := web.NewTemplateStore(appCfg.TemplateDir)
 	if err != nil {
-		db.Close()
-		return nil, nil, fmt.Errorf("template store: %v", err)
+		return nil, fmt.Errorf("template store: %v", err)
 	}
-
-	sessionManager := sessions.NewSessionManager(db, sessions.DefaultSessionTTL)
-	authRepo := auth.NewRepository(db)
-	postsRepo := posts.NewRepository(db)
-	categoriesRepo := categories.NewRepository(db)
-	commentsRepo := comments.NewRepository(db)
-	adminRepo := admin.NewRepository(db)
-	moderatorRepo := moderator.NewRepository(db)
-	notificationsRepo := notifications.NewRepository(db)
 
 	authCfg := auth.OAuthConfig{
 		GoogleClientID:     utils.Getenv("GOOGLE_CLIENT_ID", ""),
@@ -98,38 +148,23 @@ func Setup() (*Config, http.Handler, error) {
 		GoogleRedirectURI:  utils.Getenv("GOOGLE_REDIRECT_URI", "https://localhost:8443/auth/google/callback"),
 		GithubClientID:     utils.Getenv("GITHUB_CLIENT_ID", ""),
 		GithubClientSecret: utils.Getenv("GITHUB_CLIENT_SECRET", ""),
-		ForceHTTPS:         forceHTTPS,
+		ForceHTTPS:         appCfg.ForceHTTPS,
 	}
 
-	container := &Container{
+	return &Container{
 		Templates:         templateStore,
-		Sessions:          sessionManager,
-		AuthRepo:          authRepo,
-		PostsRepo:         postsRepo,
-		CategoriesRepo:    categoriesRepo,
-		CommentsRepo:      commentsRepo,
-		AdminRepo:         adminRepo,
-		ModeratorRepo:     moderatorRepo,
-		NotificationsRepo: notificationsRepo,
-		StaticDir:         staticDir,
-		ForceHTTPS:        forceHTTPS,
+		Sessions:          sessions.NewSessionManager(db, sessions.DefaultSessionTTL),
+		AuthRepo:          auth.NewRepository(db),
+		PostsRepo:         posts.NewRepository(db),
+		CategoriesRepo:    categories.NewRepository(db),
+		CommentsRepo:      comments.NewRepository(db),
+		AdminRepo:         admin.NewRepository(db),
+		ModeratorRepo:     moderator.NewRepository(db),
+		NotificationsRepo: notifications.NewRepository(db),
+		StaticDir:         appCfg.StaticDir,
+		ForceHTTPS:        appCfg.ForceHTTPS,
 		AuthCfg:           authCfg,
-	}
-
-	mux := http.NewServeMux()
-	handler := RegisterRoutes(mux, container)
-
-	certFile := utils.Getenv("CERT_FILE", "./certs/cert.pem")
-	keyFile := utils.Getenv("KEY_FILE", "./certs/key.pem")
-
-	cfg := &Config{
-		DB:       db,
-		Port:     port,
-		CertFile: certFile,
-		KeyFile:  keyFile,
-	}
-
-	return cfg, handler, nil
+	}, nil
 }
 
 //--------------------------------------------------------------------------------------|

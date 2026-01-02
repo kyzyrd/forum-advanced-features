@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+//--------------------------------------------------------------------------------------|
+
 func TestRateLimiter(t *testing.T) {
 	t.Run("Basic rate limiting", func(t *testing.T) {
 		rl := NewRateLimiter(2) // 2 requests per minute
@@ -51,7 +53,7 @@ func TestRateLimiter(t *testing.T) {
 		r.RemoteAddr = "1.2.3.4:1234"
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
-		
+
 		if w.Code != http.StatusOK {
 			t.Errorf("Static file request: status = %d, want %d", w.Code, http.StatusOK)
 		}
