@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"forum/internal/web"
-	"log"
+	"io"
 	"net/http"
 )
 
@@ -22,9 +22,17 @@ type OAuthConfig struct {
 
 type OAuthUser struct {
 	ID    json.Number `json:"id"`
+	Sub   string      `json:"sub"`
 	Email string      `json:"email"`
 	Name  string      `json:"name"`
 	Login string      `json:"login"`
+}
+
+func (u OAuthUser) GetID() string {
+	if s := u.ID.String(); s != "" {
+		return s
+	}
+	return u.Sub
 }
 
 //--------------------------------------------------------------------------------------|
@@ -33,7 +41,7 @@ type OAuthUser struct {
 var (
 	googleAuthURL  = "https://accounts.google.com/o/oauth2/v2/auth"
 	googleTokenURL = "https://oauth2.googleapis.com/token"
-	googleUserURL  = "https://www.googleapis.com/oauth2/v2/userinfo"
+	googleUserURL  = "https://www.googleapis.com/oauth2/v3/userinfo"
 
 	githubAuthURL  = "https://github.com/login/oauth/authorize"
 	githubTokenURL = "https://github.com/login/oauth/access_token"
@@ -87,7 +95,7 @@ func (h *Handler) GoogleCallback(w http.ResponseWriter, r *http.Request) error {
 
 	googleUser, err := exchangeGoogleCode(code, h.OAuthCfg.GoogleClientID, h.OAuthCfg.GoogleClientSecret, h.OAuthCfg.GoogleRedirectURI)
 	if err != nil {
-		log.Printf("Google OAuth exchange failed: %v", err)
+		// log.Printf("Google OAuth exchange failed: %v", err)
 		return err
 	}
 
@@ -110,6 +118,10 @@ func exchangeGoogleCodeWithClient(client HTTPClient, code, clientID, clientSecre
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode != http.StatusOK {
+		return OAuthUser{}, fmt.Errorf("google token exchange returned status: %d", resp.StatusCode)
+	}
+
 	var tokenData struct {
 		AccessToken string `json:"access_token"`
 	}
@@ -117,17 +129,27 @@ func exchangeGoogleCodeWithClient(client HTTPClient, code, clientID, clientSecre
 		return OAuthUser{}, err
 	}
 
-	userReq, _ := http.NewRequest("GET", googleUserURL+"?access_token="+tokenData.AccessToken, nil)
+	userReq, _ := http.NewRequest("GET", googleUserURL, nil)
+	userReq.Header.Set("Authorization", "Bearer "+tokenData.AccessToken)
 	userResp, err := client.Do(userReq)
 	if err != nil {
 		return OAuthUser{}, err
 	}
 	defer userResp.Body.Close()
 
+	if userResp.StatusCode != http.StatusOK {
+		return OAuthUser{}, fmt.Errorf("google user info returned status: %d", userResp.StatusCode)
+	}
+
+	// Read body to log it if needed, then decode
+	bodyBytes, _ := io.ReadAll(userResp.Body)
+	// log.Printf("[oauth] Raw Google UserInfo response: %s", string(bodyBytes))
+
 	var googleUser OAuthUser
-	if err := json.NewDecoder(userResp.Body).Decode(&googleUser); err != nil {
+	if err := json.Unmarshal(bodyBytes, &googleUser); err != nil {
 		return OAuthUser{}, err
 	}
+	// log.Printf("[oauth] Decoded Google User: ID=%s, Sub=%s, Email=%s", googleUser.ID.String(), googleUser.Sub, googleUser.Email)
 	return googleUser, nil
 }
 
@@ -163,7 +185,7 @@ func (h *Handler) GithubCallback(w http.ResponseWriter, r *http.Request) error {
 
 	githubUser, err := exchangeGithubCode(code, h.OAuthCfg.GithubClientID, h.OAuthCfg.GithubClientSecret)
 	if err != nil {
-		log.Printf("GitHub OAuth exchange failed: %v", err)
+		// log.Printf("GitHub OAuth exchange failed: %v", err)
 		return err
 	}
 
@@ -234,13 +256,29 @@ func exchangeGithubCode(code, clientID, clientSecret string) (OAuthUser, error) 
 
 func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request, provider string, oUser OAuthUser) error {
 	ctx := r.Context()
+	oauthID := oUser.GetID()
 
-	user, err := h.Repo.GetByOAuthID(ctx, provider, oUser.ID.String())
+	if oauthID == "" {
+		// log.Printf("[oauth] Error: empty OAuth ID received from provider %s", provider)
+		return web.StatusError{Code: http.StatusUnauthorized, Err: errors.New("failed to retrieve unique user ID from " + provider)}
+	}
+
+	// log.Printf("[oauth] provider: %s, oauthID: %s, email: %s", provider, oauthID, oUser.Email)
+	user, err := h.Repo.GetByOAuthID(ctx, provider, oauthID)
 	if err != nil {
+		// log.Printf("[oauth] GetByOAuthID error: %v", err)
 		return err
 	}
 
+	if user != nil {
+		// log.Printf("[oauth] Found user by OAuth ID: %d (role: %s)", user.ID, user.Role)
+	}
+
 	if user == nil {
+		if oUser.Email == "" {
+			return web.StatusError{Code: http.StatusUnauthorized, Err: errors.New("email address not provided by " + provider)}
+		}
+
 		user, err = h.Repo.GetByEmail(ctx, oUser.Email)
 		if err != nil {
 			return err
@@ -255,12 +293,12 @@ func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request, provi
 				username = oUser.Email
 			}
 
-			user, err = h.Repo.CreateOAuthUser(ctx, username, oUser.Email, provider, oUser.ID.String())
+			user, err = h.Repo.CreateOAuthUser(ctx, username, oUser.Email, provider, oauthID)
 			if err != nil {
 				return err
 			}
 		} else {
-			if err := h.Repo.LinkOAuth(ctx, user.ID, provider, oUser.ID.String()); err != nil {
+			if err := h.Repo.LinkOAuth(ctx, user.ID, provider, oauthID); err != nil {
 				return err
 			}
 		}
