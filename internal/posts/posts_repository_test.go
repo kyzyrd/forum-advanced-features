@@ -153,12 +153,23 @@ func TestPostsRepository(t *testing.T) {
 		}
 
 		// Test Filtering: GetPosts by "liked"
-		posts, err := repo.GetPosts(ctx, userID, models.RoleUser, 0, "liked", 10, 0)
+		posts, err := repo.GetPosts(ctx, userID, models.RoleUser, nil, "liked", 10, 0)
 		if err != nil {
 			t.Fatalf("GetPosts(liked) error = %v", err)
 		}
 		if len(posts) != 1 {
 			t.Errorf("GetPosts(liked) count = %d, want 1", len(posts))
+		}
+
+		// Test Multi-category filtering
+		posts, err = repo.GetPosts(ctx, userID, models.RoleUser, []int{1, 2}, "", 10, 0)
+		if err != nil {
+			t.Fatalf("GetPosts(multi-cat) error = %v", err)
+		}
+		
+		// Based on the test data setup, we should have at least the posts created above.
+		if len(posts) == 0 {
+			t.Errorf("GetPosts(multi-cat) count = 0, want > 0")
 		}
 	})
 

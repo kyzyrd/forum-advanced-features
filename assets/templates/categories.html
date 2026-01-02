@@ -6,13 +6,24 @@
     {{ end }}
 </div>
 
-<div class="categories-list">
-    {{ range .Data.Categories }}
-    <div class="category-item">
-        <a href="/posts?category={{ .ID }}" class="category-name">{{ .Name }}</a>
+<form method="GET" action="/posts">
+    <fieldset>
+        <legend>select categories to filter</legend>
+        <div class="categories-list">
+            {{ range .Data.Categories }}
+            <div class="category-item">
+                <label>
+                    <input type="checkbox" name="categories" value="{{ .ID }}">
+                    {{ .Name }}
+                </label>
+            </div>
+            {{ else }}
+            <p>no categories found.</p>
+            {{ end }}
+        </div>
+    </fieldset>
+    <div class="top-row">
+        <button type="submit" class="button primary-button">filter posts</button>
     </div>
-    {{ else }}
-    <p>no categories found.</p>
-    {{ end }}
-</div>
+</form>
 {{ end }}

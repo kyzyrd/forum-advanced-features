@@ -14,7 +14,7 @@ import (
 //--------------------------------------------------------------------------------------|
 
 type Repository interface {
-	GetPosts(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error)
+	GetPosts(ctx context.Context, userID int, role string, categoryIDs []int, filter string, limit, offset int) ([]models.Post, error)
 	GetPost(ctx context.Context, postID, userID int) (*models.Post, error)
 	GetPostComments(ctx context.Context, postID, userID int, role string) ([]models.Comment, error)
 	CreatePost(ctx context.Context, userID int, isPrivileged bool, title, body string, categoryIDs []int, imageURL string) (*models.Post, error)
@@ -50,13 +50,17 @@ const postSelectFields = `p.id, p.user_id, u.username, p.title, p.body, p.image_
 // GetPosts retrieves a slice of posts based on the provided filters.
 //--------------------------------------------------------------------------------------|
 
-func (r *sqlRepository) GetPosts(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
+func (r *sqlRepository) GetPosts(ctx context.Context, userID int, role string, categoryIDs []int, filter string, limit, offset int) ([]models.Post, error) {
 	var whereClause string
 	var whereArgs []any
 
-	if categoryID > 0 {
-		whereClause += ` JOIN post_categories pc ON pc.post_id = p.id AND pc.category_id = ?`
-		whereArgs = append(whereArgs, categoryID)
+	if len(categoryIDs) > 0 {
+		placeholders := make([]string, len(categoryIDs))
+		for i, id := range categoryIDs {
+			placeholders[i] = "?"
+			whereArgs = append(whereArgs, id)
+		}
+		whereClause += fmt.Sprintf(` JOIN post_categories pc ON pc.post_id = p.id AND pc.category_id IN (%s)`, strings.Join(placeholders, ","))
 	}
 
 	if filter == "created" && userID > 0 {

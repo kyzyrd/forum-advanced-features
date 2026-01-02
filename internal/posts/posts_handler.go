@@ -37,10 +37,22 @@ type Handler struct {
 func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 	limit, offset := web.GetLimitOffset(r)
-	categoryID := utils.ParseInt(r.URL.Query().Get("category"))
+	categoryIDs := parseCategoryIDs(r.URL.Query()["categories"])
+	if singleID := utils.ParseInt(r.URL.Query().Get("category")); singleID != 0 {
+		found := false
+		for _, id := range categoryIDs {
+			if id == singleID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			categoryIDs = append(categoryIDs, singleID)
+		}
+	}
 	filter := r.URL.Query().Get("filter")
 
-	posts, err := h.Repo.GetPosts(r.Context(), identity.ID, identity.Role, categoryID, filter, limit, offset)
+	posts, err := h.Repo.GetPosts(r.Context(), identity.ID, identity.Role, categoryIDs, filter, limit, offset)
 	if err != nil {
 		return err
 	}
@@ -50,15 +62,20 @@ func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
+	selectedCatsMap := make(map[int]bool)
+	for _, id := range categoryIDs {
+		selectedCatsMap[id] = true
+	}
+
 	h.Templates.RenderTemplate(w, "posts.html", web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{
-			"Posts":          posts,
-			"Categories":     categoriesList,
-			"FilterCategory": categoryID,
-			"FilterType":     filter,
-			"UserID":         identity.ID,
+			"Posts":            posts,
+			"Categories":       categoriesList,
+			"FilterCategories": selectedCatsMap,
+			"FilterType":       filter,
+			"UserID":           identity.ID,
 		},
 	})
 	return nil
@@ -111,7 +128,8 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	err := r.ParseMultipartForm(32 << 20)
+	if err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 

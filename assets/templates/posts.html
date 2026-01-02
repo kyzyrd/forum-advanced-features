@@ -10,7 +10,7 @@
         <select name="category" id="category" class="form-select">
             <option value="">All Categories</option>
             {{ range .Data.Categories }}
-            <option value="{{ .ID }}" {{ if eq .ID $.Data.FilterCategory }}selected{{ end }}>{{ .Name }}</option>
+            <option value="{{ .ID }}" {{ if index $.Data.FilterCategories .ID }}selected{{ end }}>{{ .Name }}</option>
             {{ end }}
         </select>
         {{ if .UserID }}

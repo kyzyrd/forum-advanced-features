@@ -19,13 +19,13 @@ import (
 
 // Mock repositories
 type MockPostsRepo struct {
-	GetPostsFunc func(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error)
+	GetPostsFunc func(ctx context.Context, userID int, role string, categoryIDs []int, filter string, limit, offset int) ([]models.Post, error)
 	GetPostFunc  func(ctx context.Context, postID, userID int) (*models.Post, error)
 	VoteFunc     func(ctx context.Context, userID, targetID int, targetType string, value int) error
 }
 
-func (m *MockPostsRepo) GetPosts(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
-	return m.GetPostsFunc(ctx, userID, role, categoryID, filter, limit, offset)
+func (m *MockPostsRepo) GetPosts(ctx context.Context, userID int, role string, categoryIDs []int, filter string, limit, offset int) ([]models.Post, error) {
+	return m.GetPostsFunc(ctx, userID, role, categoryIDs, filter, limit, offset)
 }
 func (m *MockPostsRepo) GetPost(ctx context.Context, postID, userID int) (*models.Post, error) {
 	return m.GetPostFunc(ctx, postID, userID)
@@ -99,7 +99,7 @@ func TestHandler_GetPosts(t *testing.T) {
 	defer os.RemoveAll(tempDir)
 
 	mockPosts := &MockPostsRepo{
-		GetPostsFunc: func(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
+		GetPostsFunc: func(ctx context.Context, userID int, role string, categoryIDs []int, filter string, limit, offset int) ([]models.Post, error) {
 			return []models.Post{{ID: 1, Title: "Test Post"}}, nil
 		},
 	}
@@ -260,7 +260,7 @@ func TestHandler_CreatePost(t *testing.T) {
 	t.Run("POST Validation Error", func(t *testing.T) {
 		var b bytes.Buffer
 		writer := multipart.NewWriter(&b)
-		_ = writer.WriteField("title", "Short")
+		_ = writer.WriteField("title", "")
 		_ = writer.WriteField("body", "Too short")
 		writer.Close()
 

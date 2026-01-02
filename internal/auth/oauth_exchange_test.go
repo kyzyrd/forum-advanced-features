@@ -26,7 +26,7 @@ func TestExchangeGoogleCode_Success(t *testing.T) {
 	userServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(OAuthUser{
-			ID:    "123456",
+			Sub:   "111692874957311578444",
 			Email: "test@google.com",
 			Name:  "Google User",
 		})
@@ -49,8 +49,8 @@ func TestExchangeGoogleCode_Success(t *testing.T) {
 		t.Fatalf("exchangeGoogleCode error = %v, want nil", err)
 	}
 
-	if user.ID != "123456" {
-		t.Errorf("user.ID = %v, want %v", user.ID, "123456")
+	if user.Sub != "111692874957311578444" {
+		t.Errorf("user.Sub = %v, want %v", user.Sub, "111692874957311578444")
 	}
 
 	if user.Email != "test@google.com" {

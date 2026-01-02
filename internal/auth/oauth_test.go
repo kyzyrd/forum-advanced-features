@@ -64,7 +64,7 @@ func TestHandler_handleOAuthLogin(t *testing.T) {
 		req := httptest.NewRequest("GET", "/", nil)
 		w := httptest.NewRecorder()
 
-		oUser := OAuthUser{ID: "123", Email: "test@example.com"}
+		oUser := OAuthUser{Sub: "111692874957311578444", Email: "test@example.com"}
 		err := h.handleOAuthLogin(w, req, "google", oUser)
 		if err != nil {
 			t.Fatalf("handleOAuthLogin error: %v", err)
