@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"forum/internal/models"
 )
 
@@ -100,7 +101,10 @@ func (r *sqlRepository) MarkAsRead(ctx context.Context, notificationID, userID i
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?`,
 		notificationID, userID)
-	return err
+	if err != nil {
+		return fmt.Errorf("mark notification as read failed: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -109,5 +113,10 @@ func (r *sqlRepository) MarkAllAsRead(ctx context.Context, userID int) error {
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0`,
 		userID)
-	return err
+	if err != nil {
+		return fmt.Errorf("mark all as read failed: %w", err)
+	}
+	return nil
 }
+
+//--------------------------------------------------------------------------------------|

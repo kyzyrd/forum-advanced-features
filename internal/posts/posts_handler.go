@@ -29,10 +29,11 @@ type Handler struct {
 }
 
 //--------------------------------------------------------------------------------------|
-
 // GetPosts retrieves a paginated list of posts with optional filtering by category and status.
 // Supports filtering by 'liked', 'created', or 'all' posts for the current user.
 // Returns posts with associated categories and like/dislike counts.
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 	limit, offset := web.GetLimitOffset(r)
@@ -64,12 +65,13 @@ func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) error {
 }
 
 //--------------------------------------------------------------------------------------|
-
 // GetPost retrieves a single post by ID along with its comments.
 // Comments are organized hierarchically with depth limitations.
 // Returns 404 if the post is not found.
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) error {
-	postID, err := web.ExtractIDFromPath(r.URL.Path, web.PostIDSegment)
+	postID, err := web.ExtractIDFromPath(r.URL.Path, web.SegmentPost)
 	if err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid post ID")}
 	}
@@ -88,7 +90,7 @@ func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	organizedComments := models.OrganizeComments(commentsList, models.MaxCommentDepth)
-	h.Templates.RenderTemplate(w, "post.html", web.LayoutData{
+	_ = h.Templates.RenderTemplate(w, web.TemplatePost, web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{
@@ -107,10 +109,6 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) error {
 	if r.Method == http.MethodGet {
 		h.renderPostForm(w, identity, "", "", "", nil)
 		return nil
-	}
-
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
@@ -148,7 +146,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/posts/%d", post.ID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("%s/%d", web.RoutePosts, post.ID), http.StatusSeeOther)
 	return nil
 }
 
@@ -157,7 +155,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) error {
 func (h *Handler) EditPost(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 
-	postID, err := web.ExtractIDFromPath(r.URL.Path, web.PostEditIDSegment)
+	postID, err := web.ExtractIDFromPath(r.URL.Path, web.SegmentPostEdit)
 	if err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid post ID")}
 	}
@@ -227,19 +225,16 @@ func (h *Handler) handleEditPostPOST(w http.ResponseWriter, r *http.Request, pos
 		return err
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/posts/%d", post.ID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("%s/%d", web.RoutePosts, post.ID), http.StatusSeeOther)
 	return nil
 }
 
 //--------------------------------------------------------------------------------------|
-
 // DeletePost handles the deletion of a post.
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
-
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
 
 	if err := r.ParseForm(); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
@@ -263,19 +258,17 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) error {
 	if err := h.Repo.DeletePost(r.Context(), postID); err != nil {
 		return err
 	}
-	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	http.Redirect(w, r, web.RoutePosts, http.StatusSeeOther)
 	return nil
 }
 
 //--------------------------------------------------------------------------------------|
-
 // Like handles voting (like/dislike) on posts and comments.
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) Like(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
 	if err := r.ParseForm(); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
@@ -311,9 +304,9 @@ func (h *Handler) Like(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	postID, err := h.Repo.GetParentPostID(r.Context(), targetID, targetType)
-	redirectURL := "/posts"
+	redirectURL := web.RoutePosts
 	if err == nil {
-		redirectURL = fmt.Sprintf("/posts/%d", postID)
+		redirectURL = fmt.Sprintf("%s/%d", web.RoutePosts, postID)
 	}
 
 	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
@@ -333,7 +326,7 @@ func (h *Handler) renderPostForm(w http.ResponseWriter, identity *models.UserIde
 		selectedCategories[id] = true
 	}
 
-	h.Templates.RenderTemplate(w, "create_post.html", web.LayoutData{
+	_ = h.Templates.RenderTemplate(w, web.TemplatePostCreate, web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{
@@ -362,7 +355,7 @@ func (h *Handler) renderEditForm(w http.ResponseWriter, identity *models.UserIde
 	post.Title = title
 	post.Body = body
 
-	h.Templates.RenderTemplate(w, "edit_post.html", web.LayoutData{
+	_ = h.Templates.RenderTemplate(w, web.TemplatePostEdit, web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{

@@ -49,7 +49,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	h.Templates.RenderTemplate(w, "admin_dashboard.html", web.LayoutData{
+	_ = h.Templates.RenderTemplate(w, web.TemplateAdminDashboard, web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{
@@ -65,10 +65,6 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) error {
 //--------------------------------------------------------------------------------------|
 
 func (h *Handler) PromoteUser(w http.ResponseWriter, r *http.Request) error {
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
-
 	targetUserID := utils.ParseInt(r.FormValue("user_id"))
 	if targetUserID == 0 {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid user ID")}
@@ -83,7 +79,7 @@ func (h *Handler) PromoteUser(w http.ResponseWriter, r *http.Request) error {
 		log.Printf("[warning] failed to resolve mod request for user %d: %v", targetUserID, err)
 	}
 
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, web.RouteAdmin, http.StatusSeeOther)
 	return nil
 }
 
@@ -93,13 +89,19 @@ func (h *Handler) ApprovePost(w http.ResponseWriter, r *http.Request) error {
 	return h.handleContentStatus(w, r, "post_id", h.PostsRepo.ApprovePost)
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) RejectPost(w http.ResponseWriter, r *http.Request) error {
 	return h.handleContentStatus(w, r, "post_id", h.PostsRepo.RejectPost)
 }
 
+//--------------------------------------------------------------------------------------|
+
 func (h *Handler) ApproveComment(w http.ResponseWriter, r *http.Request) error {
 	return h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.ApproveComment)
 }
+
+//--------------------------------------------------------------------------------------|
 
 func (h *Handler) RejectComment(w http.ResponseWriter, r *http.Request) error {
 	return h.handleContentStatus(w, r, "comment_id", h.CommentsRepo.RejectComment)
@@ -108,10 +110,6 @@ func (h *Handler) RejectComment(w http.ResponseWriter, r *http.Request) error {
 //--------------------------------------------------------------------------------------|
 
 func (h *Handler) ResolveReport(w http.ResponseWriter, r *http.Request) error {
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
-
 	reportID := utils.ParseInt(r.FormValue("report_id"))
 	action := r.FormValue("action") // "accept" or "dismiss"
 
@@ -142,22 +140,20 @@ func (h *Handler) ResolveReport(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, web.RouteAdmin, http.StatusSeeOther)
 	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 func (h *Handler) handleContentStatus(w http.ResponseWriter, r *http.Request, idParam string, action func(context.Context, int) error) error {
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
-
 	id := utils.ParseInt(r.FormValue(idParam))
 	if err := action(r.Context(), id); err != nil {
 		return err
 	}
 
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, web.RouteAdmin, http.StatusSeeOther)
 	return nil
 }
+
+//--------------------------------------------------------------------------------------|

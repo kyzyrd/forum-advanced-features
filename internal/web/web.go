@@ -36,10 +36,11 @@ const (
 	DefaultLimit = 10
 	MaxLimit     = 100
 
-	PostIDSegment       = 2 // /posts/{id}
-	PostEditIDSegment   = 3 // /posts/edit/{id}
-	CommentIDSegment    = 2 // /comments/{id} - if we had deep links
-	NotificationSegment = 2 // /notifications/{id} - if we had deep links
+	// Path segments for ID extraction
+	SegmentPost         = 2 // /posts/{id}
+	SegmentPostEdit     = 3 // /posts/edit/{id}
+	SegmentComment      = 2 // /comments/{id}
+	SegmentNotification = 2 // /notifications/{id}
 )
 
 //--------------------------------------------------------------------------------------|
@@ -62,7 +63,12 @@ func NewAppHandler(ts *TemplateStore, h AppHandler) http.HandlerFunc {
 		if err := h(w, r); err != nil {
 			var se StatusError
 			if errors.As(err, &se) {
-				http.Error(w, se.Err.Error(), se.Code)
+				if se.Code >= 500 {
+					InternalServerError(w, r, ts, se.Err)
+				} else {
+					// For client errors, we could also render a template if needed
+					http.Error(w, se.Err.Error(), se.Code)
+				}
 				return
 			}
 			if errors.Is(err, sql.ErrNoRows) ||
@@ -127,19 +133,20 @@ func NewTemplateStore(dir string) (*TemplateStore, error) {
 
 //--------------------------------------------------------------------------------------|
 
-func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, data any) error {
+func (ts *TemplateStore) RenderTemplate(w http.ResponseWriter, name string, layoutData any) error {
 	t, ok := ts.templates[name]
 	if !ok {
 		log.Printf("[error] Template '%s' not found in store", name)
 		http.Error(w, "Template not found", http.StatusInternalServerError)
-		return errors.New("template not found in store")
+		return fmt.Errorf("template '%s' not found", name)
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
-	err := t.ExecuteTemplate(w, "layout", data)
+	err := t.ExecuteTemplate(w, "layout", layoutData)
 	if err != nil {
 		log.Printf("[template error] executing template '%s': %v", name, err)
+		// Header might have been sent already if template started executing
 	}
 	return err
 }
@@ -160,7 +167,7 @@ func InternalServerError(w http.ResponseWriter, r *http.Request, ts *TemplateSto
 	w.WriteHeader(http.StatusInternalServerError)
 
 	identity := models.GetIdentity(r.Context())
-	_ = ts.RenderTemplate(w, "error.html", LayoutData{
+	_ = ts.RenderTemplate(w, TemplateError, LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]string{
@@ -177,7 +184,7 @@ func NotFound(w http.ResponseWriter, r *http.Request, ts *TemplateStore) {
 	w.WriteHeader(http.StatusNotFound)
 
 	identity := models.GetIdentity(r.Context())
-	_ = ts.RenderTemplate(w, "error.html", LayoutData{
+	_ = ts.RenderTemplate(w, TemplateError, LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]string{
@@ -272,3 +279,5 @@ func HandleImageUpload(r *http.Request, userID int) (string, error) {
 
 	return UploadURLPrefix + filename, nil
 }
+
+//--------------------------------------------------------------------------------------|

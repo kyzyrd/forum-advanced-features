@@ -119,7 +119,7 @@ func TestHandler_Create(t *testing.T) {
 	req := httptest.NewRequest("POST", "/comments", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
-	wrapped := web.NewAppHandler(ts, h.Create)
+	wrapped := web.NewAppHandler(ts, web.OnlyMethod(http.MethodPost, h.Create))
 	wrapped(w, req)
 
 	if w.Code != http.StatusSeeOther {
@@ -137,7 +137,7 @@ func TestHandler_Create(t *testing.T) {
 		req := httptest.NewRequest("POST", "/comments", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(ts, h.Create)
+		wrapped := web.NewAppHandler(ts, web.OnlyMethod(http.MethodPost, h.Create))
 		wrapped(w, req)
 
 		if w.Code != http.StatusNotFound {
@@ -148,7 +148,7 @@ func TestHandler_Create(t *testing.T) {
 	t.Run("Method Not Allowed", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/comments", nil)
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(ts, h.Create)
+		wrapped := web.NewAppHandler(ts, web.OnlyMethod(http.MethodPost, h.Create))
 		wrapped(w, req)
 
 		if w.Code != http.StatusMethodNotAllowed {
@@ -167,7 +167,7 @@ func TestHandler_Create(t *testing.T) {
 		req := httptest.NewRequest("POST", "/comments", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(ts, h.Create)
+		wrapped := web.NewAppHandler(ts, web.OnlyMethod(http.MethodPost, h.Create))
 		wrapped(w, req)
 
 		if w.Code != http.StatusOK {
@@ -211,7 +211,7 @@ func TestHandler_Delete(t *testing.T) {
 
 	w := httptest.NewRecorder()
 
-	wrapped := web.NewAppHandler(ts, h.Delete)
+	wrapped := web.NewAppHandler(ts, web.OnlyMethod(http.MethodPost, h.Delete))
 	wrapped(w, req)
 
 	if w.Code != http.StatusSeeOther {
@@ -231,7 +231,7 @@ func TestHandler_Delete(t *testing.T) {
 		req = req.WithContext(ctx)
 
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(ts, h.Delete)
+		wrapped := web.NewAppHandler(ts, web.OnlyMethod(http.MethodPost, h.Delete))
 		wrapped(w, req)
 
 		if w.Code != http.StatusNotFound {
@@ -257,7 +257,7 @@ func TestHandler_Delete(t *testing.T) {
 		req = req.WithContext(ctx)
 
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(ts, h.Delete)
+		wrapped := web.NewAppHandler(ts, web.OnlyMethod(http.MethodPost, h.Delete))
 		wrapped(w, req)
 
 		if w.Code != http.StatusForbidden {

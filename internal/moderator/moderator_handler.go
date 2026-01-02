@@ -21,22 +21,17 @@ type Handler struct {
 
 func (h *Handler) RequestModerator(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
-	if identity.ID == 0 {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-		return nil
+
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if r.Method == http.MethodGet {
-		h.Templates.RenderTemplate(w, "moderator_request.html", web.LayoutData{
+		return h.Templates.RenderTemplate(w, web.TemplateModeratorRequest, web.LayoutData{
 			UserID:   identity.ID,
 			UserRole: identity.Role,
 			Data:     map[string]any{},
 		})
-		return nil
-	}
-
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	err := h.Repo.CreateModRequest(r.Context(), identity.ID)
@@ -44,7 +39,7 @@ func (h *Handler) RequestModerator(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 
-	http.Redirect(w, r, "/posts", http.StatusSeeOther)
+	http.Redirect(w, r, web.RoutePosts, http.StatusSeeOther)
 	return nil
 }
 
@@ -52,10 +47,6 @@ func (h *Handler) RequestModerator(w http.ResponseWriter, r *http.Request) error
 
 func (h *Handler) ReportContent(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
-
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
 
 	targetType := r.FormValue("target_type")
 	targetID := utils.ParseInt(r.FormValue("target_id"))
@@ -69,7 +60,7 @@ func (h *Handler) ReportContent(w http.ResponseWriter, r *http.Request) error {
 
 	redirectURL := r.Header.Get("Referer")
 	if redirectURL == "" {
-		redirectURL = "/posts"
+		redirectURL = web.RoutePosts
 	}
 	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 	return nil

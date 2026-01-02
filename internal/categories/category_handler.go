@@ -28,7 +28,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	h.Templates.RenderTemplate(w, "categories.html", web.LayoutData{
+	_ = h.Templates.RenderTemplate(w, web.TemplateCategories, web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{
@@ -44,16 +44,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 
 	if r.Method == http.MethodGet {
-		h.Templates.RenderTemplate(w, "category_create.html", web.LayoutData{
+		_ = h.Templates.RenderTemplate(w, web.TemplateCategoryCreate, web.LayoutData{
 			UserID:   identity.ID,
 			UserRole: identity.Role,
 			Data:     map[string]any{},
 		})
 		return nil
-	}
-
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
 	}
 
 	if err := r.ParseForm(); err != nil {
@@ -62,7 +58,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 
 	name := r.FormValue("name")
 	if err := validator.ValidateCategoryName(name); err != nil {
-		h.Templates.RenderTemplate(w, "category_create.html", web.LayoutData{
+		_ = h.Templates.RenderTemplate(w, web.TemplateCategoryCreate, web.LayoutData{
 			UserID:   identity.ID,
 			UserRole: identity.Role,
 			Data: map[string]any{
@@ -75,7 +71,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 	_, err := h.Repo.CreateCategory(r.Context(), name)
 	if err != nil {
 		if errors.Is(err, models.ErrUniqueConstraint) {
-			h.Templates.RenderTemplate(w, "category_create.html", web.LayoutData{
+			_ = h.Templates.RenderTemplate(w, web.TemplateCategoryCreate, web.LayoutData{
 				UserID:   identity.ID,
 				UserRole: identity.Role,
 				Data: map[string]any{
@@ -87,6 +83,6 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	http.Redirect(w, r, "/categories", http.StatusSeeOther)
+	http.Redirect(w, r, web.RouteCategories, http.StatusSeeOther)
 	return nil
 }

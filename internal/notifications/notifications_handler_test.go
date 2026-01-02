@@ -91,7 +91,7 @@ func TestHandler_MarkAllRead(t *testing.T) {
 	req = req.WithContext(ctx)
 
 	w := httptest.NewRecorder()
-	wrapped := web.NewAppHandler(h.Templates, h.MarkAllAsRead)
+	wrapped := web.NewAppHandler(h.Templates, web.OnlyMethod(http.MethodPost, h.MarkAllAsRead))
 	wrapped(w, req)
 
 	if w.Code != http.StatusSeeOther {
@@ -101,7 +101,7 @@ func TestHandler_MarkAllRead(t *testing.T) {
 	t.Run("Method Not Allowed", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/notifications/read-all", nil)
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(h.Templates, h.MarkAllAsRead)
+		wrapped := web.NewAppHandler(h.Templates, web.OnlyMethod(http.MethodPost, h.MarkAllAsRead))
 		wrapped(w, req)
 		if w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("MarkAllRead GET status = %v, want %v", w.Code, http.StatusMethodNotAllowed)
@@ -131,7 +131,7 @@ func TestHandler_MarkAsRead(t *testing.T) {
 	req = req.WithContext(ctx)
 
 	w := httptest.NewRecorder()
-	wrapped := web.NewAppHandler(h.Templates, h.MarkAsRead)
+	wrapped := web.NewAppHandler(h.Templates, web.OnlyMethod(http.MethodPost, h.MarkAsRead))
 	wrapped(w, req)
 
 	if w.Code != http.StatusSeeOther {
@@ -188,7 +188,7 @@ func TestHandler_MarkAsRead_Errors(t *testing.T) {
 		req := httptest.NewRequest("POST", "/read", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(nil, h.MarkAsRead)
+		wrapped := web.NewAppHandler(nil, web.OnlyMethod(http.MethodPost, h.MarkAsRead))
 		wrapped(w, req)
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("MarkAsRead(invalid ID) status = %v, want %v", w.Code, http.StatusBadRequest)
@@ -198,7 +198,7 @@ func TestHandler_MarkAsRead_Errors(t *testing.T) {
 	t.Run("Method Not Allowed", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/read", nil)
 		w := httptest.NewRecorder()
-		wrapped := web.NewAppHandler(nil, h.MarkAsRead)
+		wrapped := web.NewAppHandler(nil, web.OnlyMethod(http.MethodPost, h.MarkAsRead))
 		wrapped(w, req)
 		if w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("MarkAsRead GET status = %v, want %v", w.Code, http.StatusMethodNotAllowed)

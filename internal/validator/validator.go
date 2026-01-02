@@ -14,6 +14,8 @@ var (
 	ErrCommentDepthExceeded = errors.New("comment depth limit exceeded")
 )
 
+//--------------------------------------------------------------------------------------|
+
 var (
 	ErrInvalidCredentials  = errors.New("invalid email or password")
 	ErrInvalidEmail        = errors.New("email must be a valid format and less than 255 characters")
@@ -30,10 +32,14 @@ var (
 	ErrInvalidImageFormat  = errors.New("invalid image format")
 )
 
+//--------------------------------------------------------------------------------------|
+
 var (
 	reEmail    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,63}$`)
 	reUsername = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 )
+
+//--------------------------------------------------------------------------------------|
 
 var (
 	rePasswordHasLower  = regexp.MustCompile(`[a-z]`)
@@ -134,3 +140,5 @@ func ValidateCommentBody(body string) error {
 	}
 	return nil
 }
+
+//--------------------------------------------------------------------------------------|

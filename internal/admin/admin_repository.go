@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"forum/internal/models"
 )
 
@@ -36,7 +37,7 @@ func (r *sqlRepository) GetPendingModRequests(ctx context.Context) ([]models.Mod
 		WHERE mr.status = ?
 		ORDER BY mr.requested_at ASC`, models.StatusPending)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get pending mod requests failed: %w", err)
 	}
 	defer rows.Close()
 
@@ -61,7 +62,7 @@ func (r *sqlRepository) GetPendingReports(ctx context.Context) ([]models.Report,
 		WHERE re.status = ?
 		ORDER BY re.created_at ASC`, models.ReportStatusPending)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get pending reports failed: %w", err)
 	}
 	defer rows.Close()
 
@@ -80,7 +81,10 @@ func (r *sqlRepository) GetPendingReports(ctx context.Context) ([]models.Report,
 
 func (r *sqlRepository) UpdateUserRole(ctx context.Context, userID int, role string) error {
 	_, err := r.db.ExecContext(ctx, "UPDATE users SET role = ? WHERE id = ?", role, userID)
-	return err
+	if err != nil {
+		return fmt.Errorf("update user role failed: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -90,7 +94,10 @@ func (r *sqlRepository) ResolveModRequest(ctx context.Context, userID int, statu
 		UPDATE moderator_requests 
 		SET status = ?
 		WHERE user_id = ?`, status, userID)
-	return err
+	if err != nil {
+		return fmt.Errorf("resolve moderator request failed: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -100,5 +107,10 @@ func (r *sqlRepository) ResolveReport(ctx context.Context, reportID int, status 
 		UPDATE reports 
 		SET status = ?
 		WHERE id = ?`, status, reportID)
-	return err
+	if err != nil {
+		return fmt.Errorf("resolve report failed: %w", err)
+	}
+	return nil
 }
+
+//--------------------------------------------------------------------------------------|

@@ -65,9 +65,9 @@ func (r *sqlRepository) CreateComment(ctx context.Context, userID, postID int, i
 		if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
 			return models.ErrForeignKeyConstraint
 		}
-		log.Printf("CreateComment error: %v", err)
+		return fmt.Errorf("create comment failed: %w", err)
 	}
-	return err
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -83,7 +83,10 @@ func (r *sqlRepository) DeleteComment(ctx context.Context, commentID int) (int, 
 	}
 
 	_, err = r.db.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, commentID)
-	return postID, err
+	if err != nil {
+		return 0, fmt.Errorf("delete comment failed: %w", err)
+	}
+	return postID, nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -99,7 +102,7 @@ func (r *sqlRepository) GetComment(ctx context.Context, commentID int) (*models.
 		if err == sql.ErrNoRows {
 			return nil, models.ErrCommentNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("get comment failed: %w", err)
 	}
 	c.ParentID = parentID
 	return &c, nil
@@ -115,7 +118,7 @@ func (r *sqlRepository) GetPendingComments(ctx context.Context) ([]models.Commen
 		WHERE c.approval_status = ?
 		ORDER BY c.created_at ASC`, models.StatusPending)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get pending comments failed: %w", err)
 	}
 	defer rows.Close()
 
@@ -136,12 +139,20 @@ func (r *sqlRepository) GetPendingComments(ctx context.Context) ([]models.Commen
 
 func (r *sqlRepository) ApproveComment(ctx context.Context, commentID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE comments SET approval_status = ?, approved = 1 WHERE id = ?`, models.StatusApproved, commentID)
-	return err
+	if err != nil {
+		return fmt.Errorf("approve comment failed: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
 
 func (r *sqlRepository) RejectComment(ctx context.Context, commentID int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE comments SET approval_status = ?, approved = 0 WHERE id = ?`, models.StatusRejected, commentID)
-	return err
+	if err != nil {
+		return fmt.Errorf("reject comment failed: %w", err)
+	}
+	return nil
 }
+
+//--------------------------------------------------------------------------------------|

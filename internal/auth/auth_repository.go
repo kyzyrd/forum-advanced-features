@@ -127,7 +127,7 @@ func (r *sqlRepository) GetByOAuthID(ctx context.Context, provider, oauthID stri
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get user by oauth id failed: %w", err)
 	}
 	return &user, nil
 }
@@ -145,7 +145,7 @@ func (r *sqlRepository) GetByEmail(ctx context.Context, email string) (*models.U
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get user by email failed: %w", err)
 	}
 	return &user, nil
 }
@@ -163,7 +163,7 @@ func (r *sqlRepository) GetByID(ctx context.Context, id int) (*models.User, erro
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get user by id failed: %w", err)
 	}
 	return &user, nil
 }
@@ -176,7 +176,10 @@ func (r *sqlRepository) LinkOAuth(ctx context.Context, userID int, provider, oau
 	}
 	query := fmt.Sprintf("UPDATE users SET %s_id = ? WHERE id = ?", provider)
 	_, err := r.db.ExecContext(ctx, query, oauthID, userID)
-	return err
+	if err != nil {
+		return fmt.Errorf("link oauth failed: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -192,7 +195,7 @@ func (r *sqlRepository) CreateOAuthUser(ctx context.Context, username, email, pr
 
 	result, err := r.db.ExecContext(ctx, query, uniqueUsername, email, oauthID, now)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create oauth user failed: %w", err)
 	}
 
 	id, _ := result.LastInsertId()
@@ -227,3 +230,5 @@ func (r *sqlRepository) ensureUniqueUsername(ctx context.Context, username strin
 func isValidProvider(provider string) bool {
 	return provider == "google" || provider == "github"
 }
+
+//--------------------------------------------------------------------------------------|

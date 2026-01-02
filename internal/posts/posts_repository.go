@@ -47,8 +47,9 @@ const postSelectFields = `p.id, p.user_id, u.username, p.title, p.body, p.image_
 		p.approval_status, p.approved`
 
 //--------------------------------------------------------------------------------------|
-
 // GetPosts retrieves a slice of posts based on the provided filters.
+//--------------------------------------------------------------------------------------|
+
 func (r *sqlRepository) GetPosts(ctx context.Context, userID int, role string, categoryID int, filter string, limit, offset int) ([]models.Post, error) {
 	var whereClause string
 	var whereArgs []any
@@ -136,10 +137,9 @@ func (r *sqlRepository) GetPostComments(ctx context.Context, postID, userID int,
 
 	if role == models.RoleUser || userID == 0 {
 		query = fmt.Sprintf("SELECT * FROM (%s) WHERE approved = 1 OR user_id = ? ORDER BY created_at ASC", query)
-		args := []any{userID, postID, userID}
-		rows, err := r.db.QueryContext(ctx, query, args...)
+		rows, err := r.db.QueryContext(ctx, query, userID, postID, userID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("query posts comments failed: %w", err)
 		}
 		defer rows.Close()
 		return r.scanComments(rows, userID)
@@ -148,7 +148,7 @@ func (r *sqlRepository) GetPostComments(ctx context.Context, postID, userID int,
 	query += ` ORDER BY c.created_at ASC`
 	rows, err := r.db.QueryContext(ctx, query, userID, postID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query posts comments failed: %w", err)
 	}
 	defer rows.Close()
 	return r.scanComments(rows, userID)
@@ -264,7 +264,10 @@ func (r *sqlRepository) UpdatePost(ctx context.Context, postID int, title, body 
 
 func (r *sqlRepository) DeletePost(ctx context.Context, id int) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
-	return err
+	if err != nil {
+		return fmt.Errorf("delete post failed: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|

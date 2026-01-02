@@ -29,7 +29,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	h.Templates.RenderTemplate(w, "notifications.html", web.LayoutData{
+	_ = h.Templates.RenderTemplate(w, web.TemplateNotifications, web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{
@@ -44,10 +44,6 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) error {
 func (h *Handler) MarkAsRead(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
-
 	notificationID := utils.ParseInt(r.FormValue("notification_id"))
 	if notificationID == 0 {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid notification ID")}
@@ -57,7 +53,7 @@ func (h *Handler) MarkAsRead(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	http.Redirect(w, r, "/notifications", http.StatusSeeOther)
+	http.Redirect(w, r, web.RouteNotifications, http.StatusSeeOther)
 	return nil
 }
 
@@ -66,15 +62,11 @@ func (h *Handler) MarkAsRead(w http.ResponseWriter, r *http.Request) error {
 func (h *Handler) MarkAllAsRead(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
-
 	if err := h.Repo.MarkAllAsRead(r.Context(), identity.ID); err != nil {
 		return err
 	}
 
-	http.Redirect(w, r, "/notifications", http.StatusSeeOther)
+	http.Redirect(w, r, web.RouteNotifications, http.StatusSeeOther)
 	return nil
 }
 
@@ -91,3 +83,5 @@ func (h *Handler) GetUnreadCount(r *http.Request, userID int) int {
 	}
 	return count
 }
+
+//--------------------------------------------------------------------------------------|

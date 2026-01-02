@@ -32,15 +32,8 @@ type Handler struct {
 //--------------------------------------------------------------------------------------|
 
 // Create handles the creation of a new comment on a post.
-// Validates the comment body, checks for parent comment depth limits,
-// and automatically approves comments from privileged users (moderators/admins).
-// Returns StatusError for validation failures or method not allowed.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
-
 	if err := r.ParseForm(); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
@@ -92,9 +85,6 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 // Delete handles the deletion of a comment.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
-	if r.Method != http.MethodPost {
-		return web.StatusError{Code: http.StatusMethodNotAllowed, Err: errors.New("Method not allowed")}
-	}
 	if err := r.ParseForm(); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
@@ -140,7 +130,7 @@ func (h *Handler) renderPostWithCommentError(w http.ResponseWriter, identity *mo
 	}
 
 	organized := models.OrganizeComments(commentsList, models.MaxCommentDepth)
-	h.Templates.RenderTemplate(w, "post.html", web.LayoutData{
+	_ = h.Templates.RenderTemplate(w, web.TemplatePost, web.LayoutData{
 		UserID:   identity.ID,
 		UserRole: identity.Role,
 		Data: map[string]any{

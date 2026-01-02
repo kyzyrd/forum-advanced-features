@@ -3,6 +3,7 @@ package moderator
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"forum/internal/models"
 )
 
@@ -30,7 +31,10 @@ func (r *sqlRepository) CreateModRequest(ctx context.Context, userID int) error 
 		INSERT INTO moderator_requests (user_id, status)
 		VALUES (?, ?)
 		ON CONFLICT(user_id) DO UPDATE SET status = ?, requested_at = CURRENT_TIMESTAMP`, userID, models.StatusPending, models.StatusPending)
-	return err
+	if err != nil {
+		return fmt.Errorf("create moderator request failed: %w", err)
+	}
+	return nil
 }
 
 //--------------------------------------------------------------------------------------|
@@ -39,5 +43,10 @@ func (r *sqlRepository) CreateReport(ctx context.Context, reporterID, targetID i
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO reports (reporter_id, target_type, target_id, reason, description, status)
 		VALUES (?, ?, ?, ?, ?, ?)`, reporterID, targetType, targetID, reason, description, models.StatusPending)
-	return err
+	if err != nil {
+		return fmt.Errorf("create report failed: %w", err)
+	}
+	return nil
 }
+
+//--------------------------------------------------------------------------------------|
