@@ -6,7 +6,7 @@ A powerful, **Hacker News inspired** web forum built with Go. This platform faci
 
 ## Technologies Used
 
-*   **Core Engine:** Go (Golang) 1.22+
+*   **Core Engine:** Go (Golang) 1.24+
 *   **Framework:** Standard Library (`net/http`) — zero external web frameworks for maximum performance.
 *   **Storage:** SQLite3 with sophisticated schema constraints and CGO-enabled drivers.
 *   **Architecture:** **Clean Architecture** with a strict Repository Pattern to decouple database operations from HTTP handlers.
@@ -27,16 +27,16 @@ A powerful, **Hacker News inspired** web forum built with Go. This platform faci
 The codebase follows a modular, package-based architecture designed for high maintainability and definitive separation of concerns.
 
 ```text
-forum/
-├── assets/          # Templates, Static files, Database
-├── bin/             # External tools (mkcert, etc.)
+.
+├── assets/          # Templates, Static files, Database & Schema
 ├── certs/           # SSL Certificates
 ├── cmd/             # Application entrypoints (main.go)
 ├── internal/        # Private application code (business logic)
 ├── .env             # Environment configuration
 ├── go.mod           # Go module definition
+├── go.sum           # Go dependencies checksum
 ├── Dockerfile       # Containerization setup
-├── runserver.sh     # Development automation script
+├── runserver.sh     # Docker development automation script
 └── README.md        # Documentation
 ```
 
@@ -151,6 +151,8 @@ Create a `.env` file in the project root:
 ```env
 PORT=8443
 DB_PATH=./assets/database/forum.db
+SCHEMA_PATH=./assets/database/schema.sql
+STATIC_DIR=./assets/static/
 FORCE_HTTPS=true
 
 # TLS/SSL Certificates
@@ -175,12 +177,20 @@ openssl req -x509 -newkey rsa:4096 -keyout certs/key.pem -out certs/cert.pem -sh
 ```
 
 ### 3. Execution
-```bash
-# Clone and enter root directory
-cd forum
 
+#### Local Development
+```bash
 # Start the engine from root
-go build -o server ./cmd/server/main.go && ./server
+go build -o forum ./cmd/server/main.go && ./forum
+```
+
+#### Using Docker
+```bash
+# Make the script executable
+chmod +x runserver.sh
+
+# Run with desired mapping (e.g., localhost:8443)
+./runserver.sh 8443
 ```
 
 > **Note:** Since the application enforces HSTS and uses self-signed certificates, your browser will show a security warning. Click **"Advanced"** -> **"Proceed to localhost"**. Always access the site via **`https://localhost:8443`**.
