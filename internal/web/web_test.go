@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"forum/internal/models"
@@ -225,3 +226,272 @@ func TestHandleImageUpload(t *testing.T) {
 		}
 	})
 }
+
+//--------------------------------------------------------------------------------------|
+// Decorator Tests
+//--------------------------------------------------------------------------------------|
+
+func TestOnlyMethod(t *testing.T) {
+	handler := func(w http.ResponseWriter, r *http.Request) error {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("success"))
+		return nil
+	}
+
+	t.Run("Allowed Method", func(t *testing.T) {
+		wrapped := OnlyMethod(http.MethodPost, handler)
+		req := httptest.NewRequest(http.MethodPost, "/test", nil)
+		w := httptest.NewRecorder()
+
+		err := wrapped(w, req)
+		if err != nil {
+			t.Errorf("OnlyMethod() error = %v, want nil", err)
+		}
+		if w.Code != http.StatusOK {
+			t.Errorf("OnlyMethod() status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("Disallowed Method", func(t *testing.T) {
+		wrapped := OnlyMethod(http.MethodPost, handler)
+		req := httptest.NewRequest(http.MethodGet, "/test", nil)
+		w := httptest.NewRecorder()
+
+		err := wrapped(w, req)
+		if err == nil {
+			t.Error("OnlyMethod() error = nil, want error")
+		}
+
+		var se StatusError
+		if !errors.As(err, &se) {
+			t.Errorf("OnlyMethod() error type = %T, want StatusError", err)
+		}
+		if se.Code != http.StatusMethodNotAllowed {
+			t.Errorf("OnlyMethod() status code = %v, want %v", se.Code, http.StatusMethodNotAllowed)
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestRequireAuth(t *testing.T) {
+	handler := func(w http.ResponseWriter, r *http.Request) error {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("authenticated"))
+		return nil
+	}
+
+	t.Run("Authenticated User", func(t *testing.T) {
+		wrapped := RequireAuth(handler)
+		req := httptest.NewRequest(http.MethodGet, "/test", nil)
+
+		// Add authenticated identity to context
+		identity := &models.UserIdentity{ID: 123, Role: models.RoleUser}
+		ctx := context.WithValue(req.Context(), models.UserKey, identity)
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+
+		err := wrapped(w, req)
+		if err != nil {
+			t.Errorf("RequireAuth() error = %v, want nil", err)
+		}
+		if w.Code != http.StatusOK {
+			t.Errorf("RequireAuth() status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("Unauthenticated User", func(t *testing.T) {
+		wrapped := RequireAuth(handler)
+		req := httptest.NewRequest(http.MethodGet, "/test", nil)
+
+		// Add unauthenticated identity (ID = 0)
+		identity := &models.UserIdentity{ID: 0, Role: models.RoleUser}
+		ctx := context.WithValue(req.Context(), models.UserKey, identity)
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+
+		err := wrapped(w, req)
+		if err != nil {
+			t.Errorf("RequireAuth() error = %v, want nil (redirect)", err)
+		}
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("RequireAuth() status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+
+		location := w.Header().Get("Location")
+		if location != RouteLogin {
+			t.Errorf("RequireAuth() redirect = %v, want %v", location, RouteLogin)
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestRequireGuest(t *testing.T) {
+	handler := func(w http.ResponseWriter, r *http.Request) error {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("guest"))
+		return nil
+	}
+
+	t.Run("Guest User", func(t *testing.T) {
+		wrapped := RequireGuest(handler)
+		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+
+		// Add guest identity (ID = 0)
+		identity := &models.UserIdentity{ID: 0, Role: models.RoleUser}
+		ctx := context.WithValue(req.Context(), models.UserKey, identity)
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+
+		err := wrapped(w, req)
+		if err != nil {
+			t.Errorf("RequireGuest() error = %v, want nil", err)
+		}
+		if w.Code != http.StatusOK {
+			t.Errorf("RequireGuest() status = %v, want %v", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("Authenticated User", func(t *testing.T) {
+		wrapped := RequireGuest(handler)
+		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+
+		// Add authenticated identity
+		identity := &models.UserIdentity{ID: 123, Role: models.RoleUser}
+		ctx := context.WithValue(req.Context(), models.UserKey, identity)
+		req = req.WithContext(ctx)
+
+		w := httptest.NewRecorder()
+
+		err := wrapped(w, req)
+		if err != nil {
+			t.Errorf("RequireGuest() error = %v, want nil (redirect)", err)
+		}
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("RequireGuest() status = %v, want %v", w.Code, http.StatusSeeOther)
+		}
+
+		location := w.Header().Get("Location")
+		if location != RoutePosts {
+			t.Errorf("RequireGuest() redirect = %v, want %v", location, RoutePosts)
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+// Template Store Tests
+//--------------------------------------------------------------------------------------|
+
+func TestNewTemplateStore(t *testing.T) {
+	t.Run("Valid Template Directory", func(t *testing.T) {
+		tempDir := t.TempDir()
+
+		// Create all required template files
+		templates := []string{
+			"layout.html",
+			"error.html",
+			"posts.html",
+			"post.html",
+			"login.html",
+			"register.html",
+			"categories.html",
+			"create_post.html",
+			"edit_post.html",
+			"category_create.html",
+			"admin_dashboard.html",
+			"moderator_request.html",
+			"notifications.html",
+			"like_dislike.html",
+			"comments.html",
+		}
+
+		for _, tmpl := range templates {
+			content := `{{define "layout"}}<!DOCTYPE html><html><body>{{.}}</body></html>{{end}}`
+			if err := os.WriteFile(filepath.Join(tempDir, tmpl), []byte(content), 0644); err != nil {
+				t.Fatalf("Failed to create template file %s: %v", tmpl, err)
+			}
+		}
+
+		ts, err := NewTemplateStore(tempDir)
+		if err != nil {
+			t.Fatalf("NewTemplateStore() error = %v, want nil", err)
+		}
+		if ts == nil {
+			t.Fatal("NewTemplateStore() = nil, want non-nil")
+		}
+		if len(ts.templates) == 0 {
+			t.Error("NewTemplateStore() templates map is empty")
+		}
+	})
+
+	t.Run("Invalid Template Directory", func(t *testing.T) {
+		_, err := NewTemplateStore("/nonexistent/templates")
+		if err == nil {
+			t.Error("NewTemplateStore() error = nil, want error for invalid directory")
+		}
+	})
+
+	t.Run("Empty Directory Path Uses Default", func(t *testing.T) {
+		// This will fail because default dir doesn't exist in test, but we're testing the path logic
+		_, err := NewTemplateStore("")
+		// We expect an error because the default template dir doesn't exist in test environment
+		if err == nil {
+			t.Error("NewTemplateStore() with empty path should use default and fail in test env")
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestFileServer(t *testing.T) {
+	t.Run("Valid Directory", func(t *testing.T) {
+		tempDir := t.TempDir()
+		testFile := filepath.Join(tempDir, "test.txt")
+		if err := os.WriteFile(testFile, []byte("test content"), 0644); err != nil {
+			t.Fatalf("Failed to create test file: %v", err)
+		}
+
+		handler := FileServer(tempDir)
+		if handler == nil {
+			t.Fatal("FileServer() = nil, want non-nil")
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/test.txt", nil)
+		w := httptest.NewRecorder()
+
+		handler.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("FileServer() status = %v, want %v", w.Code, http.StatusOK)
+		}
+		if w.Body.String() != "test content" {
+			t.Errorf("FileServer() body = %q, want %q", w.Body.String(), "test content")
+		}
+	})
+
+	t.Run("Empty Directory Uses Default", func(t *testing.T) {
+		handler := FileServer("")
+		if handler == nil {
+			t.Fatal("FileServer() = nil, want non-nil")
+		}
+	})
+}
+
+//--------------------------------------------------------------------------------------|
+
+func TestStatusError(t *testing.T) {
+	err := StatusError{
+		Code: http.StatusNotFound,
+		Err:  errors.New("not found"),
+	}
+
+	if err.Error() != "not found" {
+		t.Errorf("StatusError.Error() = %q, want %q", err.Error(), "not found")
+	}
+}
+
+//--------------------------------------------------------------------------------------|
