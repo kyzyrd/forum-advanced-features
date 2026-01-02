@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"forum/internal/web"
-	"io"
 	"net/http"
 )
 
@@ -95,7 +94,6 @@ func (h *Handler) GoogleCallback(w http.ResponseWriter, r *http.Request) error {
 
 	googleUser, err := exchangeGoogleCode(code, h.OAuthCfg.GoogleClientID, h.OAuthCfg.GoogleClientSecret, h.OAuthCfg.GoogleRedirectURI)
 	if err != nil {
-		// log.Printf("Google OAuth exchange failed: %v", err)
 		return err
 	}
 
@@ -141,15 +139,10 @@ func exchangeGoogleCodeWithClient(client HTTPClient, code, clientID, clientSecre
 		return OAuthUser{}, fmt.Errorf("google user info returned status: %d", userResp.StatusCode)
 	}
 
-	// Read body to log it if needed, then decode
-	bodyBytes, _ := io.ReadAll(userResp.Body)
-	// log.Printf("[oauth] Raw Google UserInfo response: %s", string(bodyBytes))
-
 	var googleUser OAuthUser
-	if err := json.Unmarshal(bodyBytes, &googleUser); err != nil {
+	if err := json.NewDecoder(userResp.Body).Decode(&googleUser); err != nil {
 		return OAuthUser{}, err
 	}
-	// log.Printf("[oauth] Decoded Google User: ID=%s, Sub=%s, Email=%s", googleUser.ID.String(), googleUser.Sub, googleUser.Email)
 	return googleUser, nil
 }
 
@@ -185,7 +178,6 @@ func (h *Handler) GithubCallback(w http.ResponseWriter, r *http.Request) error {
 
 	githubUser, err := exchangeGithubCode(code, h.OAuthCfg.GithubClientID, h.OAuthCfg.GithubClientSecret)
 	if err != nil {
-		// log.Printf("GitHub OAuth exchange failed: %v", err)
 		return err
 	}
 
@@ -259,19 +251,12 @@ func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request, provi
 	oauthID := oUser.GetID()
 
 	if oauthID == "" {
-		// log.Printf("[oauth] Error: empty OAuth ID received from provider %s", provider)
 		return web.StatusError{Code: http.StatusUnauthorized, Err: errors.New("failed to retrieve unique user ID from " + provider)}
 	}
 
-	// log.Printf("[oauth] provider: %s, oauthID: %s, email: %s", provider, oauthID, oUser.Email)
 	user, err := h.Repo.GetByOAuthID(ctx, provider, oauthID)
 	if err != nil {
-		// log.Printf("[oauth] GetByOAuthID error: %v", err)
 		return err
-	}
-
-	if user != nil {
-		// log.Printf("[oauth] Found user by OAuth ID: %d (role: %s)", user.ID, user.Role)
 	}
 
 	if user == nil {
