@@ -111,7 +111,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 
-	if err := r.ParseForm(); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
@@ -204,7 +204,7 @@ func (h *Handler) handleEditPostGET(w http.ResponseWriter, r *http.Request, post
 //--------------------------------------------------------------------------------------|
 
 func (h *Handler) handleEditPostPOST(w http.ResponseWriter, r *http.Request, post *models.Post, identity *models.UserIdentity) error {
-	if err := r.ParseForm(); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
@@ -236,7 +236,7 @@ func (h *Handler) handleEditPostPOST(w http.ResponseWriter, r *http.Request, pos
 func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 
-	if err := r.ParseForm(); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
@@ -269,7 +269,7 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) error {
 func (h *Handler) Like(w http.ResponseWriter, r *http.Request) error {
 	identity := models.GetIdentity(r.Context())
 
-	if err := r.ParseForm(); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		return web.StatusError{Code: http.StatusBadRequest, Err: errors.New("Invalid form data")}
 	}
 
