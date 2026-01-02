@@ -50,8 +50,8 @@ Our database schema is engineered for integrity, featuring cascading deletes, co
 erDiagram
     USERS {
         int id PK
-        string username UNIQUE
-        string email UNIQUE
+        string username "UNIQUE"
+        string email "UNIQUE"
         string password_hash
         string role
         string google_id
@@ -87,7 +87,7 @@ erDiagram
     }
     CATEGORIES {
         int id PK
-        string name UNIQUE
+        string name "UNIQUE"
     }
     POST_CATEGORIES {
         int post_id FK
