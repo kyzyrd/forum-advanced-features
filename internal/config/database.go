@@ -20,8 +20,6 @@ func Migrate(db *sql.DB, schemaPath string) error {
 		return err
 	}
 
-	log.Println("[database] running migrations...")
-
 	if err := addColumn(db, "users", "google_id"); err != nil {
 		return err
 	}

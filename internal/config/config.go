@@ -17,7 +17,6 @@ import (
 	"forum/internal/web"
 	"log"
 	"net/http"
-	"os"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -104,9 +103,9 @@ func Setup() (*Config, http.Handler, error) {
 
 func loadAppConfig() appConfig {
 	_ = utils.LoadEnv(".env")
-	if cwd, err := os.Getwd(); err == nil {
-		log.Printf("[server] working directory: %s", cwd)
-	}
+	// if cwd, err := os.Getwd(); err == nil {
+	// 	log.Printf("[server] working directory: %s", cwd)
+	// }
 
 	return appConfig{
 		Port:        utils.GetIntEnv("PORT", defaultPort),
@@ -123,7 +122,7 @@ func loadAppConfig() appConfig {
 //--------------------------------------------------------------------------------------|
 
 func initDB(dbPath, schemaPath string) (*sql.DB, error) {
-	log.Printf("[database] opening connection to: %s", dbPath)
+	// log.Printf("[database] opening connection to: %s", dbPath)
 	db, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("open db: %v", err)
