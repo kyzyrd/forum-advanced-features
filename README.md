@@ -27,7 +27,7 @@ A powerful, **Hacker News inspired** web forum built with Go. This platform faci
 The codebase follows a modular, package-based architecture designed for high maintainability and definitive separation of concerns.
 
 ```text
-.
+forum/
 ├── assets/          # Templates, Static files, Database & Schema
 ├── certs/           # SSL Certificates
 ├── cmd/             # Application entrypoints (main.go)
