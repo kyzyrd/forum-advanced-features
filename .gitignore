@@ -22,3 +22,7 @@
 
 # IDE and editor temporary files
 .vscode/
+
+# Security and Configuration
+.env
+/certs/
